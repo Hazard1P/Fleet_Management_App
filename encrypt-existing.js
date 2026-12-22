@@ -14,6 +14,19 @@ async function migrate(client, current, previous = current) {
       await client.query('UPDATE fleet_private.calls SET body=$1 WHERE owner=$2 AND id=$3',
         [current.seal(text,context),owner,id]);
     }
+    if ((await client.query("SELECT to_regclass('fleet_private.photos') AS photos")).rows[0].photos) {
+      const keys = await client.query('SELECT owner,id,slot,version FROM fleet_private.photos FOR UPDATE');
+      for (const {owner,id,slot,version} of keys.rows) {
+        const key = [owner,id,slot,version];
+        const {rows:[photo]} = await client.query('SELECT thumb,image FROM fleet_private.photos WHERE owner=$1 AND id=$2 AND slot=$3',key.slice(0,3));
+        const rotate = field=>{
+          const context = ['photo',...key,field];
+          return current.seal(previous.open(photo[field],context),context);
+        };
+        await client.query('UPDATE fleet_private.photos SET thumb=$1,image=$2 WHERE owner=$3 AND id=$4 AND slot=$5',
+          [rotate('thumb'),rotate('image'),owner,id,slot]);
+      }
+    }
     await client.query('DELETE FROM fleet_private.sessions');
     await client.query('COMMIT');
     return rows.length;

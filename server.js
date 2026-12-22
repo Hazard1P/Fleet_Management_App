@@ -9,7 +9,7 @@ function sessionDigest(value) {
 }
 
 const assets = new Set(['app.webmanifest','install.js','sw.js','offline.html','icon-192.png','icon-512.png','icon-180.png','index.html','office.html','operations.html','dispatch.html','styles.css',
-  'main.js','rates.js','calls.js','record.js','gmail.js','account.js','history.js']);
+  'photos.js','main.js','rates.js','calls.js','record.js','gmail.js','account.js','history.js']);
 
 function sqliteStore(database) {
   const { DatabaseSync } = require('node:sqlite');
@@ -17,6 +17,9 @@ function sqliteStore(database) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS calls (
       owner TEXT, id TEXT, version INTEGER, body TEXT, PRIMARY KEY(owner,id)
+    );
+    CREATE TABLE IF NOT EXISTS photos (
+      owner TEXT,id TEXT,slot TEXT,version TEXT,thumb TEXT,image TEXT,PRIMARY KEY(owner,id,slot)
     );
     CREATE TABLE IF NOT EXISTS sessions (
       token TEXT PRIMARY KEY, owner TEXT, email TEXT, expires INTEGER
@@ -27,6 +30,7 @@ function sqliteStore(database) {
   const get = db.prepare('SELECT version,body FROM calls WHERE owner=? AND id=?');
   const save = db.prepare('INSERT OR REPLACE INTO calls VALUES(?,?,?,?)');
   return {
+    photos:require('./photo-store').photoStore((sql,params)=>db.prepare(sql).all(...params)),
     close:()=>db.close(),
     ready:()=>db.prepare('SELECT 1').get(),
     session:token=>db.prepare('SELECT owner,email FROM sessions WHERE token=? AND expires>?').get(token,Date.now()),
@@ -137,10 +141,12 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
         return json(200);
       }
       if (!user || !clientId) return json(401);
-      if (path !== '/api/calls') return json(404);
+
       const {owner} = user;
       // A tab opened under a previous account must never write into a new session.
       if (req.headers['x-fleet-account'] !== owner) return json(401);
+      if (path==='/api/photos' && post) return await store.photos(owner,body,json);
+      if (path !== '/api/calls') return json(404);
       const since = Number(url.searchParams.get('since') || 0);
       if (!Number.isSafeInteger(since) || since < 0) return json(400);
       const changes = post ? body?.changes : [];

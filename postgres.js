@@ -7,6 +7,7 @@ function postgresStore(config, protection = recordProtection(), trustSource = 's
   pool.on('error', error => console.error('Database connection closed',error.code));
   return {
     trustSource,
+    photos:require('./photo-store').postgresPhotos(pool,protection),
     mailboxes:require("./mailbox-store").mailboxes(pool,protection),
     close: () => pool.end(),
     async ready() {

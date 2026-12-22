@@ -160,6 +160,7 @@ async function startWorkspace() {
     const logout = document.querySelector('#logout');
     logout.hidden = false;
     logout.onclick = async () => {
+      if (typeof photoUploads !== "undefined" && photoUploads.size) return accountStatus("Wait for photos to finish saving before signing out.");
       if (pendingCalls().length) return accountStatus('Wait for calls to sync before signing out.');
       try {
         await api('logout',{});

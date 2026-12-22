@@ -57,6 +57,7 @@ function showRecord(job) {
   if (!panel) return;
   panel.hidden = !job;
   if (!job) return;
+  showPhotos(job);
   const form = document.querySelector('#callFields');
   const post = document.querySelector('#post');
   if (panel.dataset.call !== job.id) {

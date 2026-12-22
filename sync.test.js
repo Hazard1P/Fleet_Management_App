@@ -102,3 +102,48 @@ test('Gmail sync automatically imports all pages newest first without switching 
   assert.equal(reads,2);
   assert.equal(saves,1);
 });
+
+for (const backend of ['SQLite',...(process.env.TEST_POSTGRES_SOCKET?['Postgres']:[])]) {
+  test(backend+' photos are private per call, versioned and excluded from normal sync',async t=>{
+    const origin='http://localhost:8000';
+    const owner=require('node:crypto').randomUUID();
+    const key=require('node:crypto').randomBytes(32).toString('hex');
+    const store=backend==='Postgres' ? require('./postgres').postgresStore({
+      host:process.env.TEST_POSTGRES_SOCKET,user:'fleet_app',database:'postgres',
+    },require('./protection').recordProtection(key)) : undefined;
+    const server=createApp({store,origin,database:':memory:',clientId:'test',verify:async sub=>
+      ({sub,email:sub+'@example.org',email_verified:true})});
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    t.after(()=>server.close());
+    const endpoint='http://127.0.0.1:'+server.address().port+'/api/';
+    const request=(path,cookie,account,data)=>fetch(endpoint+path,{
+      method:data?'POST':'GET',headers:{origin,cookie,'X-Fleet-Account':account,'Content-Type':'application/json'},
+      body:data && JSON.stringify(data),
+    });
+    const login=async credential=>(await request('login','','',{credential})).headers.get('set-cookie').split(';')[0];
+    const cookie=await login(owner);
+    const other=await login(owner+'b');
+    for (const [session,account] of [[cookie,owner],[other,owner+'b']]) {
+      await request('calls',session,account,{changes:['01','02'].map(id=>({call:{id,provider:'BCAA'},version:0}))});
+    }
+    const photo=data=>request('photos',cookie,owner,{id:'01',slot:'vin',...data});
+    const image=Buffer.concat([Buffer.from([255,216,255]),Buffer.alloc(80),Buffer.from([255,217])]).toString('base64');
+    const save={action:'save',image,thumb:image,version:''};
+    assert.equal((await photo({...save,slot:'other'})).status,400);
+    assert.equal((await photo({...save,image:'not a JPEG'})).status,400);
+    assert.equal((await photo({...save,id:'missing'})).status,404);
+    const {version}=await (await photo(save)).json();
+    assert.ok(version);
+    assert.equal((await photo(save)).status,409);
+    assert.equal((await request('photos',other,owner,{id:'01',action:'list'})).status,401);
+    assert.deepEqual(await (await request('photos',other,owner+'b',{id:'01',action:'list'})).json(),{photos:[]});
+    assert.deepEqual(await (await photo({id:'02',action:'list'})).json(),{photos:[]});
+    assert.deepEqual(await (await photo({action:'list'})).json(),{photos:[{slot:'vin',thumb:image,version}]});
+    assert.deepEqual(await (await photo({action:'view',version})).json(),{image});
+    assert.ok(!(await (await request('calls',cookie,owner)).text()).includes(image));
+    const next=await (await photo({...save,version})).json();
+    assert.equal((await photo({action:'remove',version})).status,409);
+    assert.equal((await photo({action:'remove',version:next.version})).status,200);
+    assert.deepEqual(await (await photo({action:'list'})).json(),{photos:[]});
+  });
+}

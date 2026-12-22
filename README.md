@@ -28,3 +28,11 @@ On Android, enable **Background Gmail sync** once to scan previous mail on launc
 Messages with the same call number are grouped. Existing calls stay intact. Use **Office → Review updates or paste a call** to check updates and ambiguous messages. Verify senders and details before billing. Calls received within 24 hours start as Received. Older calls are Historical. Check the rates in effect on the service date and enter actual quantities.
 
 In **Office → Communication**, review the recipient and send a message, call update or saved invoice. Standalone messages default to Dispatch@rustystowingltd.com. Call updates and invoices reply in the original Gmail thread, using the first linked message and its Reply-To address or From address. Verify the final address and subject in the preview. Missing or mismatched source messages block sending. Review the preview before confirming.
+
+## Vehicle photos
+
+Run [photos.sql](photos.sql) once in Supabase SQL Editor as the project administrator. The script adds a private table linked to existing calls. Keep the current encryption key backed up. Local SQLite is for development with synthetic images only.
+
+Open a synced call in Operator or Office. Use Camera or Gallery for the front left, front right, rear left, rear right, odometer, VIN and keys. Left and right are from the driver's seat. Wait for Saved before switching calls. Tap a thumbnail for a larger view, and use Refresh to see changes from another device. Retaking or removing a photo requires confirmation. The counter shows saved photos. Photos remain optional for invoicing and are excluded from outgoing emails.
+
+Android needs an internet connection to save photos. The app converts supported images to JPEG up to 2048 pixels on the longest side and strips embedded location metadata. Supabase stores encrypted photos and thumbnails separately from call records. Monitor database storage and include photos in your backup and retention plans.

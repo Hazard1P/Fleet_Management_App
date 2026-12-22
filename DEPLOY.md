@@ -49,3 +49,5 @@ Before deploying, follow [the certificate, encryption and migration guide](SECUR
 - Sign in with an approved account. In Office create a test call. Open Operator on a different device with the same Google account. Verify the call appears and changes sync. Test another approved account and verify it has its own calls. Office and Operator are views within each account. There is no shared team inbox.
 - Connect Gmail in Operator and verify automatic imports against source messages. Review quantities and rates before billing. See [Google setup](GOOGLE_SETUP.md).
 - Supabase free projects can pause during inactivity. Before field use select hosting and database plans that meet uptime, retention and backup requirements. Test restores, restrict administrator access and document customer data retention. Review Google's restricted Gmail scope requirements, including verification and any security assessment, before production. Do not use the testing audience as a permanent rollout.
+
+For call photos, run [photos.sql](photos.sql) once in Supabase SQL Editor after the initial schema setup. Existing installations only need the photo script for this feature.
