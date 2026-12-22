@@ -15,6 +15,8 @@ postgresql://fleet_app.PROJECT_REF:GENERATED_PASSWORD@TRANSACTION_POOLER_HOST:65
 
 The generated password is hexadecimal. The server verifies TLS certificates. If the pooler requires an additional trusted certificate, get the official root certificate for that endpoint from Supabase and set PG_CA_CERT on Vercel to its PEM contents. Never turn certificate verification off.
 
+Before deploying, follow [the certificate, encryption and migration guide](SECURITY_SETUP.md).
+
 ## 2. Deploy the GitHub project to Vercel
 
 1. Sign in at [Vercel](https://vercel.com/new) and connect GitHub. Use a company team on a plan that permits commercial use. Vercel Hobby is for personal, non-commercial projects.
@@ -24,12 +26,14 @@ The generated password is hexadecimal. The server verifies TLS certificates. If 
 
 | Variable | Value |
 | --- | --- |
+| FLEET_DATA_KEY | Required sensitive 64-character hexadecimal encryption key. Back it up first. |
+| PG_CA_CERT | Official Supabase CA certificate in PEM format for your endpoint if required. |
 | DATABASE_URL | Private transaction pooler URI from step 1 using the fleet_app role |
 | FLEET_ALLOWED_EMAILS | Comma-separated approved Google addresses including yours |
 | APP_ORIGIN | Optional for the default Vercel domain. For a custom domain use its exact HTTPS origin without a trailing slash. |
 
 5. Deploy. Open the stable production address under **Settings → Domains**. The API uses VERCEL_PROJECT_PRODUCTION_URL by default. If your domain differs or system environment variables are disabled, set APP_ORIGIN explicitly. Redeploy after any environment variable change. Choose a Function region near the database where possible.
-6. Visit `/api/health` on the production domain. Expect `{"ok":true}`. A 503 indicates missing configuration or an invalid connection string. A 500 can indicate a database connection, TLS or permission issue. Check the Supabase project and restricted role. Do not share credentials in diagnostics. A 404 usually means the wrong branch or project root was built.
+6. Visit `/api/health` on the production domain. Expect `{"ok":true}`. A 503 indicates missing configuration, an invalid key or certificate, or an invalid connection string. A 500 can indicate a database connection, TLS or permission issue. Check the Supabase project and restricted role. Do not share credentials in diagnostics. A 404 usually means the wrong branch or project root was built.
 7. If you already ran the database setup, keep your existing tables and fleet_app credentials. Use the transaction pooler hostname and port shown in Supabase Connect. Do not rerun supabase.sql.
 
 ## 3. Register the live Google origin

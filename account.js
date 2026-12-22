@@ -91,6 +91,11 @@ function loginFailure(error) {
     UNVERIFIED_EMAIL: 'Choose a Google account with a verified email address.',
     GOOGLE_TOKEN: 'Google sign-in could not be verified. Retry sign-in and check the OAuth web client ID.',
     INVALID_REQUEST: 'Sign-in request incomplete. Reload the page and try again.',
+    DB_CA_INVALID: 'The database CA certificate is invalid or expired. Check PG_CA_CERT in Vercel.',
+    DATA_KEY_REQUIRED: 'Configure FLEET_DATA_KEY in Vercel before using encrypted storage.',
+    DATA_VERIFY_FAILED: 'Unable to authenticate stored data. Check the original encryption key.',
+    DATA_MIGRATION_REQUIRED: 'An administrator must encrypt existing database records before loading calls.',
+    SERVER_CONFIG: 'Check the production origin, database URL and approved emails in Vercel.',
     DB_AUTH: 'Supabase rejected the database login. Check the fleet_app username and password in DATABASE_URL.',
     DB_POOLER_USER: 'Check the Supabase pooler host and fleet_app.PROJECT_REF username in DATABASE_URL.',
     DB_CAPACITY: 'Supabase is out of available connections. Check the pooler and retry.',
@@ -118,7 +123,7 @@ async function startWorkspace() {
     account.user = session.user;
   } catch (error) {
     if (error.status !== 404 && location.protocol !== 'file:') {
-      accountStatus('Cannot reach the account server. Reload to retry.');
+      accountStatus(error.reason ? loginFailure(error) : 'Cannot reach the account server. Reload to retry.');
       return;
     }
   }
@@ -188,7 +193,7 @@ async function startWorkspace() {
         return call;
       }).sort((a,b) => b.received - a.received);
       state.invoiceJobId = state.jobs[0]?.id || null;
-    } catch { accountStatus('Could not load calls. Reload to retry.'); return; }
+    } catch (error) { accountStatus(error.reason ? loginFailure(error) : 'Could not load calls. Reload to retry.'); return; }
     setInterval(syncCalls,10000);
     document.addEventListener('visibilitychange',()=>{ if (!document.hidden) syncCalls(); });
     accountStatus('Calls loaded');

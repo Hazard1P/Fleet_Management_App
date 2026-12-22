@@ -42,9 +42,11 @@ test('SQLite account isolation, login, incremental reads, conflict protection an
 
 if (process.env.TEST_POSTGRES_SOCKET) {
   test('PostgreSQL sync using restricted fleet_app role',async t=>{
-    const store = require('./postgres').postgresStore({
+    const config = {
       host:process.env.TEST_POSTGRES_SOCKET,user:'fleet_app',database:'postgres',
-    });
+    };
+    const key = require('node:crypto').randomBytes(32).toString('hex');
+    const store = require('./postgres').postgresStore(config,require('./protection').recordProtection(key));
     await testSync(t,store);
     const owner = require('node:crypto').randomUUID();
     const writes = await Promise.all(['A','B'].map(customer =>

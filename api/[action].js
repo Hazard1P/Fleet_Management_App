@@ -6,9 +6,9 @@ module.exports = async function fleetApi(req, res) {
   if (!handler) {
     try {
       handler = configuredApp(true);
-    } catch {
+    } catch (error) {
       res.writeHead(503, {'Cache-Control':'no-store','Content-Type':'application/json'});
-      res.end(JSON.stringify({error:'Check the production origin, database URL and approved emails.'}));
+      res.end(JSON.stringify({error:['DB_CA_INVALID','DATA_KEY_REQUIRED'].includes(error.code) ? error.code : 'SERVER_CONFIG'}));
       return;
     }
   }

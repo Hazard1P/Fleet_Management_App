@@ -1,8 +1,12 @@
 const http = require('node:http');
-const { randomBytes } = require('node:crypto');
+const { randomBytes, createHash } = require('node:crypto');
 const { readFileSync, mkdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { OAuth2Client } = require('google-auth-library');
+
+function sessionDigest(value) {
+  return 'sha256:' + createHash('sha256').update(value).digest('hex');
+}
 
 const assets = new Set(['index.html','office.html','operations.html','dispatch.html','styles.css',
   'main.js','rates.js','calls.js','record.js','gmail.js','account.js','history.js']);
@@ -108,7 +112,8 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
           try { body = JSON.parse(text); } catch { return json(400); }
         }
       }
-      const token = req.headers.cookie?.match(/(?:^|; *)fleet=([a-f0-9]+)/)?.[1] || '';
+      const rawToken = req.headers.cookie?.match(/(?:^|; *)fleet=([a-f0-9]+)/)?.[1] || '';
+      const token = rawToken ? sessionDigest(rawToken) : '';
       let user = token ? await store.session(token) : undefined;
       if (user && allowed.length && !allowed.includes(user.email.toLowerCase())) user = undefined;
       if (path === '/api/session' && !post) return json(200,{clientId,user});
@@ -119,7 +124,7 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
         if (!claims?.sub || !claims.email_verified || !claims.email) return json(401,{error:'UNVERIFIED_EMAIL'});
         if (allowed.length && !allowed.includes(claims.email.toLowerCase())) return json(403,{error:'ACCOUNT_NOT_ALLOWED'});
         const id = randomBytes(32).toString('hex');
-        await store.login(token,id,claims);
+        await store.login(token,sessionDigest(id),claims);
         res.setHeader('Set-Cookie',cookie(id,86400));
         return json(200);
       }
@@ -151,6 +156,7 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
         [/timeout|timed out|connection terminated/i, 'DB_UNREACHABLE'],
       ].find(([pattern]) => pattern.test(error.message));
       const reason = {
+        DATA_MIGRATION_REQUIRED:'DATA_MIGRATION_REQUIRED', DATA_VERIFY_FAILED:'DATA_VERIFY_FAILED',
         '28P01':'DB_AUTH', '28000':'DB_AUTH', '42501':'DB_PERMISSIONS',
         '42P01':'DB_SCHEMA', '3F000':'DB_SCHEMA', ENOTFOUND:'DB_HOST',
         SELF_SIGNED_CERT_IN_CHAIN:'DB_TLS', UNABLE_TO_VERIFY_LEAF_SIGNATURE:'DB_TLS',

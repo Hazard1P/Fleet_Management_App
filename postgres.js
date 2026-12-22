@@ -1,6 +1,8 @@
 const { Pool } = require('pg');
 
-function postgresStore(config) {
+const {databaseTLS,recordProtection} = require('./protection');
+
+function postgresStore(config, protection = recordProtection()) {
   const pool = new Pool({max:4, connectionTimeoutMillis:10000, idleTimeoutMillis:30000, ...config});
   pool.on('error', error => console.error('Database connection closed',error.code));
   return {
@@ -11,12 +13,14 @@ function postgresStore(config) {
     async session(token) {
       const result = await pool.query(
         'SELECT owner,email FROM fleet_private.sessions WHERE token=$1 AND expires>$2',[token,Date.now()]);
-      return result.rows[0];
+      const user = result.rows[0];
+      if (user) user.email = protection.open(user.email,['session',user.owner,token]);
+      return user;
     },
     async login(token, id, claims) {
       await pool.query('DELETE FROM fleet_private.sessions WHERE token=$1 OR expires<=$2',[token,Date.now()]);
       await pool.query('INSERT INTO fleet_private.sessions VALUES($1,$2,$3,$4)',
-        [id,claims.sub,claims.email,Date.now()+86400000]);
+        [id,claims.sub,protection.seal(claims.email,['session',claims.sub,id]),Date.now()+86400000]);
     },
     logout: token => pool.query('DELETE FROM fleet_private.sessions WHERE token=$1',[token]),
     async sync(owner,since,changes) {
@@ -32,20 +36,27 @@ function postgresStore(config) {
           const existing = (await client.query(
             'SELECT version,body FROM fleet_private.calls WHERE owner=$1 AND id=$2',[owner,call.id])).rows[0];
           const body = JSON.stringify(call);
-          if (existing?.body === body) continue;
+          if (existing && protection.open(existing.body,['call',owner,call.id,Number(existing.version)]) === body) continue;
           if (Number(existing?.version || 0) !== version) {
             await client.query('ROLLBACK');
             return {conflict:call.id};
           }
+          revision++;
+          const encrypted = protection.seal(body,['call',owner,call.id,revision]);
           await client.query(`INSERT INTO fleet_private.calls VALUES($1,$2,$3,$4)
             ON CONFLICT (owner,id) DO UPDATE SET version=EXCLUDED.version, body=EXCLUDED.body`,
-            [owner,call.id,++revision,body]);
+            [owner,call.id,revision,encrypted]);
         }
         const result = await client.query(
-          'SELECT version,body FROM fleet_private.calls WHERE owner=$1 AND version>$2 AND version<=$3 ORDER BY version',
+          'SELECT id,version,body FROM fleet_private.calls WHERE owner=$1 AND version>$2 AND version<=$3 ORDER BY version',
           [owner,since,revision]);
+        const updates = result.rows.map(row => {
+          const version = Number(row.version);
+          const call = JSON.parse(protection.open(row.body,['call',owner,row.id,version]));
+          return {version,call};
+        });
         await client.query('COMMIT');
-        return {revision,changes:result.rows.map(row=>({version:Number(row.version),call:JSON.parse(row.body)}))};
+        return {revision,changes:updates};
       } catch (error) {
         await client.query('ROLLBACK');
         throw error;
@@ -54,12 +65,15 @@ function postgresStore(config) {
   };
 }
 
-function hostedDatabase(connectionString) {
+function databaseConfig(connectionString) {
   const url = new URL(connectionString);
   if (!['postgres:','postgresql:'].includes(url.protocol) || url.search)
     throw Error('Use the Postgres pooler URL without query parameters.');
-  return postgresStore({connectionString, ssl:{rejectUnauthorized:true,
-    ...(process.env.PG_CA_CERT ? {ca:process.env.PG_CA_CERT.replace(/\\n/g,'\n')} : {})}});
+  return {connectionString,ssl:databaseTLS()};
 }
 
-module.exports = {postgresStore,hostedDatabase};
+function hostedDatabase(connectionString) {
+  return postgresStore(databaseConfig(connectionString));
+}
+
+module.exports = {postgresStore,hostedDatabase,databaseConfig};
