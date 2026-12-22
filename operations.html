@@ -12,18 +12,24 @@
 <body class="operations">
   <header class="site-header">
     <div><p class="eyebrow">Tonks Towing</p><h1>My call</h1></div>
-    <nav class="nav"><a href="index.html">Home</a><a href="#call">Call</a><a href="#billing">Charges</a><a href="#invoice">Invoice</a><a href="office.html#mail">Messages</a></nav>
+    <nav class="nav"><a href="index.html">Home</a><a href="office.html#calls">History</a><a href="office.html#mail">Messages</a></nav>
   </header>
   <main class="workspace" hidden>
+    <nav class="steps" aria-label="Current call" hidden>
+      <a href="#call">Call</a><a href="#photos">Photos</a><a href="#billing">Charges</a><a href="#invoice">Invoice <span id="draftTotal"></span></a>
+    </nav>
     <section class="card operator" id="call">
-      <h2>Calls · newest first</h2>
+      <details id="switchCall" open>
+      <summary>Find a call</summary>
       <div id="history" hidden>
         <button id="scan">Connect Gmail</button>
         <button id="stopMail" class="secondary" hidden>Disconnect Gmail</button>
         <small id="historyStatus" role="status">Automatically add calls from received mail and check every minute while open.</small>
       </div>
+      <input type="search" id="findCall" placeholder="Search all calls by number, name or address" aria-label="Search all calls">
       <div id="callFilters" class="filters" aria-label="Call history"></div>
       <div id="callFeed" aria-label="Calls"></div>
+      </details>
       <div id="clock"></div>
       <div id="record" hidden>
         <details id="info">
@@ -43,6 +49,7 @@
     </section>
     <section id="billing" class="card configure-card" hidden>
       <h2 id="rateTitle">Charges</h2>
+      <div id="timeCharges"></div>
       <p class="muted" id="guidance"></p>
       <div class="filters">
         <input id="rateSearch" type="search" placeholder="Find a charge" aria-label="Find a charge">
@@ -50,6 +57,7 @@
         <button id="clearSelection" class="secondary">Clear draft</button>
       </div>
       <div class="rate-table" id="rateTable"></div>
+      <a class="next-step" href="#invoice">Review invoice →</a>
     </section>
     <section class="card" id="invoice" hidden>
       <h2 id="invoiceTitle">Invoice</h2>

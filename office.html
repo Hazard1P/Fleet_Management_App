@@ -12,7 +12,7 @@
 <body class="office">
   <header class="site-header">
     <div><p class="eyebrow">Tonks Towing</p><h1>Office</h1></div>
-    <nav class="nav"><a href="index.html">Home</a><a href="operations.html">Operator</a><a href="#mail">Messages</a><a href="#calls">Calls</a></nav>
+    <nav class="nav"><a href="index.html">Home</a><a href="operations.html">My call</a><a href="#mail">Messages</a><a href="#calls">Calls</a></nav>
   </header>
   <main class="workspace" hidden>
     <section class="card operator" id="mail">
@@ -36,6 +36,7 @@
     </section>
     <section class="card operator" id="calls">
       <h2>Calls and history</h2>
+      <input type="search" id="findCall" placeholder="Search all calls by number, name or address" aria-label="Search all calls">
       <div id="callFilters" class="filters" aria-label="Call history"></div>
       <div id="callFeed"></div>
       <a id="openOperator" hidden>Open call and invoice →</a>

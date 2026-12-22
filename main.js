@@ -291,6 +291,8 @@ function calculateTotal(provider = state.provider) {
 
 function renderSummary() {
   const { total, lines } = calculateTotal();
+  const draftTotal = document.querySelector("#draftTotal");
+  if (draftTotal) draftTotal.textContent = formatCurrency(total);
   showBilling(getInvoiceJob(), lines);
   const containers = document.querySelectorAll('.summary-panel');
   containers.forEach((container) => {
@@ -333,6 +335,8 @@ function renderJobSelect() {
   const current = getInvoiceJob();
   callFilter ||= current ? callGroup(current) : 'Active';
   const filters = document.querySelector('#callFilters');
+  const query = document.querySelector('#findCall')?.value.trim().toLowerCase();
+  filters.hidden = Boolean(query);
   filters.replaceChildren();
   feed.replaceChildren();
   for (const group of groups) {
@@ -351,8 +355,11 @@ function renderJobSelect() {
     };
     filters.append(button);
   }
-  const jobs = state.jobs.filter(job=>callGroup(job)===callFilter).sort((a,b)=>b.received-a.received);
-  if (!jobs.length) feed.textContent = 'No '+callFilter.toLowerCase()+' calls';
+  const jobs = state.jobs.filter(job=>query
+    ? [job.id,job.reference,job.customer,job.phone,job.location,job.destination,job.vehicle,job.vin,job.provider]
+      .some(field=>String(field ?? '').toLowerCase().includes(query))
+    : callGroup(job)===callFilter).sort((a,b)=>b.received-a.received);
+  if (!jobs.length) feed.textContent = query ? 'No matching calls' : 'No '+callFilter.toLowerCase()+' calls';
   for (const job of jobs) {
     const row = createElement('button',{className:'secondary'});
     row.append(createElement('strong',{textContent:[job.id,job.customer,job.provider].filter(Boolean).join(' · ')}),
@@ -360,11 +367,15 @@ function renderJobSelect() {
         job.revenue && formatCurrency(job.revenue.total),job.location].filter(Boolean).join(' · ')}));
     row.setAttribute('aria-pressed',String(job.id===state.invoiceJobId));
     row.onclick = ()=>{
+      document.querySelector('#findCall').value = '';
+      callFilter = callGroup(job);
+      const picker = document.querySelector('#switchCall');
+      if (picker) picker.open = false;
       selectCall(job.id);
       renderInvoice();
       persistState();
       renderJobSelect();
-      (document.querySelector('#clock') || document.querySelector('#openOperator')).scrollIntoView({block:'start'});
+      (document.querySelector('#call') || document.querySelector('#openOperator')).scrollIntoView({block:'start'});
     };
     feed.append(row);
   }
@@ -627,6 +638,27 @@ function exportCurrentJobCSV() {
 }
 
 function wireControls() {
+  document.querySelector('#findCall')?.addEventListener('input', renderJobSelect);
+  const steps = document.querySelector('.steps');
+  if (steps) {
+    const links = [...steps.querySelectorAll('a')];
+    const updateStep = () => {
+      const edge = steps.getBoundingClientRect().bottom + 30;
+      const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+      const current = links.filter(link => {
+        const section = document.querySelector(link.hash);
+        return section.getClientRects().length && (atBottom || section.getBoundingClientRect().top <= edge);
+      }).at(-1) || links[0];
+      for (const link of links) {
+        if (link === current) link.setAttribute('aria-current','step');
+        else link.removeAttribute('aria-current');
+      }
+    };
+    window.addEventListener('scroll', updateStep, {passive:true});
+    window.addEventListener('resize', updateStep);
+    new ResizeObserver(updateStep).observe(steps.parentElement);
+    updateStep();
+  }
   const resetRatesBtn = document.querySelector('#resetRates');
   if (resetRatesBtn) {
     resetRatesBtn.addEventListener('click', () => {
@@ -768,6 +800,6 @@ function init() {
   renderSnapshot();
   renderJobs();
   wireControls();
-  if (location.hash==='#billing' || location.hash==='#calls' || location.hash==='#mail')
+  if (['#call','#photos','#invoice','#billing','#calls','#mail'].includes(location.hash))
     document.getElementById(location.hash.slice(1))?.scrollIntoView();
 }

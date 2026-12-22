@@ -69,8 +69,16 @@ function callDetails(job) {
 function drawClock() {
   const panel = document.querySelector('#clock');
   if (!panel) return;
-  panel.replaceChildren();
   const job = getInvoiceJob();
+  const charges = document.querySelector('#timeCharges');
+  charges.replaceChildren();
+  const picker = document.querySelector('#switchCall');
+  document.querySelector('.steps').hidden = !job;
+  document.querySelector('.steps a[href="#photos"]').hidden = !account.user;
+  if (!picker.dataset.ready || !job) picker.open = !job;
+  picker.dataset.ready = job ? 'yes' : '';
+  picker.querySelector('summary').textContent = job ? 'Switch call · #' + job.id : 'Find a call';
+  panel.replaceChildren();
   if (!job) {
     panel.textContent = 'Connect Gmail to load your calls.';
     return;
@@ -93,8 +101,9 @@ function drawClock() {
   history.append(createElement('summary', {textContent: 'Time log'}));
   for (const e of job.events || []) history.append(createElement('p', {textContent: e.phase + ' · ' + new Date(e.at).toLocaleString()}));
   const summary = createElement('div', {className:'call-info'});
-  summary.append(createElement('strong', {textContent:[job.provider,
-    active === 'Stop' ? 'Clock stopped' : active || job.status].join(' · ')}));
+  const phaseLabel = active === 'Stop' ? 'Clock stopped' : active || job.status;
+  const status = completedCall(job) ? callGroup(job) : phaseLabel;
+  summary.append(createElement('strong', {textContent:[job.provider, '#' + job.id, status].join(' · ')}));
   const route = createElement('div', {className:'route'});
   if (job.phone && /^\+?[0-9 ()-]{7,22}$/.test(job.phone)) {
     route.append(createElement('a', {href:'tel:' + job.phone.replace(/[^+0-9]/g,''), textContent:'Call ' + job.phone}));
@@ -105,19 +114,23 @@ function drawClock() {
   }
   const details = [job.customer, job.eta && 'ETA ' + job.eta, job.access, job.vehicle, job.vin, job.notes, job.reference, job.billTo && 'Bill to ' + job.billTo];
   summary.append(route, createElement('div', {textContent:details.filter(Boolean).join(' · ')}));
+  const review = createElement('a', {className:'next-step', href:'#billing', textContent:'Review charges →'});
   if (job.status === 'Historical') {
     panel.append(summary,createElement('p',{textContent:'Received ' + new Date(job.received).toLocaleString() +
-      ' · Imported from Gmail. Check the original rates and enter actual quantities. No time or charges inferred.'}));
+      ' · Imported from Gmail. Check the original rates and enter actual quantities. No time or charges inferred.'}), review);
     return;
   }
   for (const button of buttons.children) button.setAttribute('aria-pressed', String(button.textContent === active));
   const finish = createElement('button', {textContent:'Delivered', disabled:job.status === 'Delivered'});
   finish.onclick = () => {
-    if (confirm('Finish call ' + job.id + '?')) advanceJob(job.id, 'Delivered');
+    if (!confirm('Finish call ' + job.id + ' and review charges?')) return;
+    advanceJob(job.id, 'Delivered');
+    document.querySelector('#billing').scrollIntoView();
   };
   buttons.append(finish);
-  panel.append(summary, buttons, createElement('div', {id:'ticks'}), history,
-    createElement('a', {href:'#billing', textContent:'Review charges ↓'}));
+  panel.append(summary);
+  if (job.status !== 'Delivered') panel.append(buttons);
+  panel.append(createElement('div', {id:'ticks'}), history, review);
   const rates = state.rates[job.provider].filter(r => r.timer);
   if (rates.length) {
     const hint = {
@@ -125,8 +138,10 @@ function drawClock() {
       PDG: 'Standby after 15 minutes on scene. Recovery after 20 minutes of recovery.',
       Sykes: 'Use only for winching recovery. Includes standby plus recovery beyond 15 minutes.',
     }[job.provider] || 'Choose the correct vehicle class.';
-    panel.append(createElement('p', {className:'muted', textContent: hint + ' Stop first. Copy time to the draft, review and apply charges.'}));
-    panel.append(createElement('div', {id:'copyStatus', role:'status'}));
+    charges.append(createElement('strong',{textContent:'Time-based charges'}),
+      createElement('p', {className:'muted', textContent: hint + (active === 'Stop' ?
+        ' Select eligible time to add it to the draft.' : ' Stop the clock to add time.')}));
+    charges.append(createElement('div', {id:'copyStatus', role:'status'}));
     for (const rate of rates) {
       const button = createElement('button', {disabled: active !== 'Stop'});
       button.dataset.timer = rate.timer;
@@ -144,7 +159,7 @@ function drawClock() {
         renderSummary();
         document.querySelector('#copyStatus').textContent = rate.label + ' copied to draft. Review the summary below.';
       };
-      panel.append(button);
+      charges.append(button);
     }
   }
   tick();

@@ -582,3 +582,54 @@ input[type="number"], input[type="text"], select {
 #openOperator { display:block; margin:16px 0; }
 #timeFields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr)); gap:10px; align-items:end; }
 #corrections { font-size:.86rem; color:var(--muted); max-height:200px; overflow:auto; }
+
+/* Driver workspace */
+:is(.operations,.office) {
+  --bg:#081321;
+  --card:#101f31;
+  --border:#2b4158;
+  --muted:#aec3d6;
+  background:var(--bg);
+}
+.workspace .card { background:var(--card); border:1px solid var(--border); border-radius:18px; box-shadow:none; }
+:is(.operations,.office) .site-header { width:min(100% - 28px,940px); margin:auto; padding:18px 0; }
+.site-header .eyebrow { color:#70d5ff; font-weight:800; font-style:italic; margin:0 0 4px; }
+.site-header .nav { gap:3px; }
+.site-header .nav a { background:#12283c; font-weight:600; font-size:14px; padding:11px; }
+.steps {
+  position:sticky; top:0; z-index:5; display:flex; align-items:stretch;
+  background:#0c1b2c; border:1px solid var(--border); border-radius:15px;
+  box-shadow:0 6px 18px #050e1d66; padding:4px;
+}
+.steps a {
+  display:grid; align-content:center; flex:1; min-height:48px; text-decoration:none;
+  text-align:center; font-weight:700; color:#bbcede; border-radius:11px; font-size:14px;
+}
+.steps a:last-child { flex:1.4; }
+.steps a[aria-current],.steps a:hover { background:#193951; color:#80dcff; }
+#draftTotal { font-size:13px; color:#ffcb73; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.operations :is(#call,#clock,#photos,#billing,#invoice) { scroll-margin-top:72px; }
+#switchCall { margin:0; }
+#switchCall summary { padding:12px 0; color:#79ddff; overflow-wrap:anywhere; }
+#findCall { margin:8px 0; }
+#callFilters { display:grid; grid-template-columns:repeat(auto-fit,minmax(118px,1fr)); gap:6px; }
+#callFilters button { margin:0; padding:7px; }
+.call-info { padding:16px; background:linear-gradient(120deg,#13334b,#11283c); border:1px solid #2c4c65; border-radius:15px; overflow-wrap:anywhere; }
+.call-info strong { color:#eff8ff; font-size:19px; }
+.call-info .route a { color:#80ddff; text-decoration:none; font-weight:600; }
+.clock-actions button[aria-pressed=false] { background:#1b3851; color:#e7f5ff; border:1px solid #396079; }
+.clock-actions button:last-child,.next-step,.workspace .attach-to-job:enabled {
+  background:#ffbe55; color:#102339; font-weight:750; border:none;
+}
+.next-step { display:block; text-align:center; text-decoration:none; border-radius:12px; margin-top:14px; padding:14px; }
+#timeCharges:not(:empty) { background:#0b1929; border-radius:12px; padding:14px; margin:12px 0; }
+#timeCharges button { margin:4px 0; width:100%; white-space:normal; }
+#invoice,#billing { overflow-wrap:anywhere; }
+@media(max-width:600px) {
+  .workspace .card { padding:12px; }
+  .workspace #invoice button { width:100%; white-space:normal; margin:5px 0; }
+  .site-header .nav a { padding:11px 9px; font-size:13px; }
+  .steps a { font-size:13px; }
+  .call-info { padding:12px; }
+  .call-info strong { font-size:17px; }
+}

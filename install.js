@@ -7,7 +7,7 @@ if (!matchMedia('(display-mode: standalone)').matches && !navigator.standalone) 
   panel.innerHTML = '<summary>Install Tonks Fleet on Android</summary><p>In Chrome, open ⋮ → Add to Home screen → Install.</p>';
   const footer = document.querySelector('#driverAccount');
   if (footer) footer.append(panel);
-  else document.querySelector('header').after(panel);
+  else document.querySelector('main').after(panel);
   window.addEventListener('beforeinstallprompt',event=>{
     event.preventDefault();
     const button = document.createElement('button');
