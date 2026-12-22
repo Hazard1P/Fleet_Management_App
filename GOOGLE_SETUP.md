@@ -26,14 +26,13 @@ Run `node --env-file=.env server.js`. Open **http://localhost:8000/** in Chrome.
 
 Sign in with an allowed test account. Confirm that the email at the top matches the operator. Without an allowlist, any Google account accepted by your OAuth configuration can create a private workspace. Set the allowlist before hosting. Never commit .env or database files.
 
-## 3. Rebuild historical calls
+## 3. Connect Gmail and review calls
 
-1. Choose **Operator → Build calls from Gmail history**. Start with a short date range and a known towing provider's sender address. Leave dates blank to search all available years. The end date is exclusive. Gmail interprets calendar search dates at Pacific midnight.
-2. Click **Connect Gmail and find calls** and grant read access using the same account. The app checks the authorized mailbox. No Gmail password is required by the app.
-3. The search finds up to 100 received messages containing “Pickup at” per page, including archived mail. It excludes sent mail, drafts, spam and trash. Use **Check next 100 emails** until the desired period is covered, before importing. Review the sender, pickup, provider and date. Only check calls you recognize.
-4. Click **Import selected calls** and confirm the account and count. The app groups recognized messages by the second call number, keeps leading zeros, uses the earliest receipt in the scanned results and takes the latest nonempty fields. It skips existing call IDs, previously imported messages, unrecognized formats, missing required fields, conflicting providers, customers or VINs, and groups spanning more than seven days. Reused IDs or ambiguous messages need manual review in Office. Loading more mail after saving will not replace existing records.
-5. Open each **Historical** call. Confirm the vehicle, customer, address and bill-to details. Review the actual rates in force on the service date before selecting charges. The app has the current sheet only. It does not infer time worked, distance, delivery or payment from email timestamps. Save the invoice only when the amounts are correct.
-6. Wait for **Calls synced**. Sign in on another browser using the same account to verify the call and invoice. A different account should see its own calls only.
+In **Operator** or **Office**, choose **Connect Gmail** using the signed-in Google account. The app searches received and archived messages containing “Pickup at”, excluding sent mail, drafts, spam and trash. It automatically adds recognized calls, newest first. While the page is visible and authorized it checks every minute. Reconnect after reloading, switching pages or permission expiry.
+
+Messages with the same call number are grouped. Existing calls stay intact. Use **Office → Review updates or paste a call** to check updates and ambiguous messages. Verify senders and details before billing. Calls received within 24 hours start as Received. Older calls are Historical. Check the rates in effect on the service date and enter actual quantities.
+
+In **Office → Communication**, review the recipient and send a message, call update or saved invoice. The default is Dispatch@rustystowingltd.com. The last successful recipient is remembered per account on this browser. Review the preview before confirming.
 
 ## 4. Make it available on phones
 

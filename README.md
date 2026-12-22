@@ -6,7 +6,7 @@ Use Node.js 24. Run `npm ci`, `npm test`, then `npm start` and open `http://loca
 
 ## From intake to invoice
 
-1. In **Office**, create a call or review an incoming call in **Call inbox & email invoices**. Verify the sender, call number, addresses and provider. Incoming mail uses Gmail receipt time. Manual calls and pasted text use creation time.
+1. In **Office**, create a call or review an incoming call in **Review updates or paste a call**. Verify the sender, call number, addresses and provider. Incoming mail uses Gmail receipt time. Manual calls and pasted text use creation time.
 2. In **Operator**, select the call. Check **Call details** and edit fields as needed. Each field saves when you leave it. Post free-text updates in **Call messages**. Office can also review and forward text that does not fit a field. Messages stay with the selected call and are excluded from invoices.
 3. Tap **En route**, then **On scene**. Switch between Standby, Recovery and On scene as needed. Scene time includes standby and recovery. Stop ends timing. Delivered ends timing. The time log survives reloads and uses the device clock.
 4. Copy applicable time into the draft after stopping. Resuming clears copied quantities. Choose base service, extras and billable km beyond the included allowance. Review class, coverage, premiums and quantities before saving. The call selector controls the provider, draft and invoice together.
@@ -22,6 +22,8 @@ Use Node.js 24. Run `npm ci`, `npm test`, then `npm start` and open `http://loca
 
 Each Google account has a private set of calls. Sign in with the same account on each device. The operator and office views share that account’s calls, messages and invoices. They do not grant access to other operators’ data. Fleet roster edits remain on the current browser. Existing browser-only records stay separate to avoid uploading customer information to the wrong account.
 
-In **Operator**, open **Build calls from Gmail history**. Choose dates or a sender, then authorize read-only Gmail access. Review the results and select calls for import. Only supported towing emails become drafts. Check historical rates and quantities before saving invoices.
+In **Operator** or **Office**, choose **Connect Gmail** using the signed-in Google account. The app searches received and archived messages containing “Pickup at”, excluding sent mail, drafts, spam and trash. It automatically adds recognized calls, newest first. While the page is visible and authorized it checks every minute. Reconnect after reloading, switching pages or permission expiry.
 
-In **Office**, Connect Gmail requests read and send access separately from app login. While the tab is visible the app checks the latest 20 inbox matches for “Pickup at” every minute. Review incoming changes before saving. Conflicting VINs and older updates are blocked. Gmail access expires and must be renewed. Disconnecting Gmail does not delete imported records.
+Messages with the same call number are grouped. Existing calls stay intact. Use **Office → Review updates or paste a call** to check updates and ambiguous messages. Verify senders and details before billing. Calls received within 24 hours start as Received. Older calls are Historical. Check the rates in effect on the service date and enter actual quantities.
+
+In **Office → Communication**, review the recipient and send a message, call update or saved invoice. The default is Dispatch@rustystowingltd.com. The last successful recipient is remembered per account on this browser. Review the preview before confirming.

@@ -73,3 +73,32 @@ test('historical email groups preserve earliest receipt and latest pickup, skip 
   assert.equal(calls[0].mailIds.length,2);
   assert.equal(calls[0].revenue,undefined);
 });
+
+test('Gmail sync automatically imports all pages newest first without switching active calls or duplicating mail',async()=>{
+  const active = {id:'active',received:1,draft:{fee:10}};
+  const state = {jobs:[active],invoiceJobId:active.id};
+  let saves=0,reads=0;
+  const noop = ()=>{};
+  const context=vm.createContext({state,account:{},URLSearchParams,atob,TextDecoder,
+    renderJobSelect:noop,renderJobs:noop,renderSnapshot:noop,persistState:()=>saves++});
+  for (const file of ['rates.js','gmail.js','history.js'])
+    vm.runInContext(fs.readFileSync(file,'utf8'),context);
+  const scan=context.mailboxScanner(async path=>{
+    if (path.startsWith('messages?')) return path.includes('pageToken=')
+      ? {messages:[{id:'02'}]} : {messages:[{id:'01'}],nextPageToken:'more'};
+    reads++;
+    const id=path.split('/')[1].split('?')[0];
+    const body='111 '+id+' TOW SYKES::RO Info:Test::Pickup at Road::Bill to - Sykes Canada';
+    return {internalDate:id==='01'?Date.now():2,payload:{mimeType:'text/plain',
+      body:{data:Buffer.from(body).toString('base64url')}}};
+  },noop);
+  await scan();
+  await scan();
+  assert.equal(state.jobs.map(j=>j.id).join(','),'01,02,active');
+  assert.equal(state.jobs[0].status,'Received');
+  assert.equal(state.jobs[1].status,'Historical');
+  assert.equal(state.invoiceJobId,active.id);
+  assert.equal(state.jobs[2],active);
+  assert.equal(reads,2);
+  assert.equal(saves,1);
+});

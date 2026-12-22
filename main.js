@@ -425,7 +425,28 @@ function renderSummary() {
 }
 
 function renderJobSelect() {
-  const selects = document.querySelectorAll('.job-select');
+  const feed = document.querySelector('#callFeed');
+  if (feed) {
+    feed.replaceChildren();
+    if (!state.jobs.length) feed.textContent = 'No calls yet';
+    for (const job of state.jobs) {
+      const row = createElement('button',{className:'secondary'});
+      row.append(createElement('strong',{textContent:[job.id,job.customer,job.provider].filter(Boolean).join(' · ')}),
+        createElement('small',{textContent:[new Date(job.received).toLocaleString(),job.status,job.location].filter(Boolean).join(' · ')}));
+      row.setAttribute('aria-pressed',String(job.id === state.invoiceJobId));
+      row.onclick = ()=>{
+        selectCall(job.id);
+        renderInvoice();
+        persistState();
+        feed.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
+        row.setAttribute('aria-pressed','true');
+        document.querySelector('#clock').scrollIntoView({block:'start'});
+      };
+      feed.append(row);
+    }
+    feed.scrollTop = 0;
+  }
+  const selects = document.querySelectorAll('select.job-select');
   const hasJobs = state.jobs.length > 0;
   selects.forEach((select) => {
     select.innerHTML = '';
@@ -673,9 +694,9 @@ function renderJobs() {
         createElement('h4', { textContent: 'No active calls yet' }),
         createElement('p', {
           className: 'muted',
-          textContent: 'Use the manual call intake form to create the first job and keep ticketing aligned.',
+          textContent: 'Connect Gmail or create a call manually.',
         }),
-        createElement('div', { className: 'pill muted-pill', textContent: 'Preview jobs removed' }),
+
       );
       list.appendChild(empty);
     }
@@ -742,8 +763,8 @@ function advanceJob(jobId, target) {
   renderJobs();
 }
 
-function attachChargesToJob(selectEl) {
-  const jobId = selectEl?.value;
+function attachChargesToJob() {
+  const jobId = state.invoiceJobId;
   if (!jobId) return;
   const job = state.jobs.find((j) => j.id === jobId);
   if (!job) return;
@@ -968,8 +989,7 @@ function wireControls() {
   const attachBtns = document.querySelectorAll('.attach-to-job');
   attachBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
-      const select = document.querySelector('.job-select');
-      attachChargesToJob(select);
+      attachChargesToJob();
     });
   });
 

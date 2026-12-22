@@ -85,7 +85,7 @@ function wireMail() {
     clearTimeout(expiry);
     token = selected = null;
     inbox.clear();
-    cursor = null;
+    scan = null;
     showInbox();
     el('source').textContent = '';
     el('syncInfo').textContent = 'Gmail disconnected';
@@ -106,19 +106,19 @@ function wireMail() {
     if (token !== session) throw Error('Gmail session changed.');
     if (response.status === 401 && token) disconnect();
     if (!response.ok) throw Error('Gmail request failed (' + response.status + '). Check permissions and reconnect.');
-    return response.json();
+    const result = await response.json();
+    if (token !== session) throw Error("Gmail session changed.");
+    return result;
   }
 
   const inbox = new Map();
-  let cursor, syncing = false, lastCall;
+  let scan;
+  const addressKey = 'dispatchEmail:' + account.user?.owner;
+  if (account.user) el('recipient').value = localStorage.getItem(addressKey) || el('recipient').defaultValue;
   function showInbox() {
     const current = getInvoiceJob()?.id;
-    el('sendingCall').textContent = current ? 'Send call ' + current : 'Select a call before sending';
-    if (lastCall !== current) {
-      el('recipient').value = '';
-      el('kind').value = 'update';
-      lastCall = current;
-    }
+    el('sendingCall').textContent = el('kind').value === 'message' ? 'No call details included' :
+      current ? 'Includes call ' + current : 'Choose a call below';
     el('messages').replaceChildren();
     let pending = 0, first;
     const entries = Array.from(inbox.values()).sort((a,b) => b.received - a.received);
@@ -147,48 +147,16 @@ function wireMail() {
     const alert = el('updates');
     alert.hidden = !pending;
     alert.textContent = pending + ' pending for ' + current + ' · Review newest';
-    alert.onclick = () => { el('mail').open = true; first?.click(); };
-    el('moreMail').hidden = !cursor;
+    alert.onclick = () => { el('exceptions').open = true; first?.click(); };
+
   }
   document.addEventListener('callchange', showInbox);
 
-  async function sync(older = false) {
-    if (syncing || !token) return;
-    syncing = true;
-    const session = token;
-    el('sync').disabled = el('moreMail').disabled = true;
-    el('syncInfo').textContent = 'Checking Gmail…';
-    try {
-      const query = new URLSearchParams({maxResults:'20', q:'in:inbox "Pickup at"'});
-      if (older && cursor) query.set('pageToken', cursor);
-      const list = await gmail('messages?' + query);
-      if (session !== token) return;
-      for (const item of list.messages || []) {
-        if (inbox.has(item.id)) continue;
-        const message = await gmail('messages/' + encodeURIComponent(item.id) + '?format=full');
-        if (session !== token) return;
-        const body = decodeBody(message.payload);
-        const header = name => message.payload.headers.find(h => h.name.toLowerCase() === name)?.value || '';
-        const received = Number(message.internalDate);
-        let data;
-        try { data = parseDispatch(body); } catch { /* Keep for manual review. */ }
-        inbox.set(item.id, {body, data, received, messageId:item.id,
-          mailFrom:header('from'), subject:header('subject')});
-      }
-      if (older || !cursor) cursor = list.nextPageToken;
-      showInbox();
-      el('syncInfo').textContent = 'Gmail checked ' + new Date().toLocaleTimeString() + ' · ' + inbox.size + ' messages this session';
-    } catch (error) {
-      if (session === token) el('syncInfo').textContent = error.message;
-    } finally {
-      syncing = false;
-      el('sync').disabled = el('moreMail').disabled = !token;
-    }
-  }
+  el('kind').onchange = showInbox;
   showInbox();
-  el('moreMail').onclick = () => sync(true);
-  setInterval(() => { if (!document.hidden) sync(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+  const refresh = ()=>{ if (!document.hidden) scan?.(); };
+  setInterval(refresh,60000);
+  document.addEventListener('visibilitychange',refresh);
 
   el('connect').onclick = () => {
     const client_id = el('client').value.trim();
@@ -215,13 +183,23 @@ function wireMail() {
         expiry = setTimeout(disconnect, result.expires_in * 1000);
         el('connect').disabled = true;
         el('send').disabled = el('disconnect').disabled = false;
-        sync();
+        el('sync').disabled = false;
+        status('Connected. Review the recipient before sending.');
+        const session = token;
+        scan = mailboxScanner(gmail,text=>{
+          if (session === token) el('syncInfo').textContent = text;
+        },messages=>{
+          const saved = new Set(state.jobs.flatMap(j=>[j.messageId,...(j.mailIds || [])]));
+          for (const [id,item] of messages) if (!saved.has(id)) inbox.set(id,item);
+          showInbox();
+        });
+        scan();
       },
       error_callback: () => status('Sign-in closed or blocked. Try again.'),
     }).requestAccessToken();
   };
   el('disconnect').onclick = disconnect;
-  el('sync').onclick = () => sync();
+  el('sync').onclick = () => scan?.();
   el('raw').oninput = () => { selected = null; el('source').textContent = ''; el('review').replaceChildren(); };
   el('parse').onclick = review;
   el('linkNote').onclick = () => {
@@ -281,29 +259,47 @@ function wireMail() {
     box.append(save);
   }
 
-  el('send').onclick = async () => {
+  el('compose').onsubmit = async event => {
+    event.preventDefault();
+    if (!token || el('send').disabled) return;
     const job = getInvoiceJob();
-    if (!job || !el('recipient').reportValidity()) return status('Choose a call and enter a valid email address.');
     const to = el('recipient').value.trim();
+    const standalone = el('kind').value === 'message';
+    const note = el('dispatchText').value.trim();
+    if (standalone && !note) return status('Write a message first.');
+    if (!standalone && !job) return status('Choose a call below.');
     const billing = el('kind').value === 'invoice';
     const invoice = billing && job.revenue;
     if (billing && invoice && invoiceChanged(job,calculateTotal().lines)) return status('Draft charges changed. Review the invoice first.');
     if (billing && !invoice) return status('Apply the reviewed charges to this call first.');
-    const body = [job.id + ' · ' + job.status, job.customer, job.location, callDetails(job),
+    const details = standalone ? '' : [job.id + ' · ' + job.status, job.customer, job.location, callDetails(job),
       ...(invoice?.times || callRows(job)).map(row => row.join(' · ')),
       ...(invoice?.lines || []).map(l => l.label + ' · ' + Number(l.qty.toFixed(6)) + ' × ' + formatCurrency(l.amount) + ' = ' + formatCurrency(l.subtotal)),
       invoice ? job.invoiceStatus + ' · Total ' + formatCurrency(invoice.total) : 'Status update only',
     ].join('\r\n');
-    if (!confirm('Send to ' + to + '?\n\n' + body)) return;
-    const subject = job.id.replace(/[^A-Za-z0-9_-]/g,'');
-    const message = ['To: ' + to, 'Subject: Towing ' + (billing ? 'invoice ' : 'update ') + subject, 'MIME-Version: 1.0',
+    const body = [note,details].filter(Boolean).join('\r\n\r\n');
+    const subject = el('subject').value.trim() || (standalone ? 'Message for dispatch' :
+      'Towing ' + (billing ? 'invoice ' : 'update ') + job.id);
+    if (!confirm(['From ' + (account.user?.email || 'connected Gmail'), 'To ' + to,subject,'',body].join('\n'))) return;
+    const encode = text => btoa(Array.from(new TextEncoder().encode(text), n => String.fromCharCode(n)).join(''));
+    const encodedSubject = (subject.match(/.{1,10}/gu) || [])
+      .map(chunk=>'=?UTF-8?B?' + encode(chunk) + '?=').join('\r\n ');
+    const message = ['To: ' + to, 'Subject: ' + encodedSubject, 'MIME-Version: 1.0',
       'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: 8bit', '', body].join('\r\n');
-    const raw = btoa(Array.from(new TextEncoder().encode(message), n => String.fromCharCode(n)).join(''))
+    const raw = encode(message)
       .replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
     el('send').disabled = true;
     try {
       await gmail('messages/send', {method:'POST', body:JSON.stringify({raw})});
-      status('Sent call ' + job.id);
+      status('Sent to ' + to);
+      if (el('dispatchText').value.trim() === note) el('dispatchText').value = '';
+      el('subject').value = '';
+      el('kind').value = 'message';
+      showInbox();
+      if (account.user) {
+        try { localStorage.setItem(addressKey,to); }
+        catch { status('Sent to ' + to + '. Address could not be saved on this device.'); }
+      }
     } catch (error) { status(error.message); }
     finally { el('send').disabled = !token; }
   };

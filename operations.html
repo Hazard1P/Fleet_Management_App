@@ -13,19 +13,13 @@
   </header>
   <main class="workspace" hidden>
     <section class="card operator" id="call">
-      <details id="history" hidden>
-        <summary>Build calls from Gmail history</summary>
-        <p>Review received mail, including archived messages. Only selected call fields and email references are saved.</p>
-        <label>From date<input type="date" id="afterDate"></label>
-        <label>Before date<input type="date" id="beforeDate"></label>
-        <label>Sender (optional)<input type="email" id="sender"></label>
-        <button id="scan">Connect Gmail and find calls</button>
-        <button id="older" hidden>Check next 100 emails</button>
-        <p id="historyStatus" role="status"></p>
-        <div id="candidates"></div>
-        <button id="build" hidden>Import selected calls</button>
-      </details>
-      <select class="job-select" aria-label="Current call"></select>
+      <h2>Calls · newest first</h2>
+      <div id="history" hidden>
+        <button id="scan">Connect Gmail</button>
+        <button id="stopMail" class="secondary" hidden>Disconnect Gmail</button>
+        <small id="historyStatus" role="status">Automatically add calls from received mail and check every minute while open.</small>
+      </div>
+      <div id="callFeed" aria-label="Calls"></div>
       <div id="clock"></div>
       <div id="record" hidden>
         <details id="info">

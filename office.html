@@ -12,6 +12,38 @@
     <nav class="nav"><a href="index.html">Home</a><a href="#fleet">Fleet</a></nav>
   </header>
   <main class="workspace" hidden>
+    <section class="card operator" id="mail">
+      <h2>Communication</h2>
+      <div class="inbox-strip"><button id="updates" hidden></button><span id="syncInfo" role="status">Connect Gmail to import calls automatically and email dispatch.</span></div>
+      <label>Google OAuth web client ID <input id="client" placeholder="…apps.googleusercontent.com"></label>
+      <button id="connect">Connect Gmail</button>
+      <button id="sync" class="secondary" disabled>Refresh</button>
+      <button id="disconnect" class="secondary" disabled>Disconnect</button>
+      <form id="compose">
+        <div class="fields">
+          <label>Dispatch email<input id="recipient" type="email" required value="Dispatch@rustystowingltd.com"></label>
+          <label>Include<select id="kind">
+            <option value="message">Message only</option>
+            <option value="update">Call status and times</option>
+            <option value="invoice">Itemized invoice</option>
+          </select></label>
+        </div>
+        <small id="sendingCall"></small>
+        <label>Subject<input id="subject" maxlength="100" placeholder="Optional"></label>
+        <label>Message<textarea id="dispatchText" rows="3" maxlength="4000" placeholder="Write to dispatch…"></textarea></label>
+        <button id="send" disabled>Review and send</button>
+      </form>
+      <p id="mailStatus" role="status"></p>
+      <details id="exceptions"><summary>Review updates or paste a call</summary>
+        <div id="messages"></div>
+
+        <p id="source"></p>
+        <label>Paste call details or select a message above<textarea id="raw" rows="4"></textarea></label>
+        <button id="linkNote" class="secondary">Add text to selected call messages</button>
+        <button id="parse">Review call</button>
+        <div id="review"></div>
+      </details>
+    </section>
     <section class="card operator">
       <h2>Call intake</h2>
       <details id="intake"><summary>New call</summary>
@@ -38,33 +70,6 @@
           </form>
         </details>
       </div>
-      <div class="inbox-strip"><button id="updates" hidden></button><span id="syncInfo" role="status">Gmail disconnected</span></div>
-      <details id="mail">
-        <summary>Call inbox &amp; email invoices</summary>
-        <p>Review incoming calls before saving them to your workspace.</p>
-        <label>Google OAuth web client ID <input id="client" placeholder="…apps.googleusercontent.com"></label>
-        <button id="connect">Connect Gmail</button>
-        <button id="sync" disabled>Refresh inbox</button>
-        <button id="disconnect" disabled>Disconnect</button>
-        <p id="mailStatus" role="status"></p>
-        <div id="messages"></div>
-        <button id="moreMail" hidden>Load older emails</button>
-        <p id="source"></p>
-        <label>Paste call details or select a message above<textarea id="raw" rows="4"></textarea></label>
-        <button id="linkNote" class="secondary">Add text to selected call messages</button>
-        <button id="parse">Review call</button>
-        <div id="review"></div>
-        <h3 id="sendingCall">Send current call</h3>
-        <label>Recipient <input id="recipient" type="email" required></label>
-        <label>Message
-          <select id="kind">
-            <option value="update">Current status and times</option>
-            <option value="invoice">Itemized invoice from applied charges</option>
-          </select>
-        </label>
-        <button id="send" disabled>Review and send</button>
-      </details>
-
       <div class="invoice-job"></div>
       <button class="mark-invoiced">Mark invoiced</button>
       <button class="mark-paid secondary">Mark paid</button>
@@ -114,6 +119,7 @@
   <script src="record.js"></script>
   <script src="main.js"></script>
   <script src="gmail.js"></script>
+  <script src="history.js"></script>
   <script src="account.js"></script>
 </body>
 </html>

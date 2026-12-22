@@ -72,7 +72,7 @@ function drawClock() {
   panel.replaceChildren();
   const job = getInvoiceJob();
   if (!job) {
-    panel.textContent = 'Waiting for a call from the office.';
+    panel.textContent = 'Connect Gmail to load your calls.';
     return;
   }
   const active = job.events?.at(-1)?.phase;
