@@ -2,6 +2,8 @@
 
 ## Resolve database certificate errors
 
+The server bundles the project-supplied Supabase Root 2021 CA for Supabase pooler and direct database hostnames. It expires April 26, 2031. SHA-256 fingerprint `80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA`. Leave PG_CA_CERT unset unless the endpoint needs a different official CA. A configured override takes priority. Use these steps only for certificate changes or troubleshooting.
+
 1. Open [Supabase Database Settings](https://supabase.com/dashboard/project/_/database/settings) as the project administrator. Select the project. In the dashboard sidebar open **Database → Settings** and find **SSL Configuration**. Use **Download certificate**. If unavailable, consult the [Supabase SSL guide](https://supabase.com/docs/guides/platform/ssl-enforcement) or ask the project owner for the official CA certificate for your endpoint.
 2. In Supabase **Connect**, confirm the exact transaction pooler host and port match DATABASE_URL. Use the DNS name from Supabase. Omit query parameters. Do not use IP addresses or disable TLS verification.
 3. Open the public CA .crt file in a text editor. In your Vercel project, under **Settings → Environment Variables → Production**, set PG_CA_CERT to the complete PEM including the BEGIN CERTIFICATE and END CERTIFICATE lines. Do not include quotes. Escaped newlines and base64-encoded PEM also work. Never paste a private key or an unverified server certificate.
@@ -17,7 +19,7 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 Store the 64 hexadecimal characters in a company password manager with recovery access and in Vercel as the sensitive Production variable FLEET_DATA_KEY. Use the same key for all production instances. Do not send this key through chat or store it in Git, logs, Supabase or browser code. Losing it makes encrypted records unrecoverable. Never generate a new key for an existing encrypted database without a rotation plan.
 
-An empty database needs no migration. Redeploy after setting both variables. Sign in again because old session cookies no longer authenticate. Check /api/health for {"ok":true}, then use a synthetic call to verify a full save, sign out, sign in and reload. The health check verifies database access only.
+An empty database needs no migration. Redeploy after setting the encryption key and any necessary certificate override. Sign in again because old session cookies no longer authenticate. Check /api/health for {"ok":true}, then use a synthetic call to verify a full save, sign out, sign in and reload. The health check verifies database access only.
 
 ## Existing PostgreSQL records and rotation
 

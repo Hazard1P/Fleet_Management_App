@@ -33,5 +33,10 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/*.js": {
+      "includeFiles": "certificates/prod-ca-2021.crt"
+    }
+  }
 }

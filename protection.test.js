@@ -54,3 +54,16 @@ if (process.env.TEST_POSTGRES_SOCKET) {
     assert.equal((await client.query('SELECT * FROM test_sessions')).rowCount,0);
   });
 }
+
+test('Supabase pooler trusts the supplied root without changing other hosts',t=>{
+  const {databaseConfig} = require('./postgres');
+  const previous = process.env.PG_CA_CERT;
+  delete process.env.PG_CA_CERT;
+  t.after(()=>{ if (previous !== undefined) process.env.PG_CA_CERT = previous; });
+  const ssl = databaseConfig('postgresql://aws-0-example.pooler.supabase.com:6543/postgres').ssl;
+  const cert = new X509Certificate(ssl.ca.at(-1));
+  assert.equal(cert.fingerprint256,'80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA');
+  assert.ok(cert.ca && cert.verify(cert.publicKey));
+  assert.ok(ssl.rejectUnauthorized);
+  assert.equal(databaseConfig('postgresql://db.example.org/postgres').ssl.ca,undefined);
+});

@@ -69,7 +69,12 @@ function databaseConfig(connectionString) {
   const url = new URL(connectionString);
   if (!['postgres:','postgresql:'].includes(url.protocol) || url.search)
     throw Error('Use the Postgres pooler URL without query parameters.');
-  return {connectionString,ssl:databaseTLS()};
+  // Only extend trust for connections to Supabase's database endpoints.
+  const supabase = url.hostname.endsWith('.pooler.supabase.com') || url.hostname.endsWith('.supabase.co');
+  const ca = process.env.PG_CA_CERT || (supabase
+    ? require('node:fs').readFileSync(require('node:path').join(__dirname,'certificates/prod-ca-2021.crt'),'utf8')
+    : undefined);
+  return {connectionString,ssl:databaseTLS(ca)};
 }
 
 function hostedDatabase(connectionString) {
