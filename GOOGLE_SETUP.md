@@ -37,7 +37,7 @@ Sign in with an allowed test account. Confirm that the email at the top matches 
 
 ## 4. Make it available on phones
 
-Follow [Deploy on Render with Supabase](DEPLOY.md). The public Google client ID is already configured. Register the Render HTTPS origin on the existing client.
+Follow [Deploy on Vercel with Supabase](DEPLOY.md). The public Google client ID is already configured. Register the Vercel HTTPS origin on the existing client.
 
 Before production, review [Google's Gmail scope requirements](https://developers.google.com/workspace/gmail/api/auth/scopes) and [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy). Gmail read access is restricted. External production use may require verification, a privacy policy, a verified domain and a security assessment for server-stored Gmail-derived data. Consult the organization's Workspace administrator as needed.
 

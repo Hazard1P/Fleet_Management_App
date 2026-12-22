@@ -1,39 +1,46 @@
-# Host Tonks Towing with Render and Supabase
+# Host Tonks Towing with Vercel and Supabase
 
-Use one Render **Web Service** for the site and its Node API. Supabase provides PostgreSQL. Google Identity Services handles operator sign-in directly. You do not need Supabase Auth, a Supabase API key, a Google client secret or a separate website. Use synthetic data for initial testing.
+Use Vercel static hosting and a Node.js 24 Function for the API. Supabase provides PostgreSQL. Google Identity Services handles operator sign-in directly. You do not need Supabase Auth, a Supabase API key, a Google client secret or a separate website. Use synthetic data for initial testing.
 
 ## 1. Create the database
 
 1. Sign in at [Supabase](https://supabase.com/dashboard) with a company-controlled account. Create a new project, choose a suitable region and store the administrator database password in a password manager. Wait for the project to be ready.
 2. Open **SQL Editor → New query**. Copy the whole [supabase.sql](supabase.sql) file from this branch and run it **once**. It creates a private schema, calls and sessions tables, and a restricted login named fleet_app. Leave fleet_private outside the exposed Data API schemas.
-3. Save the generated **fleet_app_password** from Results in your password manager. Never post it in chat, code, screenshots or support tickets. If you lose it, reset the fleet_app role password as database administrator and update Render. Do not drop the schema.
-4. In Supabase click **Connect** and choose the **Session pooler** connection string on port **5432**. Copy its exact host and project reference. Use the username **fleet_app.PROJECT_REF** in place of postgres.PROJECT_REF and insert the generated fleet_app password. Keep the database name postgres. Use this format without brackets, spaces or query parameters.
+3. Save the generated **fleet_app_password** from Results in your password manager. Never post it in chat, code, screenshots or support tickets. If you lose it, reset the fleet_app role password as database administrator and update Vercel. Do not drop the schema.
+4. In Supabase click **Connect** and choose the **Transaction pooler** connection string on port **6543**. Copy its exact host and project reference. Use the username **fleet_app.PROJECT_REF** in place of postgres.PROJECT_REF and insert the generated fleet_app password. Keep the database name postgres. Use this format without brackets, spaces or query parameters.
 
 ```text
-postgresql://fleet_app.PROJECT_REF:GENERATED_PASSWORD@SESSION_POOLER_HOST:5432/postgres
+postgresql://fleet_app.PROJECT_REF:GENERATED_PASSWORD@TRANSACTION_POOLER_HOST:6543/postgres
 ```
 
-The generated password is hexadecimal. The server verifies TLS certificates. If the pooler requires an additional trusted certificate, get the official root certificate for that endpoint from Supabase and set PG_CA_CERT on Render to its PEM contents. Never turn certificate verification off.
+The generated password is hexadecimal. The server verifies TLS certificates. If the pooler requires an additional trusted certificate, get the official root certificate for that endpoint from Supabase and set PG_CA_CERT on Vercel to its PEM contents. Never turn certificate verification off.
 
-## 2. Create the web service
+## 2. Deploy the GitHub project to Vercel
 
-1. Sign in to [Render](https://dashboard.render.com/) and connect GitHub. Grant access to Hazard1P/Fleet_Management_App.
-2. Choose **New → Blueprint**. Select this repository and branch **codex/call-billing-gmail** with **render.yaml** in its root. Choose a unique service name if necessary. The blueprint selects the free web plan for initial testing. Check prices and limits before confirming.
-3. Enter the two requested environment settings. **DATABASE_URL** is the private connection string from step 1. **FLEET_ALLOWED_EMAILS** is a comma-separated list of approved Google addresses, including yours. Keep the database URL in Render's environment settings only. No quotes around either value.
-4. Apply the blueprint and wait for the service to become Live. Open its assigned HTTPS address. Render supplies PORT and RENDER_EXTERNAL_URL automatically. No persistent Render disk is needed.
-5. Visit the same address with `/api/health` appended. Expect `{"ok":true}`. This confirms the service can read both tables. If it fails, check username, password, host, port, permissions and the Supabase project status. Do not share connection strings in logs.
+1. Sign in at [Vercel](https://vercel.com/new) and connect GitHub. Use a company team on a plan that permits commercial use. Vercel Hobby is for personal, non-commercial projects.
+2. Import **Hazard1P/Fleet_Management_App**. Make sure the production branch contains this version. These changes are on **codex/call-billing-gmail**. The simplest route is to review and merge that branch into main before importing. Alternatively, configure the production branch in **Project Settings → Environments → Production → Branch Tracking** and redeploy that branch. Do not give unrelated preview deployments access to the production database.
+3. Choose **Other** as the framework preset, leave the root at the repository root and select Node.js 24.x. The included vercel.json sets the build command to `npm run build` and output directory to `dist`. The api directory is deployed as a Node Function. Do not start a long-running server or upload the dist folder alone.
+4. Under **Environment Variables**, set these for **Production** only. Mark the database URL sensitive. Do not include quotation marks.
 
-**Manual alternative** if the blueprint isn't visible on the default branch: choose **New → Web Service**, the same GitHub repository and feature branch, and Node runtime. Leave the root directory blank. Build with `npm ci --omit=dev`, start with `npm start`, and use health check path `/api/health`. Set NODE_VERSION to 24, HOST to 0.0.0.0 and both settings from step 3. Disable automatic deploys during testing. Pick a region close to the database. For future changes use Manual Deploy → Deploy latest commit. If you later merge to main, update the service branch accordingly.
+| Variable | Value |
+| --- | --- |
+| DATABASE_URL | Private transaction pooler URI from step 1 using the fleet_app role |
+| FLEET_ALLOWED_EMAILS | Comma-separated approved Google addresses including yours |
+| APP_ORIGIN | Optional for the default Vercel domain. For a custom domain use its exact HTTPS origin without a trailing slash. |
+
+5. Deploy. Open the stable production address under **Settings → Domains**. The API uses VERCEL_PROJECT_PRODUCTION_URL by default. If your domain differs or system environment variables are disabled, set APP_ORIGIN explicitly. Redeploy after any environment variable change. Choose a Function region near the database where possible.
+6. Visit `/api/health` on the production domain. Expect `{"ok":true}`. A 503 indicates missing configuration or an invalid connection string. A 500 can indicate a database connection, TLS or permission issue. Check the Supabase project and restricted role. Do not share credentials in diagnostics. A 404 usually means the wrong branch or project root was built.
+7. If you already ran the database setup, keep your existing tables and fleet_app credentials. Use the transaction pooler hostname and port shown in Supabase Connect. Do not rerun supabase.sql.
 
 ## 3. Register the live Google origin
 
 1. Open [Google Auth Platform → Clients](https://console.cloud.google.com/auth/clients) in the project that owns the supplied web client. Edit the existing Web application client ending in **337k2dp.apps.googleusercontent.com**.
-2. Under **Authorized JavaScript origins**, add your exact Render address, for example `https://your-service.onrender.com`. Use the actual assigned hostname without a path or trailing slash. Keep localhost if you need local development. Save. No redirect URL is required for the popup flow.
+2. Under **Authorized JavaScript origins**, add your exact Vercel address, for example `https://your-service.vercel.app`. Use the actual assigned hostname without a path or trailing slash. Keep localhost if you need local development. Save. No redirect URL is required for the popup flow.
 3. Enable the [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com). Under Audience, add each operator as a test user for an External app in Testing. For an eligible Workspace-only organization, check Internal access with your admin. Confirm the permissions in [Google setup](GOOGLE_SETUP.md).
-4. If using a custom domain later, configure it on Render, verify HTTPS, set APP_ORIGIN to the new HTTPS origin and add that same origin to the Google client. Use one canonical hostname on every device.
+4. If using a custom domain later, configure it on Vercel, verify HTTPS, set APP_ORIGIN to the new HTTPS origin and add that same origin to the Google client. Use one canonical hostname on every device.
 
 ## 4. Acceptance test and go-live
 
 - Sign in with an approved account. In Office create a test call. Open Operator on a different device with the same Google account. Verify the call appears and changes sync. Test another approved account and verify it has its own calls. Office and Operator are views within each account. There is no shared team inbox.
 - In Operator choose Build calls from Gmail history. Connect the matching mailbox. Start with a narrow date range and a known sender. Check archived messages, compare the preview to source email, and import only selected calls. Confirm actual rates, distance and time before saving an invoice. Existing browser or SQLite records are not migrated automatically.
-- The free plan can sleep or pause. Before field use select hosting and database plans that meet uptime, retention and backup requirements. Test restores, restrict administrator access and document customer data retention. Review Google's restricted Gmail scope requirements, including verification and any security assessment, before production. Do not use the testing audience as a permanent rollout.
+- Supabase free projects can pause during inactivity. Before field use select hosting and database plans that meet uptime, retention and backup requirements. Test restores, restrict administrator access and document customer data retention. Review Google's restricted Gmail scope requirements, including verification and any security assessment, before production. Do not use the testing audience as a permanent rollout.

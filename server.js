@@ -1,5 +1,4 @@
 const http = require('node:http');
-const { DatabaseSync } = require('node:sqlite');
 const { randomBytes } = require('node:crypto');
 const { readFileSync, mkdirSync } = require('node:fs');
 const { join } = require('node:path');
@@ -9,6 +8,7 @@ const assets = new Set(['index.html','office.html','operations.html','dispatch.h
   'main.js','rates.js','calls.js','record.js','gmail.js','account.js','history.js']);
 
 function sqliteStore(database) {
+  const { DatabaseSync } = require('node:sqlite');
   const db = new DatabaseSync(database);
   db.exec(`
     CREATE TABLE IF NOT EXISTS calls (
@@ -54,7 +54,7 @@ function sqliteStore(database) {
   };
 }
 
-function createApp({clientId, origin, database, store, verify, allowed = []}) {
+function createApp({clientId, origin, database, store, verify, allowed = [], handlerOnly = false}) {
   const google = new OAuth2Client(clientId);
   const authenticate = verify || (async idToken =>
     (await google.verifyIdToken({idToken, audience:clientId})).getPayload());
@@ -62,7 +62,7 @@ function createApp({clientId, origin, database, store, verify, allowed = []}) {
   const cookie = (token, age) => 'fleet=' + token + '; HttpOnly; Path=/; SameSite=Lax; Max-Age=' + age +
     (origin.startsWith('https:') ? '; Secure' : '');
 
-  const server = http.createServer(async (req,res) => {
+  const handler = async (req,res) => {
     res.setHeader('Cache-Control','no-store');
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('X-Frame-Options','DENY');
@@ -89,13 +89,19 @@ function createApp({clientId, origin, database, store, verify, allowed = []}) {
       let body;
       if (post) {
         if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json') return json(403);
-        let text = '';
-        req.setEncoding('utf8');
-        for await (const chunk of req) {
-          text += chunk;
-          if (text.length > 4000000) return json(413);
+        // Vercel can provide parsed JSON. Local HTTP requests arrive as streams.
+        if (req.body !== undefined) {
+          body = req.body;
+          if (JSON.stringify(body).length > 4000000) return json(413);
+        } else {
+          let text = '';
+          req.setEncoding('utf8');
+          for await (const chunk of req) {
+            text += chunk;
+            if (text.length > 4000000) return json(413);
+          }
+          try { body = JSON.parse(text); } catch { return json(400); }
         }
-        try { body = JSON.parse(text); } catch { return json(400); }
       }
       const token = req.headers.cookie?.match(/(?:^|; *)fleet=([a-f0-9]+)/)?.[1] || '';
       let user = token ? await store.session(token) : undefined;
@@ -132,16 +138,18 @@ function createApp({clientId, origin, database, store, verify, allowed = []}) {
       if (result.conflict) return json(409,{id:result.conflict});
       return json(200,result);
     } catch { json(500); }
-  });
+  };
+  if (handlerOnly) return handler;
+  const server = http.createServer(handler);
   server.on('close',()=>store.close());
   return server;
 }
 
-if (require.main === module) {
+function configuredApp(hosted = false) {
   const port = Number(process.env.PORT || 8000);
   const dir = process.env.FLEET_DATA_DIR || join(__dirname,'data');
-  if (!process.env.DATABASE_URL) mkdirSync(dir,{recursive:true,mode:0o700});
-  const origin = new URL(process.env.APP_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://localhost:' + port).origin;
+  const production = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const origin = new URL(process.env.APP_ORIGIN || (hosted && production ? 'https://' + production : 'http://localhost:' + port)).origin;
   if (!origin.startsWith('https://') && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))
     throw Error('Use HTTPS for hosted installations.');
   // Public web client ID, also provided to Google Identity Services via /api/session.
@@ -150,10 +158,15 @@ if (require.main === module) {
   if (origin.startsWith('https:') && !clientId)
     throw Error('Set GOOGLE_CLIENT_ID before hosting.');
   const allowed = (process.env.FLEET_ALLOWED_EMAILS || '').toLowerCase().split(',').map(s=>s.trim()).filter(Boolean);
-  if (process.env.RENDER && (!process.env.DATABASE_URL || !allowed.length || !origin.startsWith('https:')))
-    throw Error('Render requires DATABASE_URL, FLEET_ALLOWED_EMAILS and an HTTPS origin.');
+  if (hosted && (!process.env.DATABASE_URL || !allowed.length || !origin.startsWith('https:')))
+    throw Error('Vercel requires DATABASE_URL, FLEET_ALLOWED_EMAILS and an HTTPS origin.');
+  if (!process.env.DATABASE_URL) mkdirSync(dir,{recursive:true,mode:0o700});
   const store = process.env.DATABASE_URL ? require('./postgres').hostedDatabase(process.env.DATABASE_URL) : null;
-  createApp({origin, database:join(dir,'fleet.sqlite'),clientId,allowed,store})
-    .listen(port,process.env.HOST || '127.0.0.1',()=>console.log('Fleet server ready at ' + origin));
+  return createApp({origin,database:join(dir,'fleet.sqlite'),clientId,allowed,store,handlerOnly:hosted});
 }
-module.exports = {createApp};
+
+if (require.main === module) {
+  const port = Number(process.env.PORT || 8000);
+  configuredApp().listen(port,process.env.HOST || '127.0.0.1',()=>console.log('Fleet server ready on port ' + port));
+}
+module.exports = {createApp, configuredApp, assets};

@@ -57,7 +57,7 @@ function postgresStore(config) {
 function hostedDatabase(connectionString) {
   const url = new URL(connectionString);
   if (!['postgres:','postgresql:'].includes(url.protocol) || url.search)
-    throw Error('Use the Postgres session pooler URL without query parameters.');
+    throw Error('Use the Postgres pooler URL without query parameters.');
   return postgresStore({connectionString, ssl:{rejectUnauthorized:true,
     ...(process.env.PG_CA_CERT ? {ca:process.env.PG_CA_CERT.replace(/\\n/g,'\n')} : {})}});
 }
