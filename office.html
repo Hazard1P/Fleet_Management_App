@@ -4,19 +4,28 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="manifest" href="/app.webmanifest">
-  <meta name="theme-color" content="#0b1120">
+  <meta name="theme-color" content="#081321">
   <script defer src="/install.js"></script>
   <title>Office · Towing</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body class="office">
-  <header class="site-header">
-    <div><p class="eyebrow">Tonks Towing</p><h1>Office</h1></div>
-    <nav class="nav"><a href="index.html">Home</a><a href="operations.html">My call</a><a href="#mail">Messages</a><a href="#calls">Calls</a></nav>
+  <header class="fleet-head">
+    <a class="brand" href="index.html">
+      <img src="/icon-192.png" width="48" height="48" alt="">
+      <div><strong>TONKS <em>TOWING</em></strong><h1>Driver office</h1></div>
+    </a>
+    <nav class="fleet-nav" aria-label="Fleet workspace">
+      <a href="index.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10l9-7 9 7v11h-6v-7H9v7H3Z"/></svg>Home</a>
+      <a href="operations.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6h13v11H2zM15 9h4l3 4v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg>My call</a>
+      <a href="#calls"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l4 2"/></svg>History</a>
+      <a href="#mail"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/></svg>Messages</a>
+    </nav>
   </header>
   <main class="workspace" hidden>
     <section class="card operator" id="mail">
       <h2>Dispatch messages</h2>
+      <a class="compose-link" href="#compose">Go to composer ↓</a>
       <p>Dispatch@rustystowingltd.com</p>
       <button id="connect">Connect Gmail</button>
       <button id="sync" class="secondary" disabled>Refresh</button>
@@ -36,7 +45,7 @@
     </section>
     <section class="card operator" id="calls">
       <h2>Calls and history</h2>
-      <input type="search" id="findCall" placeholder="Search all calls by number, name or address" aria-label="Search all calls">
+      <input type="search" id="findCall" placeholder="Find a call, name or address" aria-label="Search all calls">
       <div id="callFilters" class="filters" aria-label="Call history"></div>
       <div id="callFeed"></div>
       <a id="openOperator" hidden>Open call and invoice →</a>

@@ -46,26 +46,6 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 34px); }
   color: var(--text);
 }
 
-.site-header {
-  padding: 20px clamp(16px, 4vw, 42px);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.nav { display: flex; gap: 10px; flex-wrap: wrap; }
-.nav a {
-  color: var(--text);
-  text-decoration: none;
-  padding: 10px 14px;
-  border-radius: 999px;
-  border: 1px solid transparent;
-  transition: border 120ms ease, background 120ms ease;
-}
-.nav a:hover { border-color: var(--border); }
-.nav a.active { border-color: rgba(56, 189, 248, 0.5); color: var(--accent); background: rgba(56, 189, 248, 0.08); }
-
 .page { padding: 0 clamp(16px, 4vw, 42px) 32px; }
 
 .hero {
@@ -452,7 +432,6 @@ input[type="number"], input[type="text"], select {
 
 @media (max-width: 720px) {
   .hero { grid-template-columns: 1fr; }
-  .site-header { flex-direction: column; align-items: flex-start; }
   .rate-row { grid-template-columns: repeat(2, 1fr); }
   .rate-row header:nth-child(n+3) { display: none; }
   .controls { flex-direction: column; }
@@ -592,10 +571,6 @@ input[type="number"], input[type="text"], select {
   background:var(--bg);
 }
 .workspace .card { background:var(--card); border:1px solid var(--border); border-radius:18px; box-shadow:none; }
-:is(.operations,.office) .site-header { width:min(100% - 28px,940px); margin:auto; padding:18px 0; }
-.site-header .eyebrow { color:#70d5ff; font-weight:800; font-style:italic; margin:0 0 4px; }
-.site-header .nav { gap:3px; }
-.site-header .nav a { background:#12283c; font-weight:600; font-size:14px; padding:11px; }
 .steps {
   position:sticky; top:0; z-index:5; display:flex; align-items:stretch;
   background:#0c1b2c; border:1px solid var(--border); border-radius:15px;
@@ -628,8 +603,91 @@ input[type="number"], input[type="text"], select {
 @media(max-width:600px) {
   .workspace .card { padding:12px; }
   .workspace #invoice button { width:100%; white-space:normal; margin:5px 0; }
-  .site-header .nav a { padding:11px 9px; font-size:13px; }
   .steps a { font-size:13px; }
   .call-info { padding:12px; }
   .call-info strong { font-size:17px; }
 }
+
+/* Shared Tonks Towing identity */
+.brand { display:flex; align-items:center; gap:14px; }
+.brand { padding:28px 0; line-height:1.25; }
+.brand img { border-radius:12px; border:1px solid #274055; }
+.brand strong { font-size:19px; letter-spacing:.05em; font-weight:900; font-style:italic; }
+.brand em { color:#52cdff; }
+.brand span,.index small { display:block; color:#a2b8cb; font-weight:450; margin-top:4px; font-size:14px; }
+.brand time { margin-left:auto; color:#bed0df; font-size:14px; }
+@media(max-width:680px) {
+  .brand { padding:18px 0; gap:9px; }
+  .brand strong { font-size:16px; }
+  .brand img { width:42px; height:42px; }
+  .brand time { font-size:12px; max-width:100px; text-align:right; }
+}
+.fleet-head { width:min(100% - 28px,940px); margin:16px auto; }
+.fleet-head .brand {
+  color:#f3f8ff; text-decoration:none; padding:18px; border-radius:18px; border:1px solid #2b455c;
+  background:linear-gradient(90deg,#102638 0 calc(100% - 220px),transparent calc(100% - 135px)),url('/roadside.svg') right center/auto 100% no-repeat,#102638;
+  min-height:112px;
+}
+.brand h1 { font-size:26px; letter-spacing:-.04em; margin-top:3px; }
+.fleet-nav { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:10px; }
+.fleet-nav a {
+  display:flex; align-items:center; justify-content:center; gap:10px; background:#101f31;
+  padding:10px 4px; color:#f3f8ff; font-weight:650; text-decoration:none; border-radius:14px;
+  border:1px solid #25394f;
+}
+.fleet-nav svg { width:34px; height:34px; stroke:#63d4ff; stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round; fill:none; padding:7px; border-radius:12px; background:#15384e; }
+.fleet-nav a:nth-child(3) svg { stroke:#ffca74; background:#403426; }
+.fleet-nav a:last-child svg { stroke:#70e8c6; background:#16383b; }
+.fleet-nav a:hover,.operations .fleet-nav a[href="#call"],.office:has(#calls:target) .fleet-nav a[href="#calls"],.office:not(:has(#calls:target)) .fleet-nav a[href="#mail"] { background:#19354b; border-color:#4684a5; }
+:is(.operations,.office) :is(button,input,textarea,select) { font-family:inherit; }
+:is(.operations,.office) button { font-size:.92rem; }
+:is(.operations,.office) #logout { margin-left:auto; background:transparent; color:#b9cfe1; border:1px solid #344a60; }
+:is(.operations,.office) .account { font-size:14px; gap:8px; margin-bottom:4px; }
+:is(.operations,.office) .background-mail { font-size:14px; margin:0 auto 10px; }
+.workspace h2,.photo-heading strong { font-size:clamp(19px,3vw,24px); letter-spacing:-.03em; }
+.workspace :is(summary,.compose-link) { color:#80dcff; font-weight:650; cursor:pointer; }
+.workspace :is(#rateTitle,#invoiceTitle,#calls h2,#mail h2,.photo-heading strong)::before {
+  display:block; margin-bottom:6px; color:#ffca74; font-size:11px; font-weight:800; letter-spacing:.16em;
+}
+#rateTitle::before { content:'RATE SHEET'; }
+#invoiceTitle::before { content:'BILLING'; }
+.workspace #calls h2::before { content:'HISTORY'; color:#79ddff; }
+.workspace #mail h2::before { content:'COMMUNICATION'; color:#70e8c6; }
+.workspace .photo-heading strong::before { content:'CALL RECORD'; color:#79ddff; }
+.workspace #mail,.workspace #calls { overflow-wrap:anywhere; }
+#mail > p:first-of-type { color:#a9c1d6; margin-top:0; }
+#mail .compose-link { float:right; margin:0 0 8px 12px; }
+#compose,.workspace .summary-panel { border-radius:15px; padding:16px; background:#0b1929; border:1px solid #243d52; }
+#compose { margin-top:18px; display:grid; gap:12px; }
+#compose h3,#mailStatus { margin:0; }
+.workspace :is(#send,#connect,#emailInvoice):enabled,#openOperator {
+  background:#ffbe55; color:#102339; font-weight:750; border-radius:12px; padding:14px;
+}
+#openOperator { display:block; text-align:center; text-decoration:none; }
+#callFeed button { background:#0c192a; border-radius:12px; padding:14px; }
+#callFeed small { line-height:1.55; }
+#dispatchList details { padding:12px; border-radius:12px; background:#0c192a; }
+.workspace .total { color:#ffcb73; border-top:1px solid #2b4158; padding-top:12px; }
+.workspace .summary-line { gap:10px; }
+.workspace .summary-line strong { white-space:nowrap; }
+.workspace .rate-row:has(input:checked) { background:#16383b; box-shadow:inset 3px 0 #70e8c6; }
+.workspace .clock-actions button[aria-pressed=true] { opacity:1; }
+:focus-visible { outline:3px solid #79ddff; outline-offset:2px; }
+@media(max-width:600px) {
+  .fleet-head { margin:10px auto; }
+  .fleet-head .brand {
+    min-height:82px; padding:10px;
+    background:linear-gradient(90deg,#102638 0 max(54%,100% - 158px),transparent max(75%,100% - 96px)),url('/roadside.svg') right bottom/54% auto no-repeat,#102638;
+    background-size:100% 100%,min(54%,160px) auto,auto;
+  }
+  .fleet-head .brand strong { font-size:clamp(12px,3.65vw,16px); }
+  .fleet-head .brand img { width:34px; height:34px; }
+  .brand h1 { font-size:20px; }
+  .fleet-nav { gap:5px; }
+  .fleet-nav a { flex-direction:column; font-size:12px; padding:7px 1px; gap:4px; }
+  .fleet-nav svg { width:28px; height:28px; padding:5px; border-radius:9px; }
+  #mail .compose-link { float:none; display:inline-block; margin-left:0; }
+  #compose,.workspace .summary-panel { padding:12px; }
+  .workspace #mail > button { margin:3px 0; padding:10px; }
+}
+.workspace .photo-heading button { flex:none; white-space:nowrap; }

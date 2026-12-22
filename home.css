@@ -1,11 +1,5 @@
 .index { background:#081321; color:#f3f8ff; width:min(1060px,92%); margin:0 auto; padding-bottom:32px; }
-.brand,.recent-title,.driver-links a,#recent a,#primaryAction { display:flex; align-items:center; gap:14px; }
-.brand { padding:28px 0; line-height:1.25; }
-.brand img { border-radius:12px; border:1px solid #274055; }
-.brand strong { font-size:19px; letter-spacing:.05em; font-weight:900; font-style:italic; }
-.brand em { color:#52cdff; }
-.brand span,.index small { display:block; color:#a2b8cb; font-weight:450; margin-top:4px; font-size:14px; }
-.brand time { margin-left:auto; color:#bed0df; font-size:14px; }
+.recent-title,.driver-links a,#recent a,#primaryAction { display:flex; align-items:center; gap:14px; }
 .road { position:relative; isolation:isolate; overflow:hidden; border:1px solid #2b455c; border-radius:24px; background:#102638; display:grid; align-items:center; min-height:clamp(310px,35vw,390px); }
 .road::before { content:''; position:absolute; inset:0; background:linear-gradient(90deg,#102638 27%,transparent 63%),url('/roadside.svg') right center/auto 100% no-repeat; z-index:-1; }
 .intro { padding:clamp(26px,4vw,54px); width:53%; overflow-wrap:anywhere; }
@@ -46,10 +40,6 @@
   .road::before { background-position:center,right -55px center; }
 }
 @media(max-width:680px) {
-  .brand { padding:18px 0; gap:9px; }
-  .brand strong { font-size:16px; }
-  .brand img { width:42px; height:42px; }
-  .brand time { font-size:12px; max-width:100px; text-align:right; }
   .road { border-radius:18px; }
   .intro { padding:24px 20px 54%; width:100%; }
   .road::before { background:linear-gradient(#102638 0%,transparent 40%) bottom/100% 62.5vw no-repeat,url('/roadside.svg') right bottom/125% auto no-repeat; }
