@@ -5,7 +5,7 @@ function mailboxes(pool, protection) {
       const data = seal(user.owner,{refresh,email:user.email.toLowerCase()});
       await pool.query(`INSERT INTO fleet_private.mailboxes(owner,grant_data,checkpoint)
         VALUES($1,$2,$3) ON CONFLICT(owner) DO UPDATE SET grant_data=$2,
-        lease=NULL, issue=NULL, available_at=now()`,
+        lease=NULL, issue=NULL, checked_at=NULL, available_at=now()`,
         [user.owner,data,Math.floor(Date.now()/1000)-86400]);
     },
     async disconnect(owner) {

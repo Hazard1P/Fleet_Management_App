@@ -111,3 +111,47 @@ test('only the signed-in operator sees missing background settings, never their 
     assert.deepEqual(await request(user.owner),{code:200,data:{enabled:false,setup:expected,status:null}});
   }
 });
+
+test('OAuth callback distinguishes client, permission, API and storage failures without leaking secrets',async t=>{
+  const boxes={status:async()=>null,connect:async()=>{throw Object.assign(Error('private'),{code:'42501'});}};
+  const handler=background({store:{mailboxes:boxes},clientId:'test',allowed:[user.email],origin,secret:' secret ',cron});
+  let cookie,location;
+  const res={setHeader:(key,value)=>{if(key==='Set-Cookie') cookie=value.split(';')[0];},
+    writeHead:(code,h)=>{location=h.Location;},end(){}};
+  const start=await handler({req:{method:'POST',headers:{'x-fleet-account':user.owner}},res,
+    url:new URL('/api/background',origin),token:'session',user,body:{action:'connect'},json:(_,v)=>v});
+  const state=new URL(start.url).searchParams.get('state');
+  const req={method:'GET',headers:{cookie}};
+  let mode;
+  t.mock.method(global,'fetch',async(path,options)=>{
+    if (path.includes('oauth2')) {
+      assert.equal(options.body.get('client_secret'),'secret');
+      if (mode==='client') return Response.json({error:'invalid_client',error_description:'private'},{status:401});
+      return Response.json({access_token:'private',refresh_token:mode==='offline'?null:'private',scope:mode==='scope'?'openid':undefined});
+    }
+    if (mode==='api') return Response.json({error:{errors:[{reason:'accessNotConfigured'}]}},{status:403});
+    return Response.json({emailAddress:mode==='account'?'other@example.org':user.email});
+  });
+  for (mode of ['denied','client','api','account','scope','offline','permissions']) {
+    const query=mode==='denied'?'error=access_denied':'code=private';
+    await handler({user,token:'session',req,res,url:new URL('/api/gmail-callback?state='+state+'&'+query,origin)});
+    assert.equal(location,'/operations.html?gmail='+mode);
+  }
+});
+
+test('scheduled checks survive stale Gmail pages and deleted messages without a browser session',async t=>{
+  let done;
+  const boxes={claim:async()=>[{checkpoint:100}],credentials:()=>({...user,page:'expired',until:500}),
+    finish:async(_,grant,checkpoint,calls)=>{done={checkpoint,calls};}};
+  t.mock.method(global,'fetch',async path=>{
+    if (path.includes('oauth2')) return Response.json({access_token:'test'});
+    if (path.includes('pageToken=')) return Response.json({},{status:400});
+    if (path.includes('messages?')) return Response.json({messages:[{id:'deleted'}]});
+    return Response.json({},{status:404});
+  });
+  const handler=background({store:{mailboxes:boxes},clientId:'test',allowed:[user.email],origin,secret:'secret',cron});
+  const result=await handler({req:{method:'GET',headers:{authorization:'Bearer '+cron}},
+    url:new URL('/api/mail-sync',origin),json:(_,v)=>v});
+  assert.equal(result.processed,1);
+  assert.deepEqual(done,{checkpoint:380,calls:[]});
+});

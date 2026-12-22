@@ -227,11 +227,28 @@ async function backgroundSettings() {
   const connect = createElement('button',{textContent:'Enable background sync'});
   const stop = createElement('button',{textContent:'Disconnect background sync',className:'secondary'});
   panel.append(title,note,connect,stop);
+  const messages = {
+    session:'The authorization session expired. Open the production app in one Chrome tab, sign in and reconnect in that tab within 10 minutes.',
+    denied:'Google declined access. Check the Google Auth Platform test users and approve Gmail read access.',
+    account:'The Gmail address did not match. Choose ' + account.user.email + ' in Google.',
+    client:'Google rejected the OAuth client. In Vercel Production, check GOOGLE_CLIENT_SECRET belongs to the same web client as GOOGLE_CLIENT_ID and redeploy.',
+    redirect:'Add the exact callback address to the Google web client · ' + location.origin + '/api/gmail-callback',
+    api:'Enable the Gmail API in the Google Cloud project that owns your OAuth client.',
+    scope:'Google did not grant gmail.readonly. Allow Gmail read access when connecting.',
+    forbidden:'Gmail refused the request. Check Workspace access policies and Gmail API quotas.',
+    offline:'Google did not issue offline access. Reconnect and approve access using the signed-in account.',
+    grant:'Google rejected the authorization code. Start again with a fresh connection.',
+    schema:'Run background.sql in Supabase to create the mailbox table.',
+    permissions:'Reapply background.sql to grant fleet_app access to mailbox storage.',
+    storage:'Could not save the Gmail authorization. Check Supabase connectivity and Vercel logs.',
+    temporary:'Google could not be reached. Retry the connection in a moment.',
+    setup:'Check Vercel Production settings before connecting.',
+  };
   const outcome = new URLSearchParams(location.search).get('gmail');
   if (outcome) {
     panel.open = true;
     history.replaceState(null,'',location.pathname);
-    if (outcome==='failed') note.textContent = 'Connection failed. Use the signed-in Gmail account and grant read access.';
+    if (outcome!=='connected') note.textContent = Object.hasOwn(messages,outcome) ? messages[outcome] : messages.temporary;
   }
   const defaultNote = note.textContent;
   const guidance = {
@@ -243,7 +260,7 @@ async function backgroundSettings() {
     HTTPS_REQUIRED:'Set APP_ORIGIN to the HTTPS production address.',
   };
   const scan = typeof scanOnOpen === 'function' && scanOnOpen();
-  let busy = false, linked = false;
+  let busy = false, linked = false, waitingSince = Date.now();
   async function update(action) {
     if (busy) return;
     busy = true;
@@ -259,12 +276,18 @@ async function backgroundSettings() {
       stop.hidden = !status;
       connect.hidden = !enabled || Boolean(status && status.issue!=='reconnect');
       const last = status?.checked_at && new Date(status.checked_at);
+      if (!status) waitingSince = Date.now();
+      const stale = status && !status.issue && Date.now()-(last?.getTime() || waitingSince)>5*60000;
       const label = !enabled ? 'Setup required' : !status ? 'Off' :
         status.issue==='reconnect' ? 'Reconnect Gmail' : status.issue ? 'Retry pending' :
-        !last ? 'Waiting for first check' : 'Last checked ' + last.toLocaleString();
+        stale ? 'Check scheduler' : !last ? 'Waiting for first check' : 'Last checked ' + last.toLocaleString();
       title.textContent = 'Background Gmail sync · ' + label;
       const steps = (result.setup || []).map(code=>guidance[code]).filter(Boolean);
-      note.textContent = enabled ? defaultNote : steps.length ?
+      const hint = stale ? 'No successful scheduled check in five minutes. Verify fleet-gmail-minute in Supabase Cron and look for HTTP 200 on /api/mail-sync in Vercel. For 403, check CRON_SECRET against Supabase Vault.' :
+        status?.issue==='reconnect' ? 'Google authorization expired or was revoked. Reconnect to resume imports.' :
+        status?.issue==='retry' ? 'A temporary error interrupted sync. The scheduler will retry automatically.' :
+        Object.hasOwn(messages,status?.issue) ? messages[status.issue] : defaultNote;
+      note.textContent = enabled ? (outcome && outcome!=='connected' ? defaultNote : hint) : steps.length ?
         'Vercel Production • ' + steps.join(' ') + ' Save and redeploy.' :
         'Check GOOGLE_CLIENT_SECRET and CRON_SECRET in Vercel Production and redeploy.';
     } catch (error) {

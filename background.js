@@ -3,7 +3,8 @@ const {parseDispatch,decodeBody} = require('./gmail');
 const {mailDrafts} = require('./history');
 const scope = 'https://www.googleapis.com/auth/gmail.readonly';
 const redirect = origin => origin+'/api/gmail-callback';
-const reconnect = () => Object.assign(Error('Google authorization required'),{reauth:true});
+const failure = reason => Object.assign(Error('Gmail authorization failed'),{reason});
+const reconnect = () => Object.assign(failure('grant'),{reauth:true});
 
 async function exchange(config,params) {
   const res = await fetch('https://oauth2.googleapis.com/token',{
@@ -12,6 +13,8 @@ async function exchange(config,params) {
   });
   const data = await res.json();
   if (data.error === 'invalid_grant') throw reconnect();
+  if (['invalid_client','unauthorized_client'].includes(data.error)) throw failure('client');
+  if (data.error==='redirect_uri_mismatch') throw failure('redirect');
   if (!res.ok || !data.access_token) throw Error('Token exchange failed');
   return data;
 }
@@ -21,6 +24,17 @@ async function gmail(token,path) {
     headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(6000),
   });
   if (res.status===401) throw reconnect();
+  if (res.status===404 && path.startsWith('messages/')) return null;
+  if (res.status===400 && path.startsWith('messages?') && path.includes('pageToken=')) throw failure('page');
+  if (res.status===403) {
+    const {error} = await res.json().catch(()=>({}));
+    const reason = error?.errors?.[0]?.reason;
+    if (reason==='accessNotConfigured' || error?.details?.some(item=>item.reason==='SERVICE_DISABLED'))
+      throw failure('api');
+    if (reason==='insufficientPermissions' || error?.details?.some(item=>item.reason==='ACCESS_TOKEN_SCOPE_INSUFFICIENT'))
+      throw Object.assign(failure('scope'),{reauth:true});
+    throw failure('forbidden');
+  }
   if (!res.ok) throw Error('Gmail temporarily unavailable');
   return res.json();
 }
@@ -32,6 +46,7 @@ async function readPage(read,params) {
   for (let i=0;i<items.length;i+=4) {
     await Promise.all(items.slice(i,i+4).map(async ({id})=>{
       const mail = await read('messages/'+encodeURIComponent(id)+'?format=full');
+      if (!mail) return; // Deleted between list and fetch.
       const mailFrom = mail.payload.headers?.find(h=>h.name.toLowerCase()==='from')?.value || '';
       try {
         messages.push({messageId:id,mailFrom,received:Number(mail.internalDate),
@@ -54,17 +69,27 @@ async function poll(config,row) {
     const params = new URLSearchParams({maxResults:'20',
       q:'-in:sent -in:drafts "Pickup at" after:'+row.checkpoint+' before:'+until});
     if (grant.page) params.set('pageToken',grant.page);
-    const {messages,nextPageToken} = await readPage(read,params);
+    const {messages,nextPageToken} = await readPage(read,params).catch(error=>{
+      if (error.reason!=='page' || !grant.page) throw error;
+      // A stale Gmail cursor must not stall future polls. Replay the saved
+      // time window, relying on insert-only call IDs to skip duplicates.
+      params.delete('pageToken');
+      return readPage(read,params);
+    });
     grant.page = nextPageToken;
     grant.until = grant.page ? until : undefined;
     await boxes.finish(row,grant,grant.page ? row.checkpoint : Math.max(Number(row.checkpoint),until-120),
       mailDrafts(messages,[]));
   } catch (error) {
-    await boxes.fail(row,error.reauth?'reconnect':'retry');
+    const issue = ['client','api','forbidden'].includes(error.reason) ? error.reason :
+      error.reauth ? 'reconnect' : 'retry';
+    await boxes.fail(row,issue);
   }
 }
 
 function background({store,origin,allowed,clientId,secret=process.env.GOOGLE_CLIENT_SECRET,cron=process.env.CRON_SECRET}) {
+  secret = secret?.trim();
+  cron = cron?.trim();
   const boxes = store.mailboxes;
   const config = {boxes,allowed,clientId,secret};
   const setup = [];
@@ -85,25 +110,37 @@ function background({store,origin,allowed,clientId,secret=process.env.GOOGLE_CLI
       await Promise.all(rows.map(row=>poll(config,row)));
       return json(200,{processed:rows.length});
     }
-    if (!user) return json(401);
     if (path==='/api/gmail-callback') {
       const state = url.searchParams.get('state');
       const cookie = req.headers.cookie?.match(/(?:^|; *)gmail_state=([a-f0-9]+)/)?.[1];
       res.setHeader('Set-Cookie','gmail_state=; Path=/api/gmail-callback; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
       res.setHeader('Referrer-Policy','no-referrer');
-      let outcome = 'failed';
+      let outcome;
       try {
-        if (!enabled || post || !state || cookie!==hash(token+state).toString('hex') || !url.searchParams.has('code')) throw reconnect();
+        if (!enabled) throw failure('setup');
+        if (!user || !token || post || !state || cookie!==hash(token+state).toString('hex')) throw failure('session');
+        if (url.searchParams.get('error')==='access_denied') throw failure('denied');
+        if (!url.searchParams.get('code')) throw failure('grant');
         const data = await exchange(config,{grant_type:'authorization_code',code:url.searchParams.get('code'),redirect_uri:redirect(origin)});
+        if (data.scope && !data.scope.split(' ').includes(scope)) throw failure('scope');
         const profile = await gmail(data.access_token,'profile');
-        if (!data.refresh_token || profile.emailAddress?.toLowerCase()!==user.email.toLowerCase()) throw reconnect();
-        await boxes.connect(user,data.refresh_token);
+        if (profile.emailAddress?.toLowerCase()!==user.email.toLowerCase()) throw failure('account');
+        if (!data.refresh_token) throw failure('offline');
+        try {
+          await boxes.connect(user,data.refresh_token);
+        } catch (error) {
+          throw failure(error.code==='42P01'?'schema':error.code==='42501'?'permissions':'storage');
+        }
         outcome = 'connected';
-      } catch { /* Never echo Google errors or codes. */ }
+      } catch (error) {
+        // Only static local codes may appear in redirects and logs.
+        outcome = error.reason || 'temporary';
+        console.warn('Gmail background connection failed',outcome);
+      }
       res.writeHead(303,{Location:'/operations.html?gmail='+outcome});
       return res.end();
     }
-    if (req.headers['x-fleet-account']!==user.owner) return json(401);
+    if (!user || req.headers['x-fleet-account']!==user.owner) return json(401);
     if (!boxes) return json(200,{enabled,setup});
     if (post && body?.action==='disconnect') {
       await boxes.disconnect(user.owner);
