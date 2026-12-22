@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 
 function app() {
-  const context = vm.createContext({window:{addEventListener() {}}, document: {addEventListener() {}}, atob, TextDecoder});
+  const context = vm.createContext({window:{addEventListener() {}}, document: {addEventListener() {}}, atob, btoa, TextDecoder, TextEncoder});
   for (const file of ['rates.js','calls.js','record.js','main.js','gmail.js'])
     vm.runInContext(fs.readFileSync(file,'utf8'), context);
   return code => vm.runInContext(code, context);
@@ -154,4 +154,38 @@ test('invoice body uses saved provider rates and leaves internal notes out',()=>
   assert.equal(run("job.status='Delivered';completedCall(job)"),true);
   assert.match(run('invoiceText(job)'),/Total CAD · \$60.00/);
   assert.doesNotMatch(run('invoiceText(job)'),/Private/);
+});
+
+test('same sender, distinct calls reply to the exact original message and thread',async()=>{
+  const run=app();
+  const prepare=run('callReply');
+  const sender='team@example.org';
+  for (const id of ['007','008']) {
+    const job={id,provider:'Sykes',mailIds:['first'+id,'later'],messageId:'later',originalFrom:sender};
+    const data=Buffer.from('123 '+id+' TOW SYKES::RO Info:Test::Pickup at Main').toString('base64url');
+    const headers=[
+      {name:'From',value:sender},{name:'Reply-To',value:'call'+id+'@example.org'},
+      {name:'Subject',value:'Tow '+id},{name:'Message-ID',value:'<message'+id+'@example.org>'},
+      {name:'References',value:'<ancestor@example.org>'},
+    ];
+    const mail={id:'first'+id,threadId:'thread'+id,payload:{mimeType:'text/plain',headers,body:{data}}};
+    const reply=await prepare(job,async path=>{
+      assert.equal(path,'messages/first'+id+'?format=full');
+      return mail;
+    },'Invoice');
+    assert.equal(reply.payload.threadId,'thread'+id);
+    assert.equal(reply.subject,'Tow '+id);
+    const raw=Buffer.from(reply.payload.raw,'base64url').toString();
+    assert.ok(raw.includes('To: call'+id+'@example.org\r\n'));
+    assert.ok(raw.includes('In-Reply-To: <message'+id+'@example.org>'));
+    assert.ok(raw.includes('References: <ancestor@example.org>\r\n <message'+id+'@example.org>'));
+    await assert.rejects(prepare({...job,id:'009'},async()=>mail,'Invoice'));
+    await assert.rejects(prepare(job,async()=>({...mail,threadId:null}),'Invoice'));
+    headers[1].value='test@example.org\r\nBcc: another@example.org';
+    await assert.rejects(prepare(job,async()=>mail,'Invoice'));
+    headers.splice(1,1);
+    assert.equal((await prepare(job,async()=>mail,'Invoice')).to,sender);
+    headers.splice(2,1);
+    await assert.rejects(prepare(job,async()=>mail,'Invoice'));
+  }
 });

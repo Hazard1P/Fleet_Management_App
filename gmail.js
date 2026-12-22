@@ -119,15 +119,16 @@ function wireMail() {
   let dispatchAddress = el('recipient').value;
   function showInbox() {
     const recipient = el('recipient');
-    const billing = el('kind').value==='invoice';
+    const replying = el('kind').value!=='message';
+    el('subject').parentElement.hidden = replying;
     if (!recipient.readOnly) dispatchAddress = recipient.value;
-    recipient.readOnly = billing;
-    recipient.value = billing ? invoiceRecipient(getInvoiceJob()) : dispatchAddress;
-    el('addressLabel').textContent = billing ? 'Original call sender' : 'Dispatch email';
+    recipient.readOnly = replying;
+    recipient.value = replying ? invoiceRecipient(getInvoiceJob()) : dispatchAddress;
+    el('addressLabel').textContent = replying ? 'Original call sender' : 'Dispatch email';
     const current = getInvoiceJob()?.id;
     el('sendingCall').textContent = el('kind').value === 'message' ? 'No call details included' :
-      current ? 'Includes call ' + current : 'Choose a call below';
-    if (billing && !recipient.value) el('sendingCall').textContent = 'No single original sender found. Check Gmail history.';
+      current ? 'Reply to original email for call ' + current : 'Choose a call below';
+    if (replying && !recipient.value) el('sendingCall').textContent = 'No single original sender found. Check Gmail history.';
     el('messages').replaceChildren();
     let pending = 0, first;
     const entries = Array.from(inbox.values()).sort((a,b) => b.received - a.received);
@@ -287,20 +288,23 @@ function wireMail() {
       [job.id + ' · ' + job.status,job.customer,job.location,callDetails(job),
        ...callRows(job).map(row=>row.join(' · ')),'Status update only'].join('\r\n');
     const body = [note,details].filter(Boolean).join('\r\n\r\n');
-    const subject = el('subject').value.trim() || (standalone ? 'Message for dispatch' :
-      'Towing ' + (billing ? 'invoice ' : 'update ') + job.id);
-    if (!confirm(['From ' + (account.user?.email || 'connected Gmail'), 'To ' + to,subject,'',body].join('\n'))) return;
-    const raw = encodeEmail(to,subject,body);
     el('send').disabled = true;
     try {
-      await gmail('messages/send', {method:'POST', body:JSON.stringify({raw})});
-      if (billing) recordInvoiceSend(job,invoice,to);
-      status('Sent to ' + to);
+      const reply = standalone ? null : await callReply(job,gmail,body);
+      if (reply && (job!==getInvoiceJob() || (billing && (invoice!==job.revenue || invoiceProblem(job)))))
+        return status('Call changed. Review it again.');
+      const subject = el('subject').value.trim() || 'Message for dispatch';
+      if (reply ? !confirmReply(job,reply,body) :
+          !confirm(['From ' + (account.user?.email || 'connected Gmail'), 'To ' + to,subject,'',body].join('\n'))) return;
+      const payload = reply?.payload || {raw:encodeEmail(to,subject,body)};
+      await gmail('messages/send', {method:'POST', body:JSON.stringify(payload)});
+      if (billing) recordInvoiceSend(job,invoice,reply);
+      status('Sent to ' + (reply?.to || to));
       if (el('dispatchText').value.trim() === note) el('dispatchText').value = '';
       el('subject').value = '';
       el('kind').value = 'message';
       showInbox();
-      if (account.user && !billing) {
+      if (account.user && standalone) {
         try { localStorage.setItem(addressKey,to); }
         catch { status('Sent to ' + to + '. Address could not be saved on this device.'); }
       }
@@ -320,11 +324,11 @@ async function checkMailbox(token) {
 
 if (typeof module !== 'undefined') module.exports = {parseDispatch,decodeBody};
 
-function encodeEmail(to,subject,body) {
+function encodeEmail(to,subject,body,replyHeaders=[]) {
     const encode = text => btoa(Array.from(new TextEncoder().encode(text), n => String.fromCharCode(n)).join(''));
     const encodedSubject = (subject.match(/.{1,10}/gu) || [])
       .map(chunk=>'=?UTF-8?B?' + encode(chunk) + '?=').join('\r\n ');
-    const message = ['To: ' + to, 'Subject: ' + encodedSubject, 'MIME-Version: 1.0',
+    const message = ['To: ' + to, 'Subject: ' + encodedSubject, ...replyHeaders, 'MIME-Version: 1.0',
       'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: 8bit', '', body].join('\r\n');
     return encode(message)
       .replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -365,9 +369,9 @@ function invoiceText(job) {
     'Total CAD · '+formatCurrency(total)].filter(Boolean).join('\r\n');
 }
 
-function recordInvoiceSend(job,invoice,to) {
+function recordInvoiceSend(job,invoice,reply) {
   if (!state.jobs.includes(job) || job.revenue!==invoice) return;
-  job.invoiceSent = {to,at:Date.now()};
+  job.invoiceSent = {to:reply.to,at:Date.now(),sourceId:reply.sourceId,threadId:reply.payload.threadId};
   if (job.invoiceStatus!=='Paid') job.invoiceStatus='Invoiced';
   persistState();
   renderInvoice();
@@ -385,8 +389,6 @@ function sendOperatorInvoice(job) {
   const to = invoiceRecipient(job);
   const invoice = job.revenue;
   const body = invoiceText(job);
-  const subject = 'Towing invoice '+job.id;
-  if (!confirm(['From '+account.user.email,'To '+to,subject,'',body,'','Send this invoice?'].join('\n'))) return;
   invoiceSending = true;
   const finish = ()=>{
     invoiceSending = false;
@@ -404,17 +406,59 @@ function sendOperatorInvoice(job) {
         if (!token) return fail();
         try {
           await checkMailbox(token);
+          const reply = await callReply(job,async path=>{
+            const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+path,
+              {headers:{Authorization:'Bearer '+token}});
+            if (!res.ok) throw Error('Cannot open the original call email. Nothing sent.');
+            return res.json();
+          },body);
           if (job!==getInvoiceJob() || invoice!==job.revenue || invoiceProblem(job) || invoiceRecipient(job)!==to)
             throw Error('Call changed. Review the invoice again.');
+          if (!confirmReply(job,reply,body)) return finish();
           const sent = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{
             method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-            body:JSON.stringify({raw:encodeEmail(to,subject,body)}),
+            body:JSON.stringify(reply.payload),
           });
           if (!sent.ok) throw Error('Gmail declined the send. Check send permissions.');
-          recordInvoiceSend(job,invoice,to);
+          recordInvoiceSend(job,invoice,reply);
           finish();
         } catch (error) { finish(); status(error instanceof TypeError ? 'Check Gmail Sent before retrying.' : error.message); }
       },
     }).requestAccessToken();
   } catch { fail(); }
+}
+
+// Gmail's message resource ID, thread ID and RFC Message-ID serve different purposes.
+async function callReply(job,read,body) {
+  const sourceId = job.mailIds?.[0] || job.messageId;
+  if (!sourceId || !/^[a-zA-Z0-9_-]+$/.test(sourceId)) throw Error('No original Gmail message linked. Nothing sent.');
+  const mail = await read('messages/'+sourceId+'?format=full');
+  const invalid = () => Error('Cannot verify the original call email. Nothing sent.');
+  if (mail.id!==sourceId || !mail.threadId || !mail.payload?.headers) throw invalid();
+  const header = name=>{
+    const matches = mail.payload.headers.filter(h=>h.name.toLowerCase()===name);
+    if (matches.length>1) throw invalid();
+    const value = (matches[0]?.value || '').replace(/\r?\n[ \t]+/g,' ').trim();
+    if (/[\r\n\0]/.test(value)) throw invalid();
+    return value;
+  };
+  let parsed;
+  try { parsed = parseDispatch(decodeBody(mail.payload)); } catch { throw invalid(); }
+  const from = invoiceRecipient({mailFrom:header('from')});
+  const to = invoiceRecipient({mailFrom:header('reply-to') || from});
+  const parent = header('message-id');
+  if (parsed.id!==job.id || (parsed.provider && parsed.provider!==job.provider) ||
+      !from || from.toLowerCase()!==invoiceRecipient(job).toLowerCase() || !to ||
+      !/^<[^<>\s@]+@[^<>\s@]+>$/.test(parent)) throw invalid();
+  const refs = header('references').match(/<[^<>\s@]+@[^<>\s@]+>/g) || [];
+  const chain = [...new Set([...refs,parent])].join('\r\n ');
+  const subject = header('subject');
+  const raw = encodeEmail(to,subject,body,['In-Reply-To: '+parent,'References: '+chain]);
+  return {sourceId,from,to,subject,payload:{threadId:mail.threadId,raw}};
+}
+
+function confirmReply(job,reply,body) {
+  return confirm(['Reply to call '+job.id,'Original sender · '+reply.from,
+    'Subject · '+(reply.subject || '(no subject)'), 'From '+(account.user?.email || 'connected Gmail'),
+    'To '+reply.to,'',body,'','Send reply?'].join('\n'));
 }

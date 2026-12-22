@@ -32,7 +32,7 @@ On Android, enable **Background Gmail sync** once to scan previous mail on launc
 
 Messages with the same call number are grouped. Existing calls stay intact. Use **Office → Review updates or paste a call** to check updates and ambiguous messages. Verify senders and details before billing. Calls received within 24 hours start as Received. Older calls are Historical. Check the rates in effect on the service date and enter actual quantities.
 
-In **Office → Communication**, review the recipient and send a message, call update or saved invoice. Messages and updates default to Dispatch@rustystowingltd.com. Invoices use the original sender and never change the dispatch preference. Review the preview before confirming.
+In **Office → Communication**, review the recipient and send a message, call update or saved invoice. Standalone messages default to Dispatch@rustystowingltd.com. Call updates and invoices reply in the original Gmail thread, using the first linked message and its Reply-To address or From address. Verify the final address and subject in the preview. Missing or mismatched source messages block sending. Review the preview before confirming.
 
 ## 4. Make it available on phones
 
