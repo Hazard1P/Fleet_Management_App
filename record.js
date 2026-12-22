@@ -92,6 +92,10 @@ function invoiceChanged(job, lines) {
   return JSON.stringify(saved?.lines || []) !== JSON.stringify(lines);
 }
 
+function completedCall(job) {
+  return job.status==='Delivered' || job.status==='Historical';
+}
+
 function showBilling(job, lines) {
   const panel = document.querySelector('#invoice');
   if (!panel) return;
@@ -104,9 +108,21 @@ function showBilling(job, lines) {
   document.querySelector('#invoiceTitle').textContent = 'Invoice ' + job.id + ' · ' + (job.billTo || job.customer);
   const save = panel.querySelector('.attach-to-job');
   save.textContent = saved ? 'Update invoice ' + job.id : 'Save invoice ' + job.id;
-  save.disabled = !lines.length || Boolean(running) || (saved && !changed);
+  save.disabled = !completedCall(job) || !lines.length || Boolean(running) || (saved && !changed);
+  const email = panel.querySelector('#emailInvoice');
+  const to = invoiceRecipient(job);
+  email.disabled = !account.user || !to || !saved || changed || !completedCall(job) || Boolean(running) || invoiceSending;
+  email.textContent = job.invoiceSent ? 'Review and resend invoice' : 'Review and email invoice';
+  email.onclick = ()=>sendOperatorInvoice(job);
+  panel.querySelector('#invoiceRecipient').textContent = to ? 'Original sender · ' + to : 'No single original sender found in call history.';
+  const result = panel.querySelector('#invoiceResult');
+  if (result.dataset.job!==job.id) {
+    result.dataset.job = job.id;
+    result.textContent = '';
+  }
+  if (job.invoiceSent) result.textContent = 'Sent to ' + job.invoiceSent.to + ' · ' + new Date(job.invoiceSent.at).toLocaleString();
   panel.querySelector('.export-csv').disabled = !saved;
-  panel.querySelector('#billingState').textContent = running ? 'Stop timing and review time charges before saving.' :
+  panel.querySelector('#billingState').textContent = !completedCall(job) ? 'Mark this call Delivered before saving the invoice.' : running ? 'Stop timing and review time charges before saving.' :
     saved ? job.invoiceStatus + ' · Saved ' + formatCurrency(saved.total) + (changed ? ' · Draft differs from saved invoice.' : '') :
     'Draft · Review the quantities before saving.';
 }

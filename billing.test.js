@@ -131,3 +131,27 @@ test('legacy calls remain billable and finishing a call leaves the fleet unchang
   assert.equal(run('state.fleet[0].status'),'in_use');
   assert.equal(run('state.fleet[0].location'),'Yard');
 });
+
+test('invoice uses first From address, refuses ambiguous senders and preserves it on updates',()=>{
+  const run=app();
+  run(`const jobs=[];
+    const data={id:'007',provider:'Sykes'};
+    const job=saveDispatch(jobs,data,{messageId:'1',received:1,mailFrom:'"Smith, Sam" <sender@example.org>'});
+    saveDispatch(jobs,data,{messageId:'2',received:2,mailFrom:'later@example.org'});`);
+  assert.equal(run('invoiceRecipient(job)'),'sender@example.org');
+  for (const mailFrom of ['a@example.org, b@example.org','a@example.org\r\nBcc: b@example.org','invalid',''])
+    assert.equal(run('invoiceRecipient({mailFrom:'+JSON.stringify(mailFrom)+'})'),'');
+  assert.equal(run('invoiceRecipient({mailIds:["1","2"],mailFrom:"later@example.org"})'),'');
+});
+
+test('invoice body uses saved provider rates and leaves internal notes out',()=>{
+  const run=app();
+  run(`state.provider='Sykes';
+    state.selection.Sykes={'Tow or recovery up to 15 min':{include:true,qty:1}};
+    const job={id:'007',provider:'Sykes',status:'Received',notes:'Private',customer:'Test'};
+    job.revenue={...calculateTotal(),details:invoiceDetailsFor(job),times:[]};`);
+  assert.equal(run('completedCall(job)'),false);
+  assert.equal(run("job.status='Delivered';completedCall(job)"),true);
+  assert.match(run('invoiceText(job)'),/Total CAD · \$60.00/);
+  assert.doesNotMatch(run('invoiceText(job)'),/Private/);
+});

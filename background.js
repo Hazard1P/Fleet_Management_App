@@ -25,6 +25,23 @@ async function gmail(token,path) {
   return res.json();
 }
 
+async function readPage(read,params) {
+  const list = await read('messages?'+params);
+  const messages = [];
+  const items = list.messages || [];
+  for (let i=0;i<items.length;i+=4) {
+    await Promise.all(items.slice(i,i+4).map(async ({id})=>{
+      const mail = await read('messages/'+encodeURIComponent(id)+'?format=full');
+      const mailFrom = mail.payload.headers?.find(h=>h.name.toLowerCase()==='from')?.value || '';
+      try {
+        messages.push({messageId:id,mailFrom,received:Number(mail.internalDate),
+          data:parseDispatch(decodeBody(mail.payload))});
+      } catch { /* Unsupported messages remain available for Office review. */ }
+    }));
+  }
+  return {messages,nextPageToken:list.nextPageToken};
+}
+
 async function poll(config,row) {
   const {boxes,allowed} = config;
   try {
@@ -37,20 +54,8 @@ async function poll(config,row) {
     const params = new URLSearchParams({maxResults:'20',
       q:'-in:sent -in:drafts "Pickup at" after:'+row.checkpoint+' before:'+until});
     if (grant.page) params.set('pageToken',grant.page);
-    const list = await read('messages?'+params);
-    const messages = [];
-    const items = list.messages || [];
-    for (let i=0;i<items.length;i+=4) {
-      await Promise.all(items.slice(i,i+4).map(async ({id})=>{
-        const mail = await read('messages/'+encodeURIComponent(id)+'?format=full');
-        const mailFrom = mail.payload.headers?.find(h=>h.name.toLowerCase()==='from')?.value || '';
-        try {
-          messages.push({messageId:id,mailFrom,received:Number(mail.internalDate),
-            data:parseDispatch(decodeBody(mail.payload))});
-        } catch { /* Unsupported messages remain available for Office review. */ }
-      }));
-    }
-    grant.page = list.nextPageToken;
+    const {messages,nextPageToken} = await readPage(read,params);
+    grant.page = nextPageToken;
     grant.until = grant.page ? until : undefined;
     await boxes.finish(row,grant,grant.page ? row.checkpoint : Math.max(Number(row.checkpoint),until-120),
       mailDrafts(messages,[]));
@@ -98,6 +103,20 @@ function background({store,origin,allowed,clientId,secret=process.env.GOOGLE_CLI
       return json(200,{enabled});
     }
     if (!enabled) return json(200,{enabled:false,status:secret ? await boxes.status(user.owner).catch(()=>null) : null});
+    if (post && body?.action==='history') {
+      const grant = await boxes.forOwner(user.owner);
+      if (!grant || grant.email!==user.email.toLowerCase()) return json(403,{error:'RECONNECT'});
+      const params = new URLSearchParams({maxResults:'20',q:'-in:sent -in:drafts "Pickup at"' +
+        (Number.isSafeInteger(body.after) && body.after>0 ? ' after:'+body.after : '')});
+      if (body.cursor) params.set('pageToken',body.cursor);
+      try {
+        const {access_token} = await exchange(config,{grant_type:'refresh_token',refresh_token:grant.refresh});
+        const page = await readPage(path=>gmail(access_token,path),params);
+        return json(200,page);
+      } catch (error) {
+        return error.reauth ? json(403,{error:'RECONNECT'}) : json(503,{error:'MAIL_UNAVAILABLE'});
+      }
+    }
     const status = await boxes.status(user.owner);
     if (!post) return json(200,{enabled,status});
     if (body?.action!=='connect') return json(400);

@@ -28,11 +28,11 @@ Sign in with an allowed test account. Confirm that the email at the top matches 
 
 ## 3. Connect Gmail and review calls
 
-In **Operator** or **Office**, choose **Connect Gmail** using the signed-in Google account. The app searches received and archived messages containing “Pickup at”, excluding sent mail, drafts, spam and trash. It automatically adds recognized calls, newest first. While the page is visible and authorized it checks every minute. Reconnect after reloading, switching pages or permission expiry.
+On Android, enable **Background Gmail sync** once to scan previous mail on launch and check recent mail on resume. **Connect Gmail** also allows a manual full scan using the signed-in account. The app searches received and archived messages containing “Pickup at”, excluding sent mail, drafts, spam and trash. It automatically adds recognized calls, newest first. While the page is visible and authorized it checks every minute. The manual connection expires on page changes. Background sync continues independently.
 
 Messages with the same call number are grouped. Existing calls stay intact. Use **Office → Review updates or paste a call** to check updates and ambiguous messages. Verify senders and details before billing. Calls received within 24 hours start as Received. Older calls are Historical. Check the rates in effect on the service date and enter actual quantities.
 
-In **Office → Communication**, review the recipient and send a message, call update or saved invoice. The default is Dispatch@rustystowingltd.com. The last successful recipient is remembered per account on this browser. Review the preview before confirming.
+In **Office → Communication**, review the recipient and send a message, call update or saved invoice. Messages and updates default to Dispatch@rustystowingltd.com. Invoices use the original sender and never change the dispatch preference. Review the preview before confirming.
 
 ## 4. Make it available on phones
 

@@ -23,7 +23,7 @@ function historyCandidates(messages,jobs) {
     }
     if (!data.customer || !data.location) continue;
     const latest = group.at(-1);
-    calls.push({...data, received:group[0].received, mailAt:latest.received, mailFrom:latest.mailFrom,
+    calls.push({...data, received:group[0].received, mailAt:latest.received, mailFrom:latest.mailFrom, originalFrom:group[0].mailFrom,
       messageId:latest.messageId, mailIds:group.map(m=>m.messageId), status:'Historical',
       invoiceStatus:'Draft', notes:'', eta:'', draft:{}});
   }
@@ -146,4 +146,53 @@ function wireHistory() {
   const refresh = ()=>{ if (!document.hidden) scan?.(); };
   setInterval(refresh,60000);
   document.addEventListener('visibilitychange',refresh);
+}
+
+// A new installation reads all matching mail. Advance the local watermark only
+// after the account has acknowledged its drafts, so an interrupted save retries.
+function scanOnOpen() {
+  const key = 'gmailHistoryV1:' + account.user.owner;
+  const status = document.createElement('small');
+  status.setAttribute('role','status');
+  const section = document.querySelector('#history') || document.querySelector('#mail');
+  (section || document.querySelector("main")).prepend(status);
+  let busy = false, generation = 0;
+  async function start() {
+    if (busy || account.blocked) return;
+    busy = true;
+    const run = generation;
+    const started = Math.floor(Date.now()/1000);
+    const messages = new Map();
+    let cursor;
+    try {
+      const saved = Number(localStorage.getItem(key));
+      const after = saved > 0 && saved < started ? saved : 0;
+      status.textContent = 'Checking Gmail history… ';
+      do {
+        const page = await api('background',{action:'history',after,cursor});
+        if (generation!==run || account.blocked) return;
+        if (!page.messages) throw Error();
+        for (const item of page.messages) messages.set(item.messageId,item);
+        cursor = page.nextPageToken;
+        status.textContent = 'Checking history · ' + messages.size + ' matching emails ';
+      } while (cursor);
+      let repaired = false;
+      for (const job of state.jobs) {
+        const first = messages.get(job.mailIds?.[0] || job.messageId);
+        if (!job.originalFrom && first?.mailFrom && first.data.id===job.id && first.data.provider===job.provider) {
+          job.originalFrom = first.mailFrom;
+          repaired = true;
+        }
+      }
+      const count = importMail(messages.values());
+      if (repaired) { renderInvoice(); persistState(); }
+      status.textContent = 'Gmail checked · ' + count + ' new calls ';
+      if (count || repaired) await syncCalls();
+      if (generation===run && !pendingCalls().length) localStorage.setItem(key,String(started-600));
+    } catch (error) {
+      status.textContent = error.reason==='RECONNECT' ? 'Reconnect background Gmail to scan history. ' :
+        'History scan paused. Reopen to retry or connect Gmail manually. ';
+    } finally { busy = false; }
+  }
+  return {start,stop(){ generation++; status.textContent=''; }};
 }

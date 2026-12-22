@@ -232,7 +232,8 @@ async function backgroundSettings() {
     history.replaceState(null,'',location.pathname);
     if (outcome==='failed') note.textContent = 'Connection failed. Use the signed-in Gmail account and grant read access.';
   }
-  let busy = false;
+  const scan = typeof scanOnOpen === 'function' && scanOnOpen();
+  let busy = false, linked = false;
   async function update(action) {
     if (busy) return;
     busy = true;
@@ -241,6 +242,10 @@ async function backgroundSettings() {
       const result = await api('background',action ? {action} : undefined);
       if (result.url) return location.assign(result.url);
       const {enabled,status} = result;
+      const ready = enabled && status && status.issue!=='reconnect';
+      if (scan && ready && !linked) scan.start();
+      if (scan && !ready) scan.stop();
+      linked = Boolean(ready);
       stop.hidden = !status;
       connect.hidden = !enabled || Boolean(status && status.issue!=='reconnect');
       const last = status?.checked_at && new Date(status.checked_at);
@@ -260,5 +265,8 @@ async function backgroundSettings() {
   };
   stop.onclick = ()=>update('disconnect');
   await update();
+  document.addEventListener('visibilitychange',()=>{
+    if (!document.hidden && linked && scan) scan.start();
+  });
   setInterval(()=>{ if (!document.hidden) update(); },60000);
 }

@@ -11,6 +11,10 @@ function mailboxes(pool, protection) {
     async disconnect(owner) {
       await pool.query('DELETE FROM fleet_private.mailboxes WHERE owner=$1',[owner]);
     },
+    async forOwner(owner) {
+      const {rows} = await pool.query('SELECT owner,grant_data FROM fleet_private.mailboxes WHERE owner=$1',[owner]);
+      return rows.length ? this.credentials(rows[0]) : null;
+    },
     async status(owner) {
       const result = await pool.query('SELECT checked_at,issue FROM fleet_private.mailboxes WHERE owner=$1',[owner]);
       return result.rows[0] || null;

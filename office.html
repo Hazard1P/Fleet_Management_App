@@ -4,9 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="manifest" href="/app.webmanifest">
-  <link rel="apple-touch-icon" href="/icon-180.png">
   <meta name="theme-color" content="#0b1120">
-  <meta name="apple-mobile-web-app-capable" content="yes">
   <script defer src="/install.js"></script>
   <title>Office · Towing</title>
   <link rel="stylesheet" href="styles.css">
@@ -26,7 +24,7 @@
       <button id="disconnect" class="secondary" disabled>Disconnect</button>
       <form id="compose">
         <div class="fields">
-          <label>Dispatch email<input id="recipient" type="email" required value="Dispatch@rustystowingltd.com"></label>
+          <label><span id="addressLabel">Dispatch email</span><input id="recipient" type="email" required value="Dispatch@rustystowingltd.com"></label>
           <label>Include<select id="kind">
             <option value="message">Message only</option>
             <option value="update">Call status and times</option>

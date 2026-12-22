@@ -15,12 +15,12 @@ Google external apps in Testing typically expire Gmail refresh tokens after seve
 
 ## What sync does
 
-The scheduler checks up to eight due accounts per invocation, processing up to 20 matching messages per account. Larger fleets and backlogs can take multiple minutes. The first run starts with the last 24 hours. For older history use **Connect Gmail** in Operator. Only recognized calls become drafts. Existing IDs are skipped to protect invoices. Check ambiguous messages and updates in Office. Sending remains a separate, interactive Office permission.
+The scheduler checks up to eight due accounts per invocation, processing up to 20 matching messages per account. Larger fleets and backlogs can take multiple minutes. The first run starts with the last 24 hours. After authorization, opening the app scans matching history on that device. Subsequent launches and resumes check recent mail with an overlap. Use **Connect Gmail** for a manual full scan. Only recognized calls become drafts. Existing IDs are skipped to protect invoices. Check ambiguous messages and updates in Office. Sending remains a separate, interactive Office permission.
 
 Background grants are encrypted with FLEET_DATA_KEY. Signing out leaves sync running. **Disconnect background sync** removes the stored grant and stops imports without deleting calls. To revoke Google permissions completely, also remove access under Google Account → Security → Third-party connections. Before rotating FLEET_DATA_KEY, disconnect all background grants and reconnect after rotation. The call migration tool only handles calls and sessions.
 
 ## Install on phones
 
-Open [Tonks Fleet](https://fleetmanagementapp-ruddy.vercel.app/operations.html) in a normal browser tab. On iPhone use Safari → Share → Add to Home Screen → Open as Web App → Add. On Android use Chrome → ⋮ → Add to Home screen → Install. Sign in from the home screen icon. This is an installable web app. Live calls and invoices require an internet connection. Only a generic offline screen is cached.
+Open [Tonks Fleet](https://fleetmanagementapp-ruddy.vercel.app/operations.html) in a normal browser tab. On Android use Chrome → ⋮ → Add to Home screen → Install. Sign in from the home screen icon. This is an installable web app. Live calls and invoices require an internet connection. Only a generic offline screen is cached.
 
 For local PostgreSQL integration tests apply background.sql after supabase.sql. On plain PostgreSQL omit the Supabase-specific anon and authenticated roles from the REVOKE statement if those roles are absent.

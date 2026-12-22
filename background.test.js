@@ -73,3 +73,26 @@ if(process.env.TEST_POSTGRES_SOCKET) test('scheduled Gmail imports encrypted dra
   await boxes.finish(pending,user,1,[{id:'late'}]);
   assert.equal((await store.sync(owner,0,[])).changes.length,1);
 });
+
+test('opening history reads archived calls without a date cutoff or exposing tokens and mail bodies',async t=>{
+  const boxes={forOwner:async owner=>owner===user.owner?{email:user.email,refresh:'private-token'}:null};
+  const handler=background({store:{mailboxes:boxes},clientId:'test',allowed:[user.email],origin,secret:'secret',cron});
+  const data=Buffer.from('123 0042 TOW SYKES::RO Info:Sample::Pickup at Road::Bill to - Sykes Canada').toString('base64url');
+  let query;
+  t.mock.method(global,'fetch',async path=>{
+    if(path.includes('oauth2')) return Response.json({access_token:'private-token'});
+    if(path.includes('messages?')) {
+      query=new URL(path).searchParams;
+      return Response.json({messages:[{id:'m'}],nextPageToken:'next'});
+    }
+    return Response.json({internalDate:'1000',payload:{headers:[{name:'From',value:'sender@example.org'}],mimeType:'text/plain',body:{data}}});
+  });
+  const result=await handler({user,url:new URL('/api/background',origin),body:{action:'history'},
+    req:{method:'POST',headers:{'x-fleet-account':user.owner}},json:(code,value)=>({code,value})});
+  assert.equal(result.code,200);
+  assert.doesNotMatch(query.get('q'),/after:|in:inbox/);
+  assert.equal(result.value.messages[0].mailFrom,'sender@example.org');
+  assert.equal(result.value.nextPageToken,'next');
+  assert.ok(!JSON.stringify(result).includes(data));
+  assert.ok(!JSON.stringify(result).includes('private-token'));
+});

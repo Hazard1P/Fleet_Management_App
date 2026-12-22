@@ -66,6 +66,7 @@ function saveDispatch(jobs, data, source, now = Date.now()) {
     if (value || !(key in job)) job[key] = value;
   }
   if (source) {
+    if (!job.originalFrom && !(job.mailIds?.length > 1)) job.originalFrom = job.messageId ? job.mailFrom : source.mailFrom;
     job.mailIds = [...new Set([...(job.mailIds || []),job.messageId,source.messageId].filter(Boolean))];
     job.messageId = source.messageId;
     job.mailAt = source.received;
@@ -115,10 +116,18 @@ function wireMail() {
   let scan;
   const addressKey = 'dispatchEmail:' + account.user?.owner;
   if (account.user) el('recipient').value = localStorage.getItem(addressKey) || el('recipient').defaultValue;
+  let dispatchAddress = el('recipient').value;
   function showInbox() {
+    const recipient = el('recipient');
+    const billing = el('kind').value==='invoice';
+    if (!recipient.readOnly) dispatchAddress = recipient.value;
+    recipient.readOnly = billing;
+    recipient.value = billing ? invoiceRecipient(getInvoiceJob()) : dispatchAddress;
+    el('addressLabel').textContent = billing ? 'Original call sender' : 'Dispatch email';
     const current = getInvoiceJob()?.id;
     el('sendingCall').textContent = el('kind').value === 'message' ? 'No call details included' :
       current ? 'Includes call ' + current : 'Choose a call below';
+    if (billing && !recipient.value) el('sendingCall').textContent = 'No single original sender found. Check Gmail history.';
     el('messages').replaceChildren();
     let pending = 0, first;
     const entries = Array.from(inbox.values()).sort((a,b) => b.received - a.received);
@@ -269,34 +278,29 @@ function wireMail() {
     if (standalone && !note) return status('Write a message first.');
     if (!standalone && !job) return status('Choose a call below.');
     const billing = el('kind').value === 'invoice';
+    if (billing) {
+      const problem = invoiceProblem(job);
+      if (problem || !to || to!==invoiceRecipient(job)) return status(problem || 'Check the original sender.');
+    }
     const invoice = billing && job.revenue;
-    if (billing && invoice && invoiceChanged(job,calculateTotal().lines)) return status('Draft charges changed. Review the invoice first.');
-    if (billing && !invoice) return status('Apply the reviewed charges to this call first.');
-    const details = standalone ? '' : [job.id + ' · ' + job.status, job.customer, job.location, callDetails(job),
-      ...(invoice?.times || callRows(job)).map(row => row.join(' · ')),
-      ...(invoice?.lines || []).map(l => l.label + ' · ' + Number(l.qty.toFixed(6)) + ' × ' + formatCurrency(l.amount) + ' = ' + formatCurrency(l.subtotal)),
-      invoice ? job.invoiceStatus + ' · Total ' + formatCurrency(invoice.total) : 'Status update only',
-    ].join('\r\n');
+    const details = standalone ? '' : billing ? invoiceText(job) :
+      [job.id + ' · ' + job.status,job.customer,job.location,callDetails(job),
+       ...callRows(job).map(row=>row.join(' · ')),'Status update only'].join('\r\n');
     const body = [note,details].filter(Boolean).join('\r\n\r\n');
     const subject = el('subject').value.trim() || (standalone ? 'Message for dispatch' :
       'Towing ' + (billing ? 'invoice ' : 'update ') + job.id);
     if (!confirm(['From ' + (account.user?.email || 'connected Gmail'), 'To ' + to,subject,'',body].join('\n'))) return;
-    const encode = text => btoa(Array.from(new TextEncoder().encode(text), n => String.fromCharCode(n)).join(''));
-    const encodedSubject = (subject.match(/.{1,10}/gu) || [])
-      .map(chunk=>'=?UTF-8?B?' + encode(chunk) + '?=').join('\r\n ');
-    const message = ['To: ' + to, 'Subject: ' + encodedSubject, 'MIME-Version: 1.0',
-      'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: 8bit', '', body].join('\r\n');
-    const raw = encode(message)
-      .replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    const raw = encodeEmail(to,subject,body);
     el('send').disabled = true;
     try {
       await gmail('messages/send', {method:'POST', body:JSON.stringify({raw})});
+      if (billing) recordInvoiceSend(job,invoice,to);
       status('Sent to ' + to);
       if (el('dispatchText').value.trim() === note) el('dispatchText').value = '';
       el('subject').value = '';
       el('kind').value = 'message';
       showInbox();
-      if (account.user) {
+      if (account.user && !billing) {
         try { localStorage.setItem(addressKey,to); }
         catch { status('Sent to ' + to + '. Address could not be saved on this device.'); }
       }
@@ -315,3 +319,102 @@ async function checkMailbox(token) {
 }
 
 if (typeof module !== 'undefined') module.exports = {parseDispatch,decodeBody};
+
+function encodeEmail(to,subject,body) {
+    const encode = text => btoa(Array.from(new TextEncoder().encode(text), n => String.fromCharCode(n)).join(''));
+    const encodedSubject = (subject.match(/.{1,10}/gu) || [])
+      .map(chunk=>'=?UTF-8?B?' + encode(chunk) + '?=').join('\r\n ');
+    const message = ['To: ' + to, 'Subject: ' + encodedSubject, 'MIME-Version: 1.0',
+      'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: 8bit', '', body].join('\r\n');
+    return encode(message)
+      .replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+
+let invoiceSending = false;
+
+function invoiceRecipient(job) {
+  if (!job) return '';
+  const header = job.originalFrom || (job.mailIds?.length>1 ? '' : job.mailFrom);
+  if (!header || /[\r\n]/.test(header)) return '';
+  const address = header.trim().match(/^(?:(?:"[^"]*"|[^@<>,;"]*)\s*<([^<>]+)>|([^<>]+))$/);
+  const email = address?.[1] || address?.[2] || '';
+  return /^[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email) ? email : '';
+}
+
+function invoiceProblem(job) {
+  if (!account.user) return 'Sign in with your Google account.';
+  if (!completedCall(job) || (job.events?.length && job.events.at(-1).phase!=='Stop')) return 'Complete the call first.';
+  if (!invoiceRecipient(job)) return 'Check the original sender in Gmail.';
+  const {lines,total} = calculateTotal();
+  if (!job.revenue || !lines.length || invoiceChanged(job,lines) || job.revenue.total!==total)
+    return 'Review the rates and save your invoice first.';
+  if (account.blocked || pendingCalls().some(change=>change.call.id===job.id))
+    return 'Wait for this invoice to sync to your account, then retry.';
+  return '';
+}
+
+function invoiceText(job) {
+  const {details,lines,times,total} = job.revenue;
+  const d = details || job;
+  return ['Tonks Towing · Invoice ' + job.id, 'Provider · ' + d.provider,
+    d.billTo && 'Bill to · '+d.billTo,d.reference,d.customer,d.vehicle,
+    d.location && 'Pickup · '+d.location,d.destination && 'Destination · '+d.destination,
+    ...(times || []).map(row=>row.join(' · ')),
+    ...lines.map(l=>l.label+' · '+(l.type==='percent' ? Number((100*l.amount).toFixed(4))+'%' :
+      Number(l.qty.toFixed(6))+' × '+formatCurrency(l.amount))+' = '+formatCurrency(l.subtotal)),
+    'Total CAD · '+formatCurrency(total)].filter(Boolean).join('\r\n');
+}
+
+function recordInvoiceSend(job,invoice,to) {
+  if (!state.jobs.includes(job) || job.revenue!==invoice) return;
+  job.invoiceSent = {to,at:Date.now()};
+  if (job.invoiceStatus!=='Paid') job.invoiceStatus='Invoiced';
+  persistState();
+  renderInvoice();
+  renderJobs();
+  renderSnapshot();
+}
+
+function sendOperatorInvoice(job) {
+  const result = document.querySelector('#invoiceResult');
+  const status = text=>{ if (result.dataset.job===job.id) result.textContent=text; };
+  if (invoiceSending) return;
+  const problem = invoiceProblem(job);
+  if (problem) return status(problem);
+  if (!window.google?.accounts?.oauth2) return status('Google is loading. Try again.');
+  const to = invoiceRecipient(job);
+  const invoice = job.revenue;
+  const body = invoiceText(job);
+  const subject = 'Towing invoice '+job.id;
+  if (!confirm(['From '+account.user.email,'To '+to,subject,'',body,'','Send this invoice?'].join('\n'))) return;
+  invoiceSending = true;
+  const finish = ()=>{
+    invoiceSending = false;
+    showBilling(getInvoiceJob(),calculateTotal().lines);
+  };
+  document.querySelector('#emailInvoice').disabled = true;
+  const fail = ()=>{ finish(); status('Gmail access was cancelled or unavailable.'); };
+  try {
+    google.accounts.oauth2.initTokenClient({
+      client_id:account.clientId,hint:account.user.email,include_granted_scopes:false,
+      scope:'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send',
+      error_callback:fail,
+      callback:async response=>{
+        const token = response.access_token;
+        if (!token) return fail();
+        try {
+          await checkMailbox(token);
+          if (job!==getInvoiceJob() || invoice!==job.revenue || invoiceProblem(job) || invoiceRecipient(job)!==to)
+            throw Error('Call changed. Review the invoice again.');
+          const sent = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{
+            method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+            body:JSON.stringify({raw:encodeEmail(to,subject,body)}),
+          });
+          if (!sent.ok) throw Error('Gmail declined the send. Check send permissions.');
+          recordInvoiceSend(job,invoice,to);
+          finish();
+        } catch (error) { finish(); status(error instanceof TypeError ? 'Check Gmail Sent before retrying.' : error.message); }
+      },
+    }).requestAccessToken();
+  } catch { fail(); }
+}

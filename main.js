@@ -769,6 +769,8 @@ function attachChargesToJob() {
   const job = state.jobs.find((j) => j.id === jobId);
   if (!job) return;
   if (job.id !== state.invoiceJobId || state.provider !== job.provider) return;
+  if (!completedCall(job)) return alert('Finish the call before saving an invoice.');
+  if (job.status==='Historical' && !confirm('Confirm this historical job was completed and the selected rates apply on the service date.')) return;
   if (job.events?.length && job.events.at(-1).phase !== 'Stop')
     return alert('Stop the call clock and review time charges in Ticketing first.');
   const providerUsed = job.provider;
@@ -777,6 +779,7 @@ function attachChargesToJob() {
   if (job.revenue && !confirm('Replace attached charges for ' + job.id + ' and return to Draft?')) return;
   state.invoiceJobId = jobId;
   job.invoiceStatus = 'Draft';
+  delete job.invoiceSent;
   job.revenue = { total, lines, provider: providerUsed, times: callRows(job), details: invoiceDetailsFor(job) };
   addActivity(`${job.id} updated with ${formatCurrency(total)} from ${providerUsed}`);
   persistState();
