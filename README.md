@@ -5,6 +5,14 @@ See [Install on phones and enable background Gmail](BACKGROUND.md).
 **Hosting** · [Deploy on Vercel with Supabase](DEPLOY.md) for persistent account sync across devices.
 Use Node.js 24. Run `npm ci`, `npm test`, then `npm start` and open `http://localhost:8000/`. The Node server uses the configured Tonks Towing public Google client ID by default. Set GOOGLE_CLIENT_ID to override it or explicitly set it to an empty string for local-only testing. Follow [Google sign-in and deployment](GOOGLE_SETUP.md) to enable private accounts, sync and history import.
 
+## Driver workspace
+
+The dashboard opens the most recently started live interval first, then the newest active call, then the newest completed call awaiting billing. **Recent calls** always stays newest first. The live timer measures the current interval. **Call totals** accumulates all intervals, including earlier standby and recovery periods.
+
+The sticky navigation shows the call phase, saved photo count, selected charge count and draft total. **Take photo** opens the first missing shot. Drivers can also use any tile in any order. The highlighted corner is shown from the driver's seat with the front facing up. Photo progress is informational and does not block billing.
+
+Invoice progress follows completion, saving and email. **Sent** reflects a recorded Gmail send for the saved version. Manually marking an invoice invoiced or paid does not send email. Open **Saved invoice and CSV** to review or export the saved version.
+
 ## From Gmail to invoice
 
 1. Import supported calls from Gmail. Verify the sender, references and provider before billing.

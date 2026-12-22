@@ -3,7 +3,7 @@
 .road { position:relative; isolation:isolate; overflow:hidden; border:1px solid #2b455c; border-radius:24px; background:#102638; display:grid; align-items:center; min-height:clamp(310px,35vw,390px); }
 .road::before { content:''; position:absolute; inset:0; background:linear-gradient(90deg,#102638 27%,transparent 63%),url('/roadside.svg') right center/auto 100% no-repeat; z-index:-1; }
 .intro { padding:clamp(26px,4vw,54px); width:53%; overflow-wrap:anywhere; }
-#heroLabel { color:#79ddff; font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.14em; margin:0 0 12px; }
+#heroLabel { color:#79ddff; font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.14em; margin:0; }
 .road h1 { font-size:clamp(38px,4.6vw,60px); line-height:1.04; letter-spacing:-.05em; text-wrap:balance; }
 #heroText { line-height:1.55; color:#d2e1ef; max-width:34ch; margin:16px 0 22px; }
 .index a { text-decoration:none; color:inherit; }
@@ -23,10 +23,6 @@
 .recent-title a { font-size:14px; color:#70d5ff; font-weight:600; padding:14px 0; }
 #recent { color:#a9bfd4; padding-bottom:6px; }
 #recent a { justify-content:space-between; border-top:1px solid #26394d; padding:15px 0; color:#ecf6ff; overflow-wrap:anywhere; }
-.stage { flex-shrink:0; white-space:nowrap; padding:6px 11px; font-size:12px; background:#223850; border-radius:30px; color:#c6d6e8; }
-.stage.Active { background:#164137; color:#81edc6; }
-.stage.Completed { background:#3b3324; color:#ffcc80; }
-.stage.Invoiced { background:#143951; color:#65d5ff; }
 .index :is(.account,.phone-install,.background-mail) { width:100%; margin:0; }
 .index .account > :empty:not(#googleLogin) { display:none; }
 #signIn .account { display:grid; gap:10px; }
@@ -54,3 +50,5 @@
   .recent-title a { font-size:13px; }
   #recent strong { font-size:15px; }
 }
+.hero-meta { display:flex; gap:8px 14px; align-items:center; flex-wrap:wrap; margin:0 0 12px; }
+.hero-meta .interval { font-size:14px; background:#143c3e; padding:5px 10px; border-radius:10px; }

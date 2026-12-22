@@ -24,7 +24,10 @@
   </header>
   <main class="workspace" hidden>
     <nav class="steps" aria-label="Current call" hidden>
-      <a href="#call">Call</a><a href="#photos">Photos</a><a href="#billing">Charges</a><a href="#invoice">Invoice <span id="draftTotal"></span></a>
+      <a href="#call">Call<span id="stepPhase"></span></a>
+      <a href="#photos">Photos<span id="stepPhotos"></span></a>
+      <a href="#billing">Charges<span id="stepLines"></span></a>
+      <a href="#invoice">Invoice<span id="draftTotal"></span></a>
     </nav>
     <section class="card operator" id="call">
       <details id="switchCall" open>
@@ -69,14 +72,23 @@
     </section>
     <section class="card" id="invoice" hidden>
       <h2 id="invoiceTitle">Invoice</h2>
+      <ol class="checkpoints" aria-label="Invoice progress">
+        <li id="finishCheck"></li>
+        <li id="saveCheck"></li>
+        <li id="sendCheck"></li>
+      </ol>
       <div class="summary-panel"></div>
       <p id="billingState" role="status"></p>
+      <a id="invoiceNext" class="next-step" hidden></a>
       <button class="attach-to-job">Save invoice</button>
-      <button class="export-csv secondary">Export saved CSV</button>
       <p id="invoiceRecipient"></p>
       <button id="emailInvoice">Review and email invoice</button>
       <p id="invoiceResult" role="status"></p>
-      <details><summary>Saved invoice</summary><div class="invoice-job"></div></details>
+      <details id="savedInvoice" hidden>
+        <summary>Saved invoice and CSV</summary>
+        <div class="invoice-job"></div>
+        <button class="export-csv secondary">Export saved CSV</button>
+      </details>
     </section>
   </main>
   <script src="rates.js"></script>

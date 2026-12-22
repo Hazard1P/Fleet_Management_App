@@ -72,35 +72,73 @@ function completedCall(job) {
   return job.status==='Delivered' || job.status==='Historical';
 }
 
+function invoiceProgress(job, lines) {
+  const running = Boolean(job.events?.length && job.events.at(-1).phase !== 'Stop');
+  const complete = completedCall(job) && !running;
+  const changed = invoiceChanged(job, lines);
+  const saved = Boolean(job.revenue && !changed);
+  const sent = Boolean(saved && job.invoiceSent);
+  const next = !complete ? 'call' : !lines.length ? 'billing' : !saved ? 'save' : sent ? 'sent' : 'review';
+  return {complete, saved, sent, next};
+}
+
 function showBilling(job, lines) {
   const panel = document.querySelector('#invoice');
   if (!panel) return;
   panel.hidden = document.querySelector('#billing').hidden = !job;
   if (!job) return;
   const saved = job.revenue;
-  const changed = invoiceChanged(job, lines);
-  const running = job.events?.length && job.events.at(-1).phase !== 'Stop';
+  const progress = invoiceProgress(job, lines);
+  const checkpoint = (id,done,text) => {
+    const item = panel.querySelector(id);
+    item.classList.toggle('done',done);
+    item.textContent=text;
+  };
+  checkpoint('#finishCheck',progress.complete,job.status==='Historical' ? 'Imported' : progress.complete ? 'Delivered' : 'Finish call');
+  checkpoint('#saveCheck',progress.saved,progress.saved ? 'Saved' : saved ? 'Update' : 'Save');
+  checkpoint('#sendCheck',progress.sent,progress.sent ? 'Sent' : 'Email');
+  const next = panel.querySelector('#invoiceNext');
+  next.hidden = !['call','billing'].includes(progress.next);
+  next.href = '#'+progress.next;
+  next.textContent = progress.next==='call' ? 'Return to call →' : 'Choose charges →';
   document.querySelector('#rateTitle').textContent = job.provider + ' charges · ' + job.id;
-  document.querySelector('#invoiceTitle').textContent = 'Invoice ' + job.id + ' · ' + (job.billTo || job.customer);
+  document.querySelector('#invoiceTitle').textContent = 'Invoice ' + job.id + ' · ' + (job.billTo || job.customer || job.provider);
   const save = panel.querySelector('.attach-to-job');
   save.textContent = saved ? 'Update invoice ' + job.id : 'Save invoice ' + job.id;
-  save.disabled = !completedCall(job) || !lines.length || Boolean(running) || (saved && !changed);
+  save.disabled = save.hidden = progress.next!=='save';
   const email = panel.querySelector('#emailInvoice');
   const to = invoiceRecipient(job);
-  email.disabled = !account.user || !to || !saved || changed || !completedCall(job) || Boolean(running) || invoiceSending;
+  const linked = Boolean(job.mailIds?.[0] || job.messageId);
+  email.hidden = !progress.saved;
+  email.disabled = !account.user || !linked || !to || !progress.saved || !progress.complete || !lines.length || invoiceSending;
   email.textContent = job.invoiceSent ? 'Review and resend invoice' : 'Review and email invoice';
   email.onclick = ()=>sendOperatorInvoice(job);
-  panel.querySelector('#invoiceRecipient').textContent = to ? 'Original sender · ' + to : 'No single original sender found in call history.';
+  panel.querySelector('#invoiceRecipient').textContent = !linked ? 'No original Gmail message linked to this call.' :
+    !to ? 'No single original sender found in call history.' : 'Original sender · ' + to;
   const result = panel.querySelector('#invoiceResult');
-  if (result.dataset.job!==job.id) {
+  const receiptKey = JSON.stringify([job.id,job.invoiceSent?.at,progress.saved]);
+  if (result.dataset.receipt!==receiptKey) {
     result.dataset.job = job.id;
+    result.dataset.receipt = receiptKey;
     result.textContent = '';
   }
-  if (job.invoiceSent) result.textContent = 'Sent to ' + job.invoiceSent.to + ' · ' + new Date(job.invoiceSent.at).toLocaleString();
-  panel.querySelector('.export-csv').disabled = !saved;
-  panel.querySelector('#billingState').textContent = !completedCall(job) ? 'Mark this call Delivered before saving the invoice.' : running ? 'Stop timing and review time charges before saving.' :
-    saved ? job.invoiceStatus + ' · Saved ' + formatCurrency(saved.total) + (changed ? ' · Draft differs from saved invoice.' : '') :
-    'Draft · Review the quantities before saving.';
+  if (job.invoiceSent) result.textContent = (progress.sent ? 'Sent to ' : 'Previous version sent to ') + job.invoiceSent.to + ' · ' + new Date(job.invoiceSent.at).toLocaleString();
+  const snapshot = panel.querySelector('#savedInvoice');
+  snapshot.hidden = !saved;
+  if (snapshot.dataset.job!==job.id) {
+    snapshot.open=false;
+    snapshot.dataset.job=job.id;
+  }
+  const savedLabel = saved && (job.invoiceStatus || 'Draft') + ' · Saved ' + formatCurrency(saved.total);
+  const guidance = {
+    call:'Finish the call and stop timing before saving.',
+    billing: saved ? 'No charges selected. The saved invoice is unchanged.' : 'Select charges to build this invoice.',
+    save: saved ? 'The draft has changed. Review it before replacing the saved invoice.' :
+      job.status==='Historical' ? 'Confirm the service date and applicable rates before saving.' : 'Check the quantities before saving.',
+    review:savedLabel,
+    sent:savedLabel,
+  };
+  panel.querySelector('#billingState').textContent = guidance[progress.next];
 }
 
 // Keep the call being viewed local to this tab when the other workspace saves.

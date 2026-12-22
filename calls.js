@@ -51,9 +51,8 @@ function elapsed(ms) {
     .map(n => String(n).padStart(2, '0')).join(':');
 }
 
-function callRows(job, now = Date.now()) {
+function callRows(job, now = Date.now(), t = measure(job, now)) {
   if (job.status === 'Historical') return [['Email received', new Date(job.received).toISOString()]];
-  const t = measure(job, now);
   return [
     ['Call received', job.received ? new Date(job.received).toLocaleString() : 'Unknown'],
     ['Travel to pickup', elapsed(t.travel)], ['Scene incl. SB & recovery', elapsed(t.scene)],
@@ -64,6 +63,58 @@ function callRows(job, now = Date.now()) {
 function callDetails(job) {
   return [job.reference, job.access, job.phone, job.vehicle, job.vin, job.destination && 'Tow to ' + job.destination,
     job.billTo && 'Bill to ' + job.billTo].filter(Boolean).join(' · ');
+}
+
+// A single live interval is distinct from the accumulated billable times in measure().
+function currentInterval(job) {
+  if (!job || callGroup(job)!=='Active') return null;
+  const last = job.events?.at(-1);
+  return last && last.phase!=='Stop' ? last : null;
+}
+
+function updateInterval(timer, now=Date.now()) {
+  timer.textContent = elapsed(Math.max(0, now-Number(timer.dataset.started)));
+}
+
+function callCard(job) {
+  const card = createElement('div',{className:'call-info'});
+  const heading = createElement('div',{className:'call-heading'});
+  const title = createElement('div');
+  title.append(createElement('small',{textContent:job.provider+'  /  #'+job.id}),
+    createElement('strong',{textContent:job.vehicle || job.customer || 'Vehicle details pending'}));
+  heading.append(title);
+  if (job.phone && /^\+?[0-9 ()-]{7,22}$/.test(job.phone)) {
+    const phone = createElement('a',{className:'phone-link',href:'tel:'+job.phone.replace(/[^+0-9]/g,''),textContent:'Call'});
+    phone.setAttribute('aria-label','Call '+[job.customer,job.phone].filter(Boolean).join(' '));
+    heading.append(phone);
+  }
+  card.append(heading);
+  const contact = [job.vehicle && job.customer,job.phone,job.eta && job.eta!=='Pending' && 'ETA '+job.eta].filter(Boolean);
+  if (contact.length) card.append(createElement('span',{className:'contact-line',textContent:contact.join(' · ')}));
+
+  const route = createElement('div',{className:'route'});
+  for (const [label,address] of [['Pickup',job.location],['Tow to',job.destination]]) {
+    if (!address) continue;
+    const link = createElement('a',{target:'_blank',rel:'noopener noreferrer',
+      href:'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(address)});
+    link.dataset.stop = label;
+    const place = createElement('span');
+    place.append(createElement('small',{textContent:label}),document.createTextNode(address));
+    if (label==='Pickup' && job.access) place.append(createElement('span',{className:'access',textContent:job.access}));
+    link.append(place);
+    route.append(link);
+  }
+  if (route.childElementCount) card.append(route);
+  if (!job.location && job.access) card.append(createElement('span',{textContent:job.access}));
+  if (job.notes) card.append(createElement('div',{className:'work-note',textContent:job.notes}));
+  const extra = [job.vin && 'VIN '+job.vin,job.reference,job.billTo && 'Bill to '+job.billTo].filter(Boolean);
+  if (extra.length) {
+    const info = createElement('details');
+    info.append(createElement('summary',{textContent:'Vehicle and billing details'}));
+    for (const line of extra) info.append(createElement('div',{textContent:line}));
+    card.append(info);
+  }
+  return card;
 }
 
 function drawClock() {
@@ -77,13 +128,28 @@ function drawClock() {
   document.querySelector('.steps a[href="#photos"]').hidden = !account.user;
   if (!picker.dataset.ready || !job) picker.open = !job;
   picker.dataset.ready = job ? 'yes' : '';
-  picker.querySelector('summary').textContent = job ? 'Switch call · #' + job.id : 'Find a call';
+  picker.querySelector('summary').textContent = job ? 'Switch call' : 'Find a call';
   panel.replaceChildren();
   if (!job) {
     panel.textContent = 'Connect Gmail to load your calls.';
     return;
   }
   const active = job.events?.at(-1)?.phase;
+  const interval = currentInterval(job);
+  const status = createElement('div',{className:'phase-strip'});
+  const phaseLabel = interval?.phase || (active==='Stop' ? 'Clock stopped' : job.status);
+  const label = completedCall(job) ? callGroup(job) : phaseLabel;
+  document.querySelector('#stepPhase').textContent = label==='Clock stopped' ? 'Stopped' : label;
+  status.append(createElement('strong',{textContent:label}));
+  if (interval) {
+    const timer = createElement('span',{className:'interval',role:'timer'});
+    timer.dataset.started = interval.at;
+    timer.setAttribute('aria-label','Current interval');
+    status.append(timer);
+  } else {
+    const received = job.received ? new Date(job.received).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : '';
+    status.append(createElement('small',{textContent:received}));
+  }
   const buttons = createElement('div', {className: 'clock-actions'});
   for (const phase of phases) {
     const button = createElement('button', {textContent: phase, disabled: active === phase || job.status === 'Delivered'});
@@ -94,29 +160,18 @@ function drawClock() {
       recordPhase(job, phase);
       persistState();
       renderInvoice();
+      renderJobSelect();
     };
     buttons.append(button);
   }
   const history = createElement('details');
   history.append(createElement('summary', {textContent: 'Time log'}));
   for (const e of job.events || []) history.append(createElement('p', {textContent: e.phase + ' · ' + new Date(e.at).toLocaleString()}));
-  const summary = createElement('div', {className:'call-info'});
-  const phaseLabel = active === 'Stop' ? 'Clock stopped' : active || job.status;
-  const status = completedCall(job) ? callGroup(job) : phaseLabel;
-  summary.append(createElement('strong', {textContent:[job.provider, '#' + job.id, status].join(' · ')}));
-  const route = createElement('div', {className:'route'});
-  if (job.phone && /^\+?[0-9 ()-]{7,22}$/.test(job.phone)) {
-    route.append(createElement('a', {href:'tel:' + job.phone.replace(/[^+0-9]/g,''), textContent:'Call ' + job.phone}));
-  }
-  for (const [label,address] of [['Pickup',job.location],['Tow to',job.destination]]) {
-    if (address) route.append(createElement('a', {textContent:label + ' · ' + address, target:'_blank',
-      rel:'noopener noreferrer', href:'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(address)}));
-  }
-  const details = [job.customer, job.eta && 'ETA ' + job.eta, job.access, job.vehicle, job.vin, job.notes, job.reference, job.billTo && 'Bill to ' + job.billTo];
-  summary.append(route, createElement('div', {textContent:details.filter(Boolean).join(' · ')}));
-  const review = createElement('a', {className:'next-step', href:'#billing', textContent:'Review charges →'});
+  const summary = callCard(job);
+  const review = createElement('a', {className:'next-step',
+    href:job.revenue ? '#invoice' : '#billing', textContent:job.revenue ? 'View invoice →' : 'Review charges →'});
   if (job.status === 'Historical') {
-    panel.append(summary,createElement('p',{textContent:'Received ' + new Date(job.received).toLocaleString() +
+    panel.append(summary,status,createElement('p',{textContent:'Received ' + new Date(job.received).toLocaleString() +
       ' · Imported from Gmail. Check the original rates and enter actual quantities. No time or charges inferred.'}), review);
     return;
   }
@@ -128,7 +183,7 @@ function drawClock() {
     document.querySelector('#billing').scrollIntoView();
   };
   buttons.append(finish);
-  panel.append(summary);
+  panel.append(summary,status);
   if (job.status !== 'Delivered') panel.append(buttons);
   panel.append(createElement('div', {id:'ticks'}), history, review);
   const rates = state.rates[job.provider].filter(r => r.timer);
@@ -166,18 +221,31 @@ function drawClock() {
 }
 
 function tick() {
+  const now = Date.now();
+  const timer = document.querySelector('.interval[data-started]:not([hidden])');
+  if (timer) updateInterval(timer, now);
   const ticks = document.querySelector('#ticks');
   if (!ticks) return;
   const job = getInvoiceJob();
-  const now = Math.floor(Date.now() / 1000) * 1000;
   const t = measure(job, now);
-  const rows = callRows(job, now);
+  const rows = callRows(job, now, t);
   if (job.provider === 'BCAA') rows.push(['Eligible recovery', elapsed(t.eligibleRE)]);
-  ticks.replaceChildren(...rows.map(([label, value]) => {
-    const cell = createElement('div', {textContent: label});
-    cell.append(createElement('strong', {textContent:value}));
-    return cell;
-  }));
+  if (!ticks.childElementCount) {
+    const title = createElement('div',{className:'totals-heading',textContent:'Call totals'});
+    title.append(createElement('small',{textContent:'Received '+rows[0][1]}));
+    ticks.append(title);
+    for (const [i,[label]] of rows.slice(1).entries()) {
+      const cell = createElement('div',{textContent:i===1 ? 'Scene time' : label});
+      cell.append(createElement('strong'));
+      if (i===1) cell.append(createElement('small',{textContent:'Incl. standby & recovery'}));
+      if (phases[i]===job.events?.at(-1)?.phase && i<4) cell.className='active-time';
+      ticks.append(cell);
+    }
+  }
+  for (let i=1; i<rows.length; i++) {
+    const value = ticks.children[i].querySelector('strong');
+    if (value.textContent!==rows[i][1]) value.textContent=rows[i][1];
+  }
   for (const button of document.querySelectorAll('[data-timer]')) {
     const rate = state.rates[job.provider].find(r => r.timer === button.dataset.timer);
     const qty = timedQuantity(rate.timer, t);

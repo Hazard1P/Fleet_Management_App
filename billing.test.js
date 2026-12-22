@@ -228,3 +228,62 @@ test('dispatch mailbox only includes exact incoming sender and outgoing recipien
   assert.equal(mail('To',address,'DRAFT'),null);
   assert.equal(mail('To',address,'INBOX'),null);
 });
+
+test('driver dashboard prioritizes live work, then pickups, then unfinished billing',()=>{
+  const run=app();
+  run(fs.readFileSync('home.js','utf8'));
+  run(`const older={id:'a',received:1,events:[{phase:'Standby',at:1000}]};
+    const live={id:'b',received:2,events:[{phase:'Recovery',at:2000}]};
+    const pickup={id:'c',status:'Received',received:3};
+    const bill={id:'d',status:'Delivered',invoiceStatus:'Draft',received:4};
+    const done={id:'e',status:'Delivered',invoiceStatus:'Paid',received:5};
+    const imported={id:'f',status:'Historical',received:6};
+    const jobs=[older,live,pickup,bill,done,imported];`);
+  assert.equal(run('driverQueue(jobs).focus.id'),'b');
+  assert.equal(run('driverQueue(jobs).ordered.map(j=>j.id).join("")'),'fedcba');
+  assert.equal(run('jobs[0].id'),'a');
+  run("recordPhase(live,'Stop',3000)");
+  assert.equal(run('driverQueue(jobs).focus.id'),'a');
+  run("recordPhase(older,'Stop',4000)");
+  assert.equal(run('driverQueue(jobs).focus.id'),'c');
+  assert.equal(run('driverQueue([bill,done,imported]).focus.id'),'d');
+  assert.equal(run('driverQueue([done,imported]).focus'),undefined);
+  assert.equal(run('driverQueue([]).focus'),undefined);
+});
+
+test('current interval restarts independently of accumulated standby and never goes negative',()=>{
+  const run=app();
+  run(`const job={status:'On scene'};
+    recordPhase(job,'Standby',0);
+    recordPhase(job,'On scene',5*minute);
+    recordPhase(job,'Standby',7*minute);
+    const timer={dataset:{started:String(currentInterval(job).at)}};`);
+  run('updateInterval(timer,8*minute)');
+  assert.equal(run('timer.textContent'),'00:01:00');
+  assert.equal(run('callRows(job,8*minute)[3][1]'),'00:06:00');
+  run('updateInterval(timer,6*minute)');
+  assert.equal(run('timer.textContent'),'00:00:00');
+  run("recordPhase(job,'Stop',9*minute)");
+  assert.equal(run('currentInterval(job)'),null);
+  assert.equal(run('currentInterval(null)'),null);
+});
+
+test('invoice review distinguishes a saved draft, manual status, sent version and later edits',()=>{
+  const run=app();
+  run(`const job={id:'01',customer:'Example',status:'On scene',events:[]};
+    const lines=[{label:'Tow',qty:1,subtotal:60}];
+    recordPhase(job,'On scene',0);`);
+  assert.equal(run('invoiceProgress(job,lines).next'),'call');
+  run("job.status='Delivered'");
+  assert.equal(run('invoiceProgress(job,lines).next'),'call');
+  run("recordPhase(job,'Stop',minute)");
+  assert.equal(run('invoiceProgress(job,[]).next'),'billing');
+  assert.equal(run('invoiceProgress(job,lines).next'),'save');
+  run("job.revenue={details:invoiceDetailsFor(job),lines,times:callRows(job),total:60}; job.invoiceStatus='Invoiced'");
+  assert.equal(run('invoiceProgress(job,lines).next'),'review');
+  run("job.invoiceSent={at:123,to:'reply@example.org'}");
+  assert.equal(run('invoiceProgress(job,lines).next'),'sent');
+  run("job.customer='Correction'");
+  assert.deepEqual({...run('invoiceProgress(job,lines)')},{complete:true,saved:false,sent:false,next:'save'});
+  assert.equal(run("invoiceProgress({status:'Historical'},lines).next"),'save');
+});

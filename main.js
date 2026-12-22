@@ -292,14 +292,17 @@ function calculateTotal(provider = state.provider) {
 function renderSummary() {
   const { total, lines } = calculateTotal();
   const draftTotal = document.querySelector("#draftTotal");
-  if (draftTotal) draftTotal.textContent = formatCurrency(total);
+  if (draftTotal) {
+    draftTotal.textContent = formatCurrency(total);
+    document.querySelector('#stepLines').textContent = lines.length + (lines.length===1 ? ' item' : ' items');
+  }
   showBilling(getInvoiceJob(), lines);
   const containers = document.querySelectorAll('.summary-panel');
   containers.forEach((container) => {
     container.innerHTML = '';
 
     if (!lines.length) {
-      container.textContent = 'No line items selected yet. Check the boxes to include charges and set the quantities for per-km or per-hour lines.';
+      container.textContent = 'No charges selected';
       return;
     }
 
@@ -325,6 +328,15 @@ function callGroup(job) {
   if (['Invoiced','Paid'].includes(job.invoiceStatus)) return 'Invoiced';
   if (job.status==='Delivered' || job.status==='Completed' || (job.status==='Historical' && job.revenue)) return 'Completed';
   return job.status==='Historical' ? 'Imported' : 'Active';
+}
+
+function callBadge(job) {
+  const group = callGroup(job);
+  let text = group;
+  if (group==='Active') text = currentInterval(job)?.phase || (job.events?.length ? 'Stopped' : 'Received');
+  if (group==='Completed') text = job.revenue ? 'Draft saved' : 'To bill';
+  if (group==='Invoiced') text = job.invoiceStatus;
+  return createElement('b',{className:'stage '+group,textContent:text});
 }
 
 let callFilter;
@@ -362,9 +374,11 @@ function renderJobSelect() {
   if (!jobs.length) feed.textContent = query ? 'No matching calls' : 'No '+callFilter.toLowerCase()+' calls';
   for (const job of jobs) {
     const row = createElement('button',{className:'secondary'});
-    row.append(createElement('strong',{textContent:[job.id,job.customer,job.provider].filter(Boolean).join(' · ')}),
-      createElement('small',{textContent:[new Date(job.received).toLocaleString(),job.status,job.invoiceStatus,
-        job.revenue && formatCurrency(job.revenue.total),job.location].filter(Boolean).join(' · ')}));
+    const heading = createElement('span',{className:'feed-heading'});
+    heading.append(createElement('strong',{textContent:job.provider+' · #'+job.id}),callBadge(job));
+    row.append(heading, createElement('span',{textContent:[job.customer,job.location].filter(Boolean).join(' · ')}),
+      createElement('small',{textContent:[new Date(job.received).toLocaleString(),
+        job.revenue && formatCurrency(job.revenue.total)].filter(Boolean).join(' · ')}));
     row.setAttribute('aria-pressed',String(job.id===state.invoiceJobId));
     row.onclick = ()=>{
       document.querySelector('#findCall').value = '';
@@ -789,7 +803,7 @@ function init() {
   }
   selectCall(state.invoiceJobId);
 
-  if (document.querySelector('#clock')) setInterval(tick, 1000);
+  if (document.querySelector('#clock, #heroTime')) setInterval(tick, 1000);
   if (!state.activity.length) addActivity('System ready with Synaptics Systems hardening');
   renderProviderOptions();
   renderRateTable();
