@@ -1,5 +1,7 @@
 # Google sign-in, private call sync and email history
 
+The Tonks Towing public web client ID is already configured. For this project, verify the Gmail API, audience and authorized origins in the existing Google Cloud project. Skip client creation. Run `npm ci` and `npm start` for a local test at `http://localhost:8000`. Only set GOOGLE_CLIENT_ID when changing clients.
+
 ## 1. Create one Google Cloud project for the company
 
 1. Sign in at [Google Cloud Console](https://console.cloud.google.com/) with a company-controlled administrator account. Open the project selector, choose **New project**, name it **Tonks Towing Fleet** and select it.
@@ -11,10 +13,10 @@
 
 ## 2. Test on one computer
 
-Install [Node.js 24](https://nodejs.org/) and open a terminal in the repository. Run `npm ci` and `npm test`. Create a file named `.env` beside package.json using the following format. Replace both example values with your public client ID and authorized email addresses.
+Install [Node.js 24](https://nodejs.org/) and open a terminal in the repository. Run `npm ci` and `npm test`. Create a file named `.env` beside package.json using the following format. Set the authorized email addresses. Uncomment the client ID line only for a different client.
 
 ```dotenv
-GOOGLE_CLIENT_ID=YOUR_CLIENT_ID.apps.googleusercontent.com
+# GOOGLE_CLIENT_ID=YOUR_CLIENT_ID.apps.googleusercontent.com
 FLEET_ALLOWED_EMAILS=operator1@example.com,operator2@example.com
 APP_ORIGIN=http://localhost:8000
 PORT=8000
@@ -35,16 +37,12 @@ Sign in with an allowed test account. Confirm that the email at the top matches 
 
 ## 4. Make it available on phones
 
-Use one Node web service with a persistent disk, HTTPS and a stable domain. Static hosting such as GitHub Pages cannot run the sync server. For example, on a Node hosting provider:
+Follow [Deploy on Render with Supabase](DEPLOY.md). The public Google client ID is already configured. Register the Render HTTPS origin on the existing client.
 
-1. Connect the repository and select the branch containing these changes. Choose Node 24, build command `npm ci --omit=dev` and start command `npm start`. Use one instance. A persistent disk may require a paid plan.
-2. Mount a persistent disk at `/var/data`. Set `FLEET_DATA_DIR=/var/data`, `HOST=0.0.0.0`, `GOOGLE_CLIENT_ID` and `FLEET_ALLOWED_EMAILS` in the host's environment settings. Use the host's assigned PORT. Keep the service private until configured.
-3. Set `APP_ORIGIN` to the exact HTTPS origin provided by your host, for example `https://fleet.example.com`. Register that same origin under **Google Auth Platform → Clients → Fleet web → Authorized JavaScript origins**. Restart and open the HTTPS address. Every operator uses this same URL. Do not use localhost on the phone.
-4. Configure encrypted storage, access controls, backups and retention for customer records. Use SQLite-aware backups. Use the Node server exclusively. Never serve the repository or database directory with a general static file server.
-5. Before production, review [Google's Gmail scope requirements](https://developers.google.com/workspace/gmail/api/auth/scopes) and [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy). Gmail read access is restricted. External production use may require verification, a privacy policy, a verified domain and a security assessment for server-stored Gmail-derived data. Consult the organization's Workspace administrator as needed.
+Before production, review [Google's Gmail scope requirements](https://developers.google.com/workspace/gmail/api/auth/scopes) and [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy). Gmail read access is restricted. External production use may require verification, a privacy policy, a verified domain and a security assessment for server-stored Gmail-derived data. Consult the organization's Workspace administrator as needed.
 
 ## Data and sync behavior
 
-The server checks Google ID tokens and stores a 24-hour session in an HttpOnly cookie. Calls, invoice drafts, saved invoices, notes, timers, messages and imported email references are stored in SQLite under the Google account's stable ID. Gmail access tokens stay in browser memory. The importer sends parsed fields and message references to the server, never the entire mailbox. Explicitly forwarded text also becomes part of the call.
+The server checks Google ID tokens and stores a 24-hour session in an HttpOnly cookie. Calls, invoice drafts, saved invoices, notes, timers, messages and imported email references are stored in Supabase Postgres when hosted, or SQLite for local testing, under the Google account's stable ID. Gmail access tokens stay in browser memory. The importer sends parsed fields and message references to the server, never the entire mailbox. Explicitly forwarded text also becomes part of the call.
 
 Edits save after a short delay. Other devices check every ten seconds and when the tab becomes visible. Resolve simultaneous changes to the same call before leaving. Keep the page open during network failures until saving resumes. Account mode requires connectivity. Old local-only calls are separate and are not automatically uploaded. Workspaces do not share calls between different Google users. Office and Operator are views within each account, not separate permission levels.

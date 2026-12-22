@@ -1,6 +1,8 @@
 # Towing control center
 
-Use Node.js 24. Run `npm ci`, `npm test`, then `npm start` and open `http://localhost:8000/`. Without a client ID the app runs in local mode. Follow [Google sign-in and deployment](GOOGLE_SETUP.md) to enable private accounts, sync and history import.
+
+**Hosting** · [Deploy on Render with Supabase](DEPLOY.md) for persistent account sync across devices.
+Use Node.js 24. Run `npm ci`, `npm test`, then `npm start` and open `http://localhost:8000/`. The Node server uses the configured Tonks Towing public Google client ID by default. Set GOOGLE_CLIENT_ID to override it or explicitly set it to an empty string for local-only testing. Follow [Google sign-in and deployment](GOOGLE_SETUP.md) to enable private accounts, sync and history import.
 
 ## From intake to invoice
 
