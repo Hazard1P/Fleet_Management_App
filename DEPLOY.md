@@ -1,6 +1,7 @@
 # Host Tonks Towing with Vercel and Supabase
 
-Use Vercel static hosting and a Node.js 24 Function for the API. Supabase provides PostgreSQL. Google Identity Services handles operator sign-in directly. You do not need Supabase Auth, a Supabase API key, a Google client secret or a separate website. Use synthetic data for initial testing.
+Use Vercel static hosting and a Node.js 24 Function for the API. Supabase provides PostgreSQL. Google Identity Services handles operator sign-in directly. You do not need Supabase Auth, a Supabase API key or a separate website. Use synthetic data for initial testing.
+See [Phone installation and background Gmail](BACKGROUND.md) for the additional production configuration.
 
 ## 1. Create the database
 

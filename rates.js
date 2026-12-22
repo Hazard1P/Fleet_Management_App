@@ -88,3 +88,5 @@ const defaultRates = {
     ['Motorcycle km after 5', 3.15, 'per_km'], ['Motorcycle bridge 2–6 pm', 20],
   ]),
 };
+
+if (typeof module !== 'undefined') module.exports = {defaultRates};

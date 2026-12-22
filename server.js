@@ -8,7 +8,7 @@ function sessionDigest(value) {
   return 'sha256:' + createHash('sha256').update(value).digest('hex');
 }
 
-const assets = new Set(['index.html','office.html','operations.html','dispatch.html','styles.css',
+const assets = new Set(['app.webmanifest','install.js','sw.js','offline.html','icon-192.png','icon-512.png','icon-180.png','index.html','office.html','operations.html','dispatch.html','styles.css',
   'main.js','rates.js','calls.js','record.js','gmail.js','account.js','history.js']);
 
 function sqliteStore(database) {
@@ -63,6 +63,7 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
   const authenticate = verify || (async idToken =>
     (await google.verifyIdToken({idToken, audience:clientId})).getPayload());
   store ||= sqliteStore(database);
+  const mailbox = require("./background").background({store,origin,allowed,clientId});
   const cookie = (token, age) => 'fleet=' + token + '; HttpOnly; Path=/; SameSite=Lax; Max-Age=' + age +
     (origin.startsWith('https:') ? '; Secure' : '');
 
@@ -84,7 +85,7 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
       if (!path.startsWith('/api/')) {
         const name = path === '/' ? 'index.html' : path.slice(1);
         if (!assets.has(name)) return json(404);
-        const type = name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html';
+        const type = name.endsWith('.png') ? 'image/png' : name.endsWith('.webmanifest') ? 'application/manifest+json' : name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html';
         res.setHeader('Content-Type', type + '; charset=utf-8');
         return res.end(readFileSync(join(__dirname,name)));
       }
@@ -116,6 +117,8 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
       const token = rawToken ? sessionDigest(rawToken) : '';
       let user = token ? await store.session(token) : undefined;
       if (user && allowed.length && !allowed.includes(user.email.toLowerCase())) user = undefined;
+      if (['/api/mail-sync','/api/gmail-callback','/api/background'].includes(path))
+        return mailbox({req,res,url,json,user,token,body}).catch(error=>json(503,{error:error.code==='42P01'?'DB_SCHEMA':'MAIL_UNAVAILABLE'}));
       if (path === '/api/session' && !post) return json(200,{clientId,user});
       if (path === '/api/login' && post) {
         if (!clientId || typeof body?.credential !== 'string') return json(400,{error:'INVALID_REQUEST'});

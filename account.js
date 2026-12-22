@@ -211,7 +211,54 @@ async function startWorkspace() {
   } else accountStatus('Local mode · Google sign-in is not configured.');
   main.hidden = false;
   init();
+  if (account.user) backgroundSettings();
   if (document.querySelector('#mail')) wireMail();
   if (account.user && document.querySelector('#history')) wireHistory();
 }
 document.addEventListener('DOMContentLoaded',startWorkspace);
+
+async function backgroundSettings() {
+  const panel = document.createElement('details');
+  panel.className = 'background-mail';
+  document.querySelector('.account').after(panel);
+  const title = createElement('summary',{textContent:'Background Gmail sync'});
+  const note = createElement('p',{textContent:'Read-only access imports new towing calls while the app is closed, even after sign-out. Disconnect here to stop imports and remove stored access.'});
+  const connect = createElement('button',{textContent:'Enable background sync'});
+  const stop = createElement('button',{textContent:'Disconnect background sync',className:'secondary'});
+  panel.append(title,note,connect,stop);
+  const outcome = new URLSearchParams(location.search).get('gmail');
+  if (outcome) {
+    panel.open = true;
+    history.replaceState(null,'',location.pathname);
+    if (outcome==='failed') note.textContent = 'Connection failed. Use the signed-in Gmail account and grant read access.';
+  }
+  let busy = false;
+  async function update(action) {
+    if (busy) return;
+    busy = true;
+    connect.disabled = stop.disabled = true;
+    try {
+      const result = await api('background',action ? {action} : undefined);
+      if (result.url) return location.assign(result.url);
+      const {enabled,status} = result;
+      stop.hidden = !status;
+      connect.hidden = !enabled || Boolean(status && status.issue!=='reconnect');
+      const last = status?.checked_at && new Date(status.checked_at);
+      const label = !enabled ? 'Setup required' : !status ? 'Off' :
+        status.issue==='reconnect' ? 'Reconnect Gmail' : status.issue ? 'Retry pending' :
+        !last ? 'Waiting for first check' : 'Last checked ' + last.toLocaleString();
+      title.textContent = 'Background Gmail sync · ' + label;
+      if (!enabled) note.textContent = 'Ask your administrator to complete the Supabase scheduler and Google Cloud setup.';
+    } catch {
+      title.textContent = 'Background Gmail sync · Check server setup';
+      connect.hidden = stop.hidden = true;
+    } finally { busy = false; connect.disabled = stop.disabled = false; }
+  }
+  connect.onclick = ()=>{
+    if (pendingCalls().length) return accountStatus('Wait until calls finish saving before connecting Gmail.');
+    if (confirm('Allow read-only background imports from ' + account.user.email + ' until disconnected?')) update('connect');
+  };
+  stop.onclick = ()=>update('disconnect');
+  await update();
+  setInterval(()=>{ if (!document.hidden) update(); },60000);
+}

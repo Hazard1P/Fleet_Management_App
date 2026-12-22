@@ -30,15 +30,22 @@ function historyCandidates(messages,jobs) {
   return calls.sort((a,b)=>b.received-a.received);
 }
 
-function importMail(messages, now = Date.now()) {
-  const calls = historyCandidates(messages,state.jobs);
-  if (!calls.length) return 0;
+function mailDrafts(messages,jobs,now = Date.now()) {
+  const calls = historyCandidates(messages,jobs);
   for (const call of calls) {
     if (call.received >= now - 86400000) {
       call.status = 'Received';
       call.eta = 'Pending';
     }
   }
+  return calls;
+}
+
+if (typeof module !== 'undefined') module.exports = {mailDrafts};
+
+function importMail(messages) {
+  const calls = mailDrafts(messages,state.jobs);
+  if (!calls.length) return 0;
   state.jobs = [...calls,...state.jobs].sort((a,b)=>b.received-a.received);
   const first = !state.invoiceJobId;
   if (first) selectCall(state.jobs[0].id);

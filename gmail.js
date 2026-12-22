@@ -8,7 +8,7 @@ function parseDispatch(raw) {
   const get = pattern => fields.find(s => pattern.test(s))?.replace(pattern, '').trim() || '';
   const [vehicle, vin = ''] = get(/^Vehicle Info:\s*/i).split(/\s*\/\s*/);
   const billTo = get(/^Bill to\s*-?\s*/i).replace(/[\]>]+$/, '');
-  const provider = Object.keys(defaultRates).find(p =>
+  const provider = Object.keys(typeof module === "undefined" ? defaultRates : require("./rates").defaultRates).find(p =>
     (header?.[3] + ' ' + billTo).toLowerCase().includes(p.toLowerCase()));
   const i = fields.findIndex(s => /^Pickup at/i.test(s));
   const location = get(/^Pickup at\s*/i);
@@ -313,3 +313,5 @@ async function checkMailbox(token) {
   if (profile.emailAddress?.toLowerCase() !== account.user.email.toLowerCase())
     throw Error('Choose the same Gmail address as your signed-in account.');
 }
+
+if (typeof module !== 'undefined') module.exports = {parseDispatch,decodeBody};

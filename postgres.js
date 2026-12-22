@@ -7,6 +7,7 @@ function postgresStore(config, protection = recordProtection(), trustSource = 's
   pool.on('error', error => console.error('Database connection closed',error.code));
   return {
     trustSource,
+    mailboxes:require("./mailbox-store").mailboxes(pool,protection),
     close: () => pool.end(),
     async ready() {
       await pool.query('SELECT 1 FROM fleet_private.calls, fleet_private.sessions LIMIT 0');
