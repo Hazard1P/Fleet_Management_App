@@ -159,13 +159,21 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
         DATA_MIGRATION_REQUIRED:'DATA_MIGRATION_REQUIRED', DATA_VERIFY_FAILED:'DATA_VERIFY_FAILED',
         '28P01':'DB_AUTH', '28000':'DB_AUTH', '42501':'DB_PERMISSIONS',
         '42P01':'DB_SCHEMA', '3F000':'DB_SCHEMA', ENOTFOUND:'DB_HOST',
-        SELF_SIGNED_CERT_IN_CHAIN:'DB_TLS', UNABLE_TO_VERIFY_LEAF_SIGNATURE:'DB_TLS',
-        UNABLE_TO_GET_ISSUER_CERT_LOCALLY:'DB_TLS', CERT_HAS_EXPIRED:'DB_TLS',
+        SELF_SIGNED_CERT_IN_CHAIN:'DB_TLS_ISSUER', UNABLE_TO_VERIFY_LEAF_SIGNATURE:'DB_TLS_ISSUER',
+        DEPTH_ZERO_SELF_SIGNED_CERT:'DB_TLS_ISSUER', UNABLE_TO_GET_ISSUER_CERT:'DB_TLS_ISSUER',
+        UNABLE_TO_GET_ISSUER_CERT_LOCALLY:'DB_TLS_ISSUER', CERT_HAS_EXPIRED:'DB_TLS_EXPIRED',
+        CERT_NOT_YET_VALID:'DB_TLS_NOT_YET_VALID',
         ETIMEDOUT:'DB_UNREACHABLE', ECONNREFUSED:'DB_UNREACHABLE', ENETUNREACH:'DB_UNREACHABLE',
-        ERR_TLS_CERT_ALTNAME_INVALID:'DB_TLS', '53300':'DB_CAPACITY',
+        ERR_TLS_CERT_ALTNAME_INVALID:'DB_TLS_HOSTNAME', '53300':'DB_CAPACITY',
       }[error.code] || poolerError?.[1] || 'SERVER_ERROR';
       console.error('Fleet API failure', reason);
-      json(500,{error:reason});
+      const details = {error:reason};
+      if (req.url === '/api/health' && reason.startsWith('DB_TLS_')) {
+        details.trust = store.trustSource || 'system';
+        const commit = process.env.VERCEL_GIT_COMMIT_SHA;
+        if (/^[a-f0-9]{40}$/i.test(commit)) details.build = commit.slice(0,7);
+      }
+      json(500,details);
     }
   };
   if (handlerOnly) return handler;

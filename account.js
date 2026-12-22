@@ -103,6 +103,10 @@ function loginFailure(error) {
     DB_HOST: 'Database host unavailable. Check the Supabase pooler address in DATABASE_URL.',
     DB_SCHEMA: 'Supabase tables are missing. Check the project and fleet_private schema.',
     DB_PERMISSIONS: 'Check the fleet_app permissions on the Supabase session and call tables.',
+    DB_TLS_HOSTNAME: 'The certificate does not match the database hostname. Copy the exact pooler host from Supabase Connect.',
+    DB_TLS_EXPIRED: 'The database certificate chain has expired. Check the endpoint and Supabase certificate renewal.',
+    DB_TLS_NOT_YET_VALID: 'The database certificate is not yet valid. Check the server clock and Supabase endpoint.',
+    DB_TLS_ISSUER: 'The database certificate issuer is untrusted. Check /api/health for the active trust source and build.',
     DB_TLS: 'Database certificate verification failed. Check the pooler host and trusted CA.',
     SERVER_ERROR: 'Server error. Check /api/health and the Vercel Function logs.',
   };

@@ -42,7 +42,9 @@ test('health reports actionable database codes without exposing private error te
   for (const [code,message,expected] of [
     ['28P01','private credentials','DB_AUTH'],
     ['XX000','Tenant or user not found','DB_POOLER_USER'],
-    ['SELF_SIGNED_CERT_IN_CHAIN','internal hostname','DB_TLS'],
+    ['SELF_SIGNED_CERT_IN_CHAIN','internal hostname','DB_TLS_ISSUER'],
+    ['ERR_TLS_CERT_ALTNAME_INVALID','private hostname','DB_TLS_HOSTNAME'],
+    ['CERT_HAS_EXPIRED','certificate details','DB_TLS_EXPIRED'],
     ['42P01','missing relation','DB_SCHEMA'],
     ['42501','restricted table','DB_PERMISSIONS'],
   ]) {
@@ -52,7 +54,10 @@ test('health reports actionable database codes without exposing private error te
     const res={setHeader(){},writeHead(status){this.status=status;},end(text){this.text=text;}};
     await handler({method:'GET',url:'/api/health'},res);
     assert.equal(res.status,500);
-    assert.deepEqual(JSON.parse(res.text),{error:expected});
+    const result = JSON.parse(res.text);
+    assert.equal(result.error,expected);
+    assert.ok(!res.text.includes(message));
+    if (expected.startsWith('DB_TLS_')) assert.equal(result.trust,'system');
   }
 });
 

@@ -67,3 +67,17 @@ test('Supabase pooler trusts the supplied root without changing other hosts',t=>
   assert.ok(ssl.rejectUnauthorized);
   assert.equal(databaseConfig('postgresql://db.example.org/postgres').ssl.ca,undefined);
 });
+
+test('custom CA supplements the bundled root in the PostgreSQL driver', t=>{
+  const previous = process.env.PG_CA_CERT;
+  t.after(()=>{ if (previous === undefined) delete process.env.PG_CA_CERT; else process.env.PG_CA_CERT = previous; });
+  process.env.PG_CA_CERT = require('node:tls').rootCertificates.find(pem=>{
+    const cert = new X509Certificate(pem);
+    return cert.ca && Date.parse(cert.validTo)>Date.now();
+  });
+  const config = require('./postgres').databaseConfig('postgresql://example.pooler.supabase.com:6543/postgres');
+  const {ssl} = new (require('pg').Client)(config).connectionParameters;
+  assert.equal(ssl.rejectUnauthorized,true);
+  assert.match(new X509Certificate(ssl.ca.at(-1)).subject,/Supabase Root 2021/);
+  assert.equal(ssl.ca.at(-2),process.env.PG_CA_CERT.trim());
+});

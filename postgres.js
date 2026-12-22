@@ -2,10 +2,11 @@ const { Pool } = require('pg');
 
 const {databaseTLS,recordProtection} = require('./protection');
 
-function postgresStore(config, protection = recordProtection()) {
+function postgresStore(config, protection = recordProtection(), trustSource = 'system') {
   const pool = new Pool({max:4, connectionTimeoutMillis:10000, idleTimeoutMillis:30000, ...config});
   pool.on('error', error => console.error('Database connection closed',error.code));
   return {
+    trustSource,
     close: () => pool.end(),
     async ready() {
       await pool.query('SELECT 1 FROM fleet_private.calls, fleet_private.sessions LIMIT 0');
@@ -69,16 +70,25 @@ function databaseConfig(connectionString) {
   const url = new URL(connectionString);
   if (!['postgres:','postgresql:'].includes(url.protocol) || url.search)
     throw Error('Use the Postgres pooler URL without query parameters.');
-  // Only extend trust for connections to Supabase's database endpoints.
-  const supabase = url.hostname.endsWith('.pooler.supabase.com') || url.hostname.endsWith('.supabase.co');
-  const ca = process.env.PG_CA_CERT || (supabase
-    ? require('node:fs').readFileSync(require('node:path').join(__dirname,'certificates/prod-ca-2021.crt'),'utf8')
-    : undefined);
-  return {connectionString,ssl:databaseTLS(ca)};
+  const ssl = databaseTLS(process.env.PG_CA_CERT?.trim() || '');
+  if (isSupabase(url.hostname)) {
+    const pem = require('node:fs').readFileSync(require('node:path').join(__dirname,'certificates/prod-ca-2021.crt'),'utf8');
+    const bundled = databaseTLS(pem);
+    if (ssl.ca) ssl.ca.push(bundled.ca.at(-1));
+    else ssl.ca = bundled.ca;
+  }
+  return {connectionString,ssl};
+}
+
+function isSupabase(hostname) {
+  const host = hostname.toLowerCase();
+  return host.endsWith('.pooler.supabase.com') || host.endsWith('.supabase.co');
 }
 
 function hostedDatabase(connectionString) {
-  return postgresStore(databaseConfig(connectionString));
+  const config = databaseConfig(connectionString);
+  const roots = isSupabase(new URL(connectionString).hostname) ? 'supabase' : 'system';
+  return postgresStore(config,recordProtection(),roots + (process.env.PG_CA_CERT?.trim() ? '+custom' : ''));
 }
 
 module.exports = {postgresStore,hostedDatabase,databaseConfig};
