@@ -1,6 +1,6 @@
 const {randomBytes,createHash,timingSafeEqual} = require('node:crypto');
-const {parseDispatch,decodeBody} = require('./gmail');
-const {mailDrafts} = require('./history');
+const {dispatchSource} = require('./gmail');
+const callMail = require('./conversation');
 const scope = 'https://www.googleapis.com/auth/gmail.readonly';
 const redirect = origin => origin+'/api/gmail-callback';
 const failure = reason => Object.assign(Error('Gmail authorization failed'),{reason});
@@ -24,7 +24,7 @@ async function gmail(token,path) {
     headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(6000),
   });
   if (res.status===401) throw reconnect();
-  if (res.status===404 && path.startsWith('messages/')) return null;
+  if (res.status===404 && /^(messages|threads)\//.test(path)) return null;
   if (res.status===400 && path.startsWith('messages?') && path.includes('pageToken=')) throw failure('page');
   if (res.status===403) {
     const {error} = await res.json().catch(()=>({}));
@@ -47,11 +47,8 @@ async function readPage(read,params) {
     await Promise.all(items.slice(i,i+4).map(async ({id})=>{
       const mail = await read('messages/'+encodeURIComponent(id)+'?format=full');
       if (!mail) return; // Deleted between list and fetch.
-      const mailFrom = mail.payload.headers?.find(h=>h.name.toLowerCase()==='from')?.value || '';
-      try {
-        messages.push({messageId:id,mailFrom,received:Number(mail.internalDate),
-          data:parseDispatch(decodeBody(mail.payload))});
-      } catch { /* Unsupported messages remain available for Office review. */ }
+      const item=dispatchSource(mail,id);
+      if (item) messages.push(item);
     }));
   }
   return {messages,nextPageToken:list.nextPageToken};
@@ -72,14 +69,14 @@ async function poll(config,row) {
     const {messages,nextPageToken} = await readPage(read,params).catch(error=>{
       if (error.reason!=='page' || !grant.page) throw error;
       // A stale Gmail cursor must not stall future polls. Replay the saved
-      // time window, relying on insert-only call IDs to skip duplicates.
+      // time window, matching existing Gmail IDs before writing changes.
       params.delete('pageToken');
       return readPage(read,params);
     });
     grant.page = nextPageToken;
     grant.until = grant.page ? until : undefined;
     await boxes.finish(row,grant,grant.page ? row.checkpoint : Math.max(Number(row.checkpoint),until-120),
-      mailDrafts(messages,[]));
+      messages);
   } catch (error) {
     const issue = ['client','api','forbidden'].includes(error.reason) ? error.reason :
       error.reauth ? 'reconnect' : 'retry';
@@ -147,15 +144,21 @@ function background({store,origin,allowed,clientId,secret=process.env.GOOGLE_CLI
       return json(200,{enabled,setup});
     }
     if (!enabled) return json(200,{enabled,setup,status:await boxes.status(user.owner).catch(()=>null)});
-    if (post && body?.action==='history') {
+    if (post && ['history','conversation'].includes(body?.action)) {
       const grant = await boxes.forOwner(user.owner);
       if (!grant || grant.email!==user.email.toLowerCase()) return json(403,{error:'RECONNECT'});
+      const conversation=body.action==='conversation';
+      if (conversation && (typeof body.id!=='string' || !body.id)) return json(400);
+      const job=conversation && await boxes.call(user.owner,body.id);
+      if (conversation && !job) return json(404);
       const params = new URLSearchParams({maxResults:'20',q:'-in:sent -in:drafts "Pickup at"' +
         (Number.isSafeInteger(body.after) && body.after>0 ? ' after:'+body.after : '')});
-      if (body.cursor) params.set('pageToken',body.cursor);
+      if (!conversation && body.cursor) params.set('pageToken',body.cursor);
       try {
         const {access_token} = await exchange(config,{grant_type:'refresh_token',refresh_token:grant.refresh});
-        const page = await readPage(path=>gmail(access_token,path),params);
+        const read=path=>gmail(access_token,path);
+        const page = conversation ? await callMail.page(job,read,body.cursor) : await readPage(read,params);
+        if (conversation && !(await boxes.forOwner(user.owner))) return json(403,{error:'RECONNECT'});
         return json(200,page);
       } catch (error) {
         return error.reauth ? json(403,{error:'RECONNECT'}) : json(503,{error:'MAIL_UNAVAILABLE'});

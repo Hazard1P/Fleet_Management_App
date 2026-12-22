@@ -83,11 +83,23 @@ function callCard(job) {
   title.append(createElement('small',{textContent:job.provider+'  /  #'+job.id}),
     createElement('strong',{textContent:job.vehicle || job.customer || 'Vehicle details pending'}));
   heading.append(title);
+  const actions=createElement('div',{className:'contact-actions'});
+  if (account.user) {
+    const emails=createElement('button',{type:'button',textContent:'Emails',className:'secondary'});
+    emails.onclick=()=>{
+      const inbox=document.querySelector('#callMail');
+      inbox.open=true;
+      inbox.querySelector('summary').focus({preventScroll:true});
+      inbox.scrollIntoView({block:'start'});
+    };
+    actions.append(emails);
+  }
   if (job.phone && /^\+?[0-9 ()-]{7,22}$/.test(job.phone)) {
     const phone = createElement('a',{className:'phone-link',href:'tel:'+job.phone.replace(/[^+0-9]/g,''),textContent:'Call'});
     phone.setAttribute('aria-label','Call '+[job.customer,job.phone].filter(Boolean).join(' '));
-    heading.append(phone);
+    actions.append(phone);
   }
+  if (actions.childElementCount) heading.append(actions);
   card.append(heading);
   const contact = [job.vehicle && job.customer,job.phone,job.eta && job.eta!=='Pending' && 'ETA '+job.eta].filter(Boolean);
   if (contact.length) card.append(createElement('span',{className:'contact-line',textContent:contact.join(' · ')}));

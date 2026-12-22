@@ -9,7 +9,7 @@ function sessionDigest(value) {
 }
 
 const assets = new Set(['roadside.svg','home.js','home.css','app.webmanifest','install.js','sw.js','offline.html','icon-192.png','icon-512.png','icon-180.png','index.html','office.html','operations.html','dispatch.html','styles.css',
-  'dispatch-mail.js','photos.js','main.js','rates.js','calls.js','record.js','gmail.js','account.js','history.js']);
+  'conversation.js','call-mail.js','dispatch-mail.js','photos.js','main.js','rates.js','calls.js','record.js','gmail.js','account.js','history.js']);
 
 function sqliteStore(database) {
   const { DatabaseSync } = require('node:sqlite');

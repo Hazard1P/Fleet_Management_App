@@ -18,7 +18,7 @@ function dispatchMessage(mail) {
 
 function wireMail() {
   const el=id=>document.getElementById(id);
-  const status=text=>{el('syncInfo').textContent=text;};
+  const status=text=>{el('syncInfo').textContent=text;account.callInbox?.notice(text);};
   const feedback=text=>{el('mailStatus').textContent=text;};
   const messages=new Map();
   let token,expiry,cursor,reply,busy=false,direction='All';
@@ -49,6 +49,9 @@ function wireMail() {
       summary.append(createElement('small',{textContent:item.direction+' · '+new Date(item.at).toLocaleString()}),
         createElement('strong',{textContent:item.subject || '(No subject)'}));
       row.append(summary,createElement('p',{textContent:item.text || 'No readable text. Check Gmail for attachments.'}));
+      const linked=state.jobs.find(job=>job.messageId===item.id || job.mailIds?.includes(item.id));
+      if (linked) row.append(createElement('a',{className:'linked-call',
+        href:'operations.html?call='+encodeURIComponent(linked.id)+'#callMail',textContent:'Open call #'+linked.id+' and replies →'}));
       if (item.replyHeaders) {
         const button=createElement('button',{textContent:'Reply to dispatch',className:'secondary'});
         button.onclick=()=>{
@@ -66,6 +69,7 @@ function wireMail() {
   function disconnect() {
     clearTimeout(expiry);
     token=cursor=null;
+    account.callInbox?.manual(null);
     messages.clear();
     el('compose').reset();
     compose(null);
@@ -81,6 +85,7 @@ function wireMail() {
       ...options,headers:{Authorization:'Bearer '+session,'Content-Type':'application/json'}});
     if (token!==session) throw Error('Gmail session changed.');
     if (res.status===401) disconnect();
+    if (res.status===404 && !options.method) return null;
     if (!res.ok) throw Error('Gmail request failed ('+res.status+'). Check permissions and reconnect.');
     const result=await res.json();
     if (token!==session) throw Error('Gmail session changed.');
@@ -99,7 +104,8 @@ function wireMail() {
       const items=(list.messages || []).filter(item=>!messages.has(item.id));
       for (let i=0;i<items.length;i+=4) {
         await Promise.all(items.slice(i,i+4).map(async({id})=>{
-          const item=dispatchMessage(await gmail('messages/'+encodeURIComponent(id)+'?format=full'));
+          const mail=await gmail('messages/'+encodeURIComponent(id)+'?format=full');
+          const item=mail && dispatchMessage(mail);
           if (item && token===session) messages.set(id,item);
         }));
       }
@@ -123,6 +129,7 @@ function wireMail() {
         if (!result.access_token) return fail('Authorize Gmail read and send access.');
         try { await checkMailbox(result.access_token); } catch(error) { return fail(error.message); }
         token=result.access_token;
+        account.callInbox?.manual(gmail);
         expiry=setTimeout(disconnect,result.expires_in*1000);
         el('disconnect').disabled=el('send').disabled=false;
         refresh();
@@ -154,6 +161,7 @@ function wireMail() {
     } catch { feedback('Send could not be confirmed. Check Gmail Sent before retrying.'); }
     finally { el('send').disabled=!token; }
   };
+  document.addEventListener('callchange',()=>{ if (messages.size) render(); });
   const check=()=>{if(!document.hidden) refresh();};
   setInterval(check,60000);
   document.addEventListener('visibilitychange',check);

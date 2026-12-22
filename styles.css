@@ -782,3 +782,27 @@ input[type="number"], input[type="text"], select {
 #invoiceResult { color:#c3d4e3; }
 #invoiceResult:empty { display:none; }
 #invoice :is(.attach-to-job,#emailInvoice) { width:100%; min-height:48px; margin:0; }
+
+/* Gmail conversation for the selected call */
+#callMail { padding-bottom:8px; }
+#callMail .mail-controls { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+#callMail .conversation { display:grid; gap:8px; max-height:48vh; overflow:auto; margin:10px 0; }
+#callMail .conversation details { background:#0a192a; padding:0 12px; border:1px solid #253d55; border-left:3px solid #68cdf9; border-radius:12px; }
+#callMail .conversation .outgoing { border-left-color:#70e8c6; }
+#callMail .conversation strong { display:block; margin-top:4px; font-size:15px; }
+#callMail .outgoing strong { color:#82edc7; }
+#callMail .conversation p { white-space:pre-wrap; line-height:1.5; font-size:15px; }
+#callMail form { display:grid; gap:10px; background:#0b1929; border-radius:14px; padding:14px; }
+#callMail form button { margin:0; background:#ffbe55; color:#102339; }
+#callMail output:empty { display:none; }
+.background-mail small { display:block; margin:6px; }
+
+#callMail { scroll-margin-top:75px; }
+.contact-actions { display:flex; flex:none; align-items:center; gap:6px; }
+.operator .contact-actions button { border-color:#56809c; margin:0; color:#90e0ff; }
+@media(max-width:480px) {
+  .call-heading { flex-wrap:wrap; }
+  .contact-actions { flex:1; }
+  .contact-actions > * { flex:1; }
+}
+.linked-call { display:block; padding:12px 0; font-weight:650; }

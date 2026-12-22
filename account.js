@@ -72,6 +72,7 @@ async function syncCalls() {
     const pending = pendingCalls().length;
     accountStatus(pending ? 'Saving calls…' : 'Calls synced · ' + new Date().toLocaleTimeString());
     if (pending) queueSync();
+    else account.historySaved?.();
   } catch (error) {
     if (error.status === 409) {
       account.blocked = true;
@@ -213,6 +214,7 @@ async function startWorkspace() {
   if (signIn) document.querySelector('#driverAccount').prepend(panel);
   main.hidden = false;
   init();
+  if (typeof wireCallMail === "function") account.callInbox = wireCallMail();
   if (account.user) backgroundSettings();
   if (document.querySelector('#mail')) wireMail();
   if (account.user && document.querySelector('#history')) wireHistory();
@@ -224,7 +226,7 @@ async function backgroundSettings() {
   panel.className = 'background-mail';
   document.querySelector('.account').after(panel);
   const title = createElement('summary',{textContent:'Background Gmail sync'});
-  const note = createElement('p',{textContent:'Read-only access imports new towing calls while the app is closed, even after sign-out. Disconnect here to stop imports and remove stored access.'});
+  const note = createElement('p',{textContent:'Gmail read access fills call history, shows related emails and imports calls while the app is closed, even after sign-out. Disconnect here to stop imports and remove stored access.'});
   const connect = createElement('button',{textContent:'Enable background sync'});
   const stop = createElement('button',{textContent:'Disconnect background sync',className:'secondary'});
   panel.append(title,note,connect,stop);
@@ -260,7 +262,7 @@ async function backgroundSettings() {
     EMAILS_REQUIRED:'Set FLEET_ALLOWED_EMAILS to the approved operator addresses.',
     HTTPS_REQUIRED:'Set APP_ORIGIN to the HTTPS production address.',
   };
-  const scan = typeof scanOnOpen === 'function' && scanOnOpen();
+  const scan = typeof scanOnOpen === 'function' && scanOnOpen(panel);
   let busy = false, linked = false, waitingSince = Date.now();
   async function update(action) {
     if (busy) return;
@@ -271,6 +273,7 @@ async function backgroundSettings() {
       if (result.url) return location.assign(result.url);
       const {enabled,status} = result;
       const ready = enabled && status && status.issue!=='reconnect';
+      account.callInbox?.background(Boolean(ready));
       if (scan && ready && !linked) scan.start();
       if (scan && !ready) scan.stop();
       linked = Boolean(ready);

@@ -50,6 +50,21 @@
       <div id="callFeed"></div>
       <a id="openOperator" hidden>Open call and invoice →</a>
       <div id="record" hidden>
+        <details id="callMail" hidden>
+          <summary>Call emails · Received and sent</summary>
+          <div class="mail-controls">
+            <small role="status"></small>
+            <button class="secondary connect-mail">Connect Gmail</button>
+            <button class="secondary refresh-mail" hidden>Refresh</button>
+          </div>
+          <div class="conversation"></div>
+          <button class="secondary older-mail" hidden>More messages</button>
+          <form hidden>
+            <label>Reply to original call<textarea rows="3" maxlength="4000" required></textarea></label>
+            <button>Review reply</button>
+            <output></output>
+          </form>
+        </details>
         <details id="info">
           <summary>View or edit call details</summary>
           <form id="callFields" class="fields"></form>
@@ -76,6 +91,8 @@
   <script src="main.js"></script>
   <script src="gmail.js"></script>
   <script src="history.js"></script>
+  <script src="conversation.js"></script>
+  <script src="call-mail.js"></script>
   <script src="dispatch-mail.js"></script>
   <script src="account.js"></script>
 </body>

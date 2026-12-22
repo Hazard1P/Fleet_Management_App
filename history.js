@@ -1,60 +1,112 @@
-// Keep only parsed call fields for import. Gmail bodies and tokens stay out of storage.
-function historyCandidates(messages,jobs) {
-  const existing = new Set(jobs.map(j=>j.id));
-  const imported = new Set(jobs.flatMap(j=>[j.messageId,...(j.mailIds || [])]).filter(Boolean));
+// Persist parsed fields and Gmail references only. Message text stays in Gmail.
+const mailFields = {
+  customer:'Customer', phone:'Phone', location:'Pickup', access:'Access / parking',
+  destination:'Tow destination', vehicle:'Vehicle', vin:'VIN', billTo:'Bill to', reference:'Reference',
+};
+
+function reconcileMail(messages, jobs, now=Date.now()) {
+  const existing = new Map(jobs.map(job=>[job.id,job]));
+  const claimed = new Map();
+  for (const job of jobs) {
+    for (const id of [...(job.mailIds || []),job.messageId]) if (id) claimed.set(id,job.id);
+  }
   const groups = new Map();
   for (const message of messages) {
-    if (!message.data || !Number.isFinite(message.received)) continue;
-    const id = message.data.id;
-    if (!groups.has(id)) groups.set(id,[]);
-    groups.get(id).push(message);
+    const id = message.data?.id;
+    if (!id || !message.messageId || !Number.isFinite(message.received) || !message.data.provider) continue;
+    if (claimed.has(message.messageId) && claimed.get(message.messageId)!==id) continue;
+    claimed.set(message.messageId,id);
+    if (!groups.has(id)) groups.set(id,new Map());
+    groups.get(id).set(message.messageId,message);
   }
-  const calls = [];
-  for (const [id,group] of groups) {
-    if (existing.has(id) || group.some(m=>imported.has(m.messageId))) continue;
-    group.sort((a,b)=>a.received-b.received);
-    const distinct = key => new Set(group.map(m=>m.data[key]?.trim().toUpperCase()).filter(Boolean));
-    // Avoid joining reused numbers, conflicting vehicles or different providers.
-    if (distinct('provider').size !== 1 || distinct('vin').size > 1 ||
-        distinct('customer').size > 1 || group.at(-1).received-group[0].received > 7*86400000) continue;
+
+  const created = [], updated = [];
+  const norm = value=>String(value || '').trim().replace(/\s+/g,' ').toUpperCase();
+  const week = 7*86400000;
+  for (const [id,byMessage] of groups) {
+    const job = existing.get(id);
+    const ids = [...new Set([...(job?.mailIds || []),job?.messageId].filter(Boolean))];
+    const group = [...byMessage.values()].sort((a,b)=>a.received-b.received || a.messageId.localeCompare(b.messageId));
+    const first = group[0], latest = group.at(-1);
+    // Never join a reused call number across providers, customers, vehicles or service weeks.
+    const corrected = new Set((job?.corrections || []).map(change=>change.label));
+    const allLinked = group.every(m=>ids.includes(m.messageId));
+    const conflict = key=>{
+      const original = allLinked && corrected.has(mailFields[key]) ? '' : job?.[key];
+      return new Set([original,...group.map(m=>m.data[key])].map(norm).filter(Boolean)).size>1;
+    };
+    if (['provider','vin','customer'].some(conflict) || latest.received-first.received>week) continue;
     const data = {};
     for (const message of group) {
-      for (const [key,value] of Object.entries(message.data)) if (value) data[key] = value;
+      for (const field of Object.keys(mailFields)) if (message.data[field]) data[field]=message.data[field];
     }
-    if (!data.customer || !data.location) continue;
-    const latest = group.at(-1);
-    calls.push({...data, received:group[0].received, mailAt:latest.received, mailFrom:latest.mailFrom, originalFrom:group[0].mailFrom,
-      messageId:latest.messageId, mailIds:group.map(m=>m.messageId), status:'Historical',
-      invoiceStatus:'Draft', notes:'', eta:'', draft:{}});
+    const threads = new Set(job?.mailThreadIds || []);
+    for (const message of group) if (message.threadId) threads.add(message.threadId);
+    const links = threads.size ? {mailThreadIds:[...threads]} : {};
+    if (!job) {
+      if (!data.customer || !data.location) continue;
+      const recent = first.received>=now-86400000;
+      created.push({...data,id,provider:first.data.provider,received:first.received,mailAt:latest.received,
+        mailFrom:latest.mailFrom,originalFrom:first.mailFrom,messageId:latest.messageId,
+        mailIds:group.map(m=>m.messageId),...links,status:recent?'Received':'Historical',
+        invoiceStatus:'Draft',notes:'',eta:recent?'Pending':'',draft:{}});
+      continue;
+    }
+
+    const known = ids.some(key=>byMessage.has(key));
+    const identity = ['vin','customer'].some(key=>data[key] && norm(job[key])===norm(data[key])) ||
+      (/^\d+\s/.test(data.reference || '') && norm(job.reference)===norm(data.reference));
+    const anchor = job.received || job.mailAt;
+    if (!known && (!identity || !Number.isFinite(anchor))) continue;
+    if (Number.isFinite(anchor) && group.some(m=>!ids.includes(m.messageId) && Math.abs(m.received-anchor)>week)) continue;
+    const merged = {...job,...links};
+    for (const [field,value] of Object.entries(data)) {
+      if (!job[field] && !corrected.has(mailFields[field])) merged[field]=value;
+    }
+    // Keep a previously linked invoice source first even if an older update turns up.
+    merged.mailIds = [...new Set([...ids,...group.map(m=>m.messageId)])];
+    const source = byMessage.get(merged.mailIds[0]);
+    const original = source?.mailFrom || (ids.length===1 && job.mailFrom);
+    if (!job.originalFrom && original) merged.originalFrom=original;
+    if (job.messageId===latest.messageId) {
+      if (!job.mailAt) merged.mailAt=latest.received;
+      if (!job.mailFrom && latest.mailFrom) merged.mailFrom=latest.mailFrom;
+    } else if (!job.messageId || (!ids.includes(latest.messageId) && latest.received>(job.mailAt || job.received || 0))) {
+      merged.messageId=latest.messageId;
+      merged.mailAt=latest.received;
+      if (latest.mailFrom) merged.mailFrom=latest.mailFrom;
+    }
+    if (!job.received) merged.received=first.received;
+    if (JSON.stringify(merged)!==JSON.stringify(job)) updated.push(merged);
   }
-  return calls.sort((a,b)=>b.received-a.received);
+  return {created:created.sort((a,b)=>b.received-a.received),updated};
 }
 
-function mailDrafts(messages,jobs,now = Date.now()) {
-  const calls = historyCandidates(messages,jobs);
-  for (const call of calls) {
-    if (call.received >= now - 86400000) {
-      call.status = 'Received';
-      call.eta = 'Pending';
-    }
-  }
-  return calls;
+function historyCandidates(messages,jobs) {
+  return reconcileMail(messages,jobs,Infinity).created;
 }
 
-if (typeof module !== 'undefined') module.exports = {mailDrafts};
+function mailDrafts(messages,jobs,now) {
+  return reconcileMail(messages,jobs,now).created;
+}
+
+if (typeof module !== 'undefined') module.exports = {mailDrafts,reconcileMail};
 
 function importMail(messages) {
-  const calls = mailDrafts(messages,state.jobs);
-  if (!calls.length) return 0;
-  state.jobs = [...calls,...state.jobs].sort((a,b)=>b.received-a.received);
-  const first = !state.invoiceJobId;
-  if (first) selectCall(state.jobs[0].id);
-  renderJobSelect();
-  if (first) renderInvoice();
-  renderJobs();
-  renderSnapshot();
-  persistState();
-  return calls.length;
+  const {created,updated} = reconcileMail(messages,state.jobs);
+  if (created.length || updated.length) {
+    const changes=new Map(updated.map(job=>[job.id,job]));
+    // Keep the selected job object (and its draft) attached to open controls.
+    for (const job of state.jobs) if (changes.has(job.id)) Object.assign(job,changes.get(job.id));
+    state.jobs = [...created,...state.jobs].sort((a,b)=>b.received-a.received);
+    const first = !state.invoiceJobId;
+    if (first) selectCall(state.jobs[0].id);
+    if (first || changes.has(state.invoiceJobId)) renderInvoice();
+    renderJobs();
+    renderSnapshot();
+    persistState();
+  }
+  return created.length+' new calls · '+updated.length+' updated';
 }
 
 // Finish pagination before grouping so duplicate references across pages stay together.
@@ -65,8 +117,8 @@ function mailboxScanner(read, status, review) {
     if (busy || account.blocked) return;
     busy = true;
     const started = Math.floor(Date.now()/1000);
-    const imported = new Set(state.jobs.flatMap(j=>[j.messageId,...(j.mailIds || [])]));
     const messages = new Map();
+    const scanned = new Set();
     const q = '-in:sent -in:drafts "Pickup at"' + (after ? ' after:' + after : '');
     let cursor;
     try {
@@ -75,26 +127,23 @@ function mailboxScanner(read, status, review) {
         const params = new URLSearchParams({q,maxResults:'100'});
         if (cursor) params.set('pageToken',cursor);
         const page = await read('messages?' + params);
-        const items = (page.messages || []).filter(m=>!seen.has(m.id) && !imported.has(m.id) && !messages.has(m.id));
+        const items = (page.messages || []).filter(m=>!seen.has(m.id) && !scanned.has(m.id));
         for (let i=0;i<items.length;i+=4) {
           await Promise.all(items.slice(i,i+4).map(async ({id})=>{
             const mail = await read('messages/' + encodeURIComponent(id) + '?format=full');
-            const header = name => mail.payload.headers?.find(h=>h.name.toLowerCase()===name)?.value || '';
-            const body = decodeBody(mail.payload);
-            let data;
-            try { data = parseDispatch(body); } catch { /* Office can review unsupported mail. */ }
-            messages.set(id,{messageId:id,received:Number(mail.internalDate),data,
-              mailFrom:header('from'),...(review && {body,subject:header('subject')})});
+            scanned.add(id);
+            const item = dispatchSource(mail,id);
+            if (item) messages.set(id,item);
           }));
           status('Reading Gmail · ' + messages.size + ' emails');
         }
         cursor = page.nextPageToken;
       } while (cursor);
       const count = importMail(messages.values());
-      for (const id of messages.keys()) seen.add(id);
+      for (const id of scanned) seen.add(id);
       after = started - 3600;
       review?.(messages);
-      status('Gmail checked ' + new Date().toLocaleTimeString() + ' · ' + count + ' new calls');
+      status('Gmail checked ' + new Date().toLocaleTimeString() + ' · ' + count);
     } catch (error) { status(error.message); }
     finally { busy = false; }
   };
@@ -102,12 +151,13 @@ function mailboxScanner(read, status, review) {
 
 function wireHistory() {
   const el = id => document.getElementById(id);
-  const status = text => { el('historyStatus').textContent = text; };
+  const status = text => { el('historyStatus').textContent = text; account.callInbox?.notice(text); };
   el('history').hidden = false;
   let scan, token, timer;
   function disconnect() {
     clearTimeout(timer);
     token = scan = null;
+    account.callInbox?.manual(null);
     el('scan').hidden = false;
     el('stopMail').hidden = true;
     status('Reconnect Gmail to resume automatic imports.');
@@ -128,16 +178,19 @@ function wireHistory() {
           el('scan').hidden = true;
           el('stopMail').hidden = false;
           timer = setTimeout(disconnect,result.expires_in*1000);
-          scan = mailboxScanner(async path=>{
+          const read=async path=>{
             const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+path,
               {headers:{Authorization:'Bearer '+session}});
             if (token !== session) throw Error('Disconnected');
             if (res.status === 401) disconnect();
+            if (res.status===404) return null;
             if (!res.ok) throw Error('Gmail unavailable. Check permissions and reconnect.');
             const data = await res.json();
             if (token !== session) throw Error('Disconnected');
             return data;
-          },text=>{ if (token === session) status(text); });
+          };
+          account.callInbox?.manual(read);
+          scan=mailboxScanner(read,text=>{ if (token === session) status(text); });
           scan();
         } catch (error) { status(error.message); }
       },
@@ -150,23 +203,26 @@ function wireHistory() {
 
 // A new installation reads all matching mail. Advance the local watermark only
 // after the account has acknowledged its drafts, so an interrupted save retries.
-function scanOnOpen() {
-  const key = 'gmailHistoryV1:' + account.user.owner;
+function scanOnOpen(panel) {
+  const key = 'gmailHistoryV2:' + account.user.owner;
   const status = document.createElement('small');
   status.setAttribute('role','status');
-  const section = document.querySelector('#history') || document.querySelector('#mail');
-  (section || document.querySelector("main")).prepend(status);
+  const rescan=createElement('button',{className:'secondary',textContent:'Rescan all Gmail history',hidden:true});
+  rescan.onclick=()=>start(true);
+  panel.append(rescan,status);
   let busy = false, generation = 0;
-  async function start() {
+  async function start(full=false) {
+    rescan.hidden=false;
     if (busy || account.blocked) return;
     busy = true;
+    rescan.disabled=true;
     const run = generation;
     const started = Math.floor(Date.now()/1000);
     const messages = new Map();
     let cursor;
     try {
       const saved = Number(localStorage.getItem(key));
-      const after = saved > 0 && saved < started ? saved : 0;
+      const after = !full && saved > 0 && saved < started ? saved : 0;
       status.textContent = 'Checking Gmail history… ';
       do {
         const page = await api('background',{action:'history',after,cursor});
@@ -176,23 +232,24 @@ function scanOnOpen() {
         cursor = page.nextPageToken;
         status.textContent = 'Checking history · ' + messages.size + ' matching emails ';
       } while (cursor);
-      let repaired = false;
-      for (const job of state.jobs) {
-        const first = messages.get(job.mailIds?.[0] || job.messageId);
-        if (!job.originalFrom && first?.mailFrom && first.data.id===job.id && first.data.provider===job.provider) {
-          job.originalFrom = first.mailFrom;
-          repaired = true;
-        }
-      }
-      const count = importMail(messages.values());
-      if (repaired) { renderInvoice(); persistState(); }
-      status.textContent = 'Gmail checked · ' + count + ' new calls ';
-      if (count || repaired) await syncCalls();
-      if (generation===run && !pendingCalls().length) localStorage.setItem(key,String(started-600));
+      const summary = importMail(messages.values());
+      const finish = ()=>{
+        if (generation!==run) return;
+        account.historySaved=null;
+        status.textContent='Gmail checked · '+summary;
+        try { localStorage.setItem(key,String(started-600)); }
+        catch { /* A browser without storage will safely replay the scan. */ }
+      };
+      if (pendingCalls().length) {
+        // syncCalls writes up to 50 at a time and retries in the background.
+        status.textContent='Saving history · '+summary;
+        account.historySaved=finish;
+        await syncCalls();
+      } else finish();
     } catch (error) {
       status.textContent = error.reason==='RECONNECT' ? 'Reconnect background Gmail to scan history. ' :
         'History scan paused. Reopen to retry or connect Gmail manually. ';
-    } finally { busy = false; }
+    } finally { rescan.disabled=busy=false; }
   }
-  return {start,stop(){ generation++; status.textContent=''; }};
+  return {start,stop(){ account.historySaved=null; rescan.hidden=true; generation++; status.textContent=''; }};
 }

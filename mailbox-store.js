@@ -1,6 +1,12 @@
+const {reconcileMail} = require('./history');
 function mailboxes(pool, protection) {
   const seal = (owner,data) => protection.seal(JSON.stringify(data),['gmail',owner]);
+  const decode = (owner,row)=>JSON.parse(protection.open(row.body,['call',owner,row.id,Number(row.version)]));
   return {
+    async call(owner,id) {
+      const {rows}=await pool.query('SELECT id,version,body FROM fleet_private.calls WHERE owner=$1 AND id=$2',[owner,id]);
+      return rows.length ? decode(owner,rows[0]) : null;
+    },
     async connect(user, refresh) {
       const data = seal(user.owner,{refresh,email:user.email.toLowerCase()});
       await pool.query(`INSERT INTO fleet_private.mailboxes(owner,grant_data,checkpoint)
@@ -34,7 +40,7 @@ function mailboxes(pool, protection) {
         available_at=now()+interval '30 seconds' WHERE owner=$1 AND lease=$2`,
         [row.owner,row.lease,issue]);
     },
-    async finish(row,grant,checkpoint,calls) {
+    async finish(row,grant,checkpoint,messages) {
       const db = await pool.connect();
       const {owner,lease} = row;
       try {
@@ -43,15 +49,18 @@ function mailboxes(pool, protection) {
           available_at=now()+interval '15 seconds',lease=NULL,issue=NULL,grant_data=$3,checkpoint=$4
           WHERE owner=$1 AND lease=$2`, [owner,lease,seal(owner,grant),checkpoint]);
         // Disconnect or reauthorization cancels any in-flight work.
-        if (updated.rowCount && calls.length) {
+        if (updated.rowCount && messages.length) {
           await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[owner]);
           const result = await db.query('SELECT COALESCE(MAX(version),0) AS n FROM fleet_private.calls WHERE owner=$1',[owner]);
           let version = Number(result.rows[0].n);
-          for (const call of calls) {
+          const ids=[...new Set(messages.map(message=>message.data.id))];
+          const {rows}=await db.query('SELECT id,version,body FROM fleet_private.calls WHERE owner=$1 AND id=ANY($2::text[])',[owner,ids]);
+          const {created,updated:revisions}=reconcileMail(messages,rows.map(record=>decode(owner,record)));
+          for (const call of [...created,...revisions]) {
             version++;
             const body = protection.seal(JSON.stringify(call),['call',owner,call.id,version]);
             await db.query(`INSERT INTO fleet_private.calls(owner,id,version,body) VALUES($1,$2,$3,$4)
-              ON CONFLICT(owner,id) DO NOTHING`,[owner,call.id,version,body]);
+              ON CONFLICT(owner,id) DO UPDATE SET version=EXCLUDED.version,body=EXCLUDED.body`,[owner,call.id,version,body]);
           }
         }
         await db.query('COMMIT');

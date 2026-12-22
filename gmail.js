@@ -84,7 +84,16 @@ async function checkMailbox(token) {
     throw Error('Choose the same Gmail address as your signed-in account.');
 }
 
-if (typeof module !== 'undefined') module.exports = {parseDispatch,decodeBody};
+function dispatchSource(mail,id) {
+  if (!mail?.payload || mail.labelIds?.some(label=>['DRAFT','SENT','TRASH','SPAM'].includes(label))) return null;
+  const mailFrom = mail.payload.headers?.find(h=>h.name.toLowerCase()==='from')?.value || '';
+  try {
+    const body=decodeBody(mail.payload).split(/\n(?:>+|On [^\n]* wrote:|[- ]+Original Message[- ]+)/i)[0];
+    return {messageId:id,threadId:mail.threadId,mailFrom,received:Number(mail.internalDate),data:parseDispatch(body)};
+  } catch { return null; }
+}
+
+if (typeof module !== 'undefined') module.exports = {parseDispatch,decodeBody,dispatchSource,invoiceRecipient};
 
 function encodeEmail(to,subject,body,replyHeaders=[]) {
     const encode = text => btoa(Array.from(new TextEncoder().encode(text), n => String.fromCharCode(n)).join(''));

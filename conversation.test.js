@@ -1,0 +1,170 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {reconcileMail}=require('./history');
+const {dispatchSource}=require('./gmail');
+const {messages,page}=require('./conversation');
+const {background}=require('./background');
+
+const dispatch='Dispatch@rustystowingltd.com';
+const from='sender@example.org';
+const text='123 0042 TOW SYKES::RO Info:Sample::Vehicle Info:Car / VIN123::Pickup at North::Tow to - Garage::Bill to - Sykes Canada';
+function mail(id,body,at,options={}) {
+  const headers={From:options.from || from,Subject:options.subject || 'Roadside service',To:options.to || 'op@example.org'};
+  if (options.reply) headers['Reply-To']=options.reply;
+  return {id,internalDate:String(at),threadId:'t1',labelIds:options.labels || [],payload:{mimeType:'text/plain',
+    headers:Object.entries(headers).map(([name,value])=>({name,value})),body:{data:Buffer.from(body).toString('base64url')}}};
+}
+const source=dispatchSource(mail('a',text,1000),'a');
+const {created:[job]}=reconcileMail([source],[],1e9);
+
+test('backfill fills blanks but preserves corrections, source, status, timings and invoices on replay',()=>{
+  const old={...job,location:'Manual',vehicle:'',destination:'',invoiceStatus:'Paid',status:'Delivered',
+    corrections:[{label:'Tow destination',after:''}],events:[{at:1234,phase:'Stop'}],revenue:{total:42},draft:{Sykes:{}}};
+  const newer=dispatchSource(mail('b',text.replace('North','South'),2000,{from:'second@example.org'}),'b');
+  newer.threadId='t2';
+  const {created,updated}=reconcileMail([newer,source,newer],[old]);
+  assert.equal(created.length,0);
+  assert.deepEqual(updated,[{...old,vehicle:'Car',mailAt:2000,messageId:'b',mailFrom:'second@example.org',
+    mailIds:['a','b'],mailThreadIds:['t1','t2']}]);
+  assert.equal(old.vehicle,'');
+  assert.deepEqual(reconcileMail([source,newer],updated),{created:[],updated:[]});
+  assert.ok(!JSON.stringify(updated).includes(text));
+});
+
+test('old calls link by corroborated identity only and incompatible groups never overwrite records',()=>{
+  const record={id:'0042',provider:'Sykes',customer:'Sample',location:'Driver',received:950};
+  const result=reconcileMail([source],[record]);
+  assert.deepEqual(result.updated[0].mailIds,['a']);
+  assert.equal(result.updated[0].originalFrom,from);
+  for (const change of [{id:'0042',provider:'BCAA'},{vin:'other'},{customer:'Different'},{customer:''},{received:1e9}]) {
+    assert.deepEqual(reconcileMail([source],[{...record,...change}]),{created:[],updated:[]});
+  }
+  for (const label of ['DRAFT','TRASH','SPAM','SENT']) {
+    assert.equal(dispatchSource(mail('b',text,1000,{labels:[label]}),'b'),null);
+  }
+  assert.equal(dispatchSource(mail('c','Thanks\nOn Monday, Fred wrote:\n'+text,2000),'c'),null);
+});
+
+test('conversation includes archived dispatch, sent reply and follow-up while excluding unrelated mail',()=>{
+  const thread={messages:[
+    mail('a',text,1000,{reply:'reply@example.org'}),
+    mail('b','En route',2000,{labels:['SENT'],to:'reply@example.org'}),
+    mail('c','Thanks',3000,{from:'reply@example.org'}),
+    mail('d','Unrelated',4000,{from:'other@example.org'}),
+    mail('e','Spam',5000,{labels:['SPAM']}),
+    mail('f','Unsent',6000,{labels:['DRAFT']}),
+  ]};
+  assert.deepEqual(messages(job,thread).map(m=>[m.id,m.direction]),[['a','Received'],['b','Sent'],['c','Received']]);
+  thread.messages.push(mail('g',text.replace('0042','0043'),7000));
+  assert.deepEqual(messages(job,thread).map(m=>m.id),['a']);
+});
+
+test('separate threads require a precise call number, correspondent and date',async()=>{
+  const other={messages:[
+    mail('b','Call #0042 is ready.',2000,{from:dispatch}),
+    mail('c','Update',2500,{subject:'Call #00421'}),
+    mail('d','Reminder',3000,{subject:'Call #0042',from:'other@example.org'}),
+    mail('e','Call 0042',1e9),
+    mail('f','Update',4000,{subject:'0042',labels:['SENT'],to:from}),
+  ]};
+  const read=async path=>{
+    if (path.startsWith('threads?')) {
+      const params=new URLSearchParams(path.split('?')[1]);
+      assert.equal(params.get('q'),'-in:drafts "0042"');
+      return params.has('pageToken') ? {threads:[{id:'t2'}]} : {threads:[{id:'t1'}],nextPageToken:'next'};
+    }
+    return path.startsWith('threads/t1?') ? {messages:[mail('a',text,1000)]} : other;
+  };
+  const first=await page(job,read);
+  assert.deepEqual(first.messages.map(m=>m.id),['a']);
+  const second=await page(job,read,first.cursor);
+  assert.deepEqual(second.messages.map(m=>m.id),['f','b']);
+  assert.equal(second.cursor,null);
+});
+
+test('background conversations use the signed-in owner and stored call with no token or cross-account disclosure',async t=>{
+  const origin='https://example.org';
+  const user={owner:'op',email:'op@example.org'};
+  const boxes={forOwner:async()=>({email:user.email,refresh:'secret-grant'}),
+    call:async(owner,id)=>owner===user.owner && id===job.id ? job : null};
+  const handler=background({origin,store:{mailboxes:boxes},allowed:[user.email],secret:'secret',cron:'1'.repeat(32),clientId:'client'});
+  const request=(owner,id)=>handler({user,url:new URL('/api/background',origin),
+    req:{method:'POST',headers:{'x-fleet-account':owner}},body:{action:'conversation',id,mailThreadIds:['bad']},
+    json:(status,data)=>({status,data})});
+  const calls=t.mock.method(global,'fetch',async path=>{
+    if (path.includes('oauth2')) return Response.json({access_token:'secret-token'});
+    if (path.includes('threads?')) return Response.json({threads:[]});
+    assert.match(path,/threads\/t1\?/);
+    return Response.json({messages:[mail('a',text,1000),mail('b','Reply',2000)]});
+  });
+  assert.equal((await request('other','0042')).status,401);
+  assert.equal((await request('op','9999')).status,404);
+  assert.equal(calls.mock.callCount(),0);
+  const result=await request('op','0042');
+  assert.equal(result.status,200);
+  assert.equal(result.data.messages[0].text,'Reply');
+  assert.doesNotMatch(JSON.stringify(result),/secret-token|secret-grant/);
+});
+
+if (process.env.TEST_POSTGRES_SOCKET) test('scheduled mail enriches an encrypted call once without replacing operator data',async t=>{
+  const {randomUUID,randomBytes}=require('node:crypto');
+  const config={host:process.env.TEST_POSTGRES_SOCKET,database:'postgres',user:'fleet_app'};
+  const store=require('./postgres').postgresStore(config,require('./protection').recordProtection(randomBytes(32).toString('hex')));
+  const boxes=store.mailboxes;
+  const owner=randomUUID();
+  t.after(async()=>{await boxes.disconnect(owner);await store.close();});
+  const original={id:'0042',customer:'Sample',location:'Driver',provider:'Sykes',received:995,invoiceStatus:'Paid',revenue:{total:123}};
+  await store.sync(owner,0,[{version:0,call:original}]);
+  async function check() {
+    await boxes.connect({owner,email:'driver@example.org'},'grant');
+    const row=(await boxes.claim()).find(r=>r.owner===owner);
+    await boxes.finish(row,boxes.credentials(row),1000,[source]);
+    return store.sync(owner,0,[]);
+  }
+  const first=await check();
+  assert.equal(first.changes.length,1);
+  const linked=await boxes.call(owner,'0042');
+  assert.deepEqual(linked.mailThreadIds,['t1']);
+  assert.equal(linked.location,original.location);
+  assert.deepEqual(linked.revenue,original.revenue);
+  assert.equal(await boxes.call(randomUUID(),'0042'),null);
+  assert.equal((await check()).revision,first.revision);
+});
+
+test('a device with an old checkpoint backfills all pages and waits for the last batch to sync',async()=>{
+  const vm=require('node:vm');
+  const fs=require('node:fs');
+  const storage=new Map([['gmailHistoryV1:op','123']]);
+  const requests=[], batches=[];
+  const noop=()=>{};
+  const context=vm.createContext({
+    document:{addEventListener:noop,createElement:()=>({setAttribute:noop}),querySelector:()=>({})},
+    createElement:(_,options)=>options,renderInvoice:noop,renderJobs:noop,renderSnapshot:noop,
+    selectCall:noop,persistState:noop,clearTimeout:noop,setTimeout:noop,
+    localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
+    state:{jobs:[]},read:async(path,body)=>{
+      if (path.startsWith('calls?')) {
+        batches.push(body.changes.length);
+        return {changes:body.changes,revision:batches.length};
+      }
+      requests.push(body);
+      if (body.after) return {messages:[]};
+      const start=Number(body.cursor || 0);
+      return {messages:Array.from({length:20},(_,i)=>({...source,messageId:'email'+(start+i),
+        data:{...source.data,id:String(start+i)}})),nextPageToken:start<40 ? String(start+20) : undefined};
+    },
+  });
+  for (const file of ['account.js','history.js']) vm.runInContext(fs.readFileSync(file,'utf8'),context);
+  await vm.runInContext("account.user={owner:'op'};api=read;const scan=scanOnOpen({append(){}});scan.start()",context);
+  assert.deepEqual(requests.map(r=>r.after),[0,0,0]);
+  assert.equal(storage.has('gmailHistoryV2:op'),false);
+  assert.equal(context.state.jobs.length,60);
+  await vm.runInContext('syncCalls()',context);
+  assert.deepEqual(batches,[50,10]);
+  assert.ok(Number(storage.get('gmailHistoryV2:op'))>123);
+  await vm.runInContext('scan.start()',context);
+  assert.ok(requests.at(-1).after>0);
+  await vm.runInContext('scan.start(true)',context);
+  assert.equal(requests.at(-1).after,0);
+  assert.equal(context.state.jobs.length,60);
+});
