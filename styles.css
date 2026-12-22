@@ -498,3 +498,18 @@ input[type="number"], input[type="text"], select {
   .invoice-grid { grid-template-columns: 1fr; }
   .configure-grid { grid-template-columns: 1fr; }
 }
+
+.operator { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
+.operator select, .operator input, .operator textarea { max-width: 100%; }
+.operator summary { color: var(--accent); cursor: pointer; padding: 12px 0; }
+.operator button { margin: 4px; min-height: 44px; white-space: normal; }
+.operator button:disabled { opacity: .55; cursor: default; }
+#ticks, #review { display: grid; grid-template-columns: repeat(auto-fit,minmax(155px,1fr)); gap: 10px; margin: 14px 0; }
+#ticks div { color: var(--muted); background: var(--bg); border-radius: 10px; padding: 12px; }
+#ticks strong { display: block; color: var(--accent); font-size: 1.18rem; font-variant-numeric: tabular-nums; }
+#mail label { display: grid; min-width: 0; gap: 6px; margin: 10px 0; }
+#mail textarea { color: var(--text); background: var(--bg); padding: 12px; }
+@media (max-width: 600px) {
+  .layout { grid-template-columns: minmax(0,1fr); }
+  .operator .card-header { flex-wrap: wrap; }
+}
