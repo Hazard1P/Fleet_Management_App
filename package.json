@@ -3,6 +3,16 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "start": "node server.js",
+    "build": "node build.js",
+    "check-db": "node --env-file-if-exists=.env check-db.js"
+  },
+  "dependencies": {
+    "google-auth-library": "^10.9.1",
+    "pg": "^8.23.1"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }

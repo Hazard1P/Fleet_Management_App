@@ -2,6 +2,8 @@
 function parseDispatch(raw) {
   const text = raw.replace(/\s+/g, ' ').trim();
   const header = text.match(/\b(\d+)\s+(\d+)\s+([^:]+)::/);
+  if ((text.match(/\b\d+\s+\d+\s+[^:]+::/g) || []).length > 1)
+    throw Error('Multiple calls detected. Paste only the current call.');
   const fields = text.split(/::+|:(?=PHONE#)/i).map(s => s.trim());
   const get = pattern => fields.find(s => pattern.test(s))?.replace(pattern, '').trim() || '';
   const [vehicle, vin = ''] = get(/^Vehicle Info:\s*/i).split(/\s*\/\s*/);
@@ -36,15 +38,57 @@ function decodeBody(part) {
   return (part.parts || []).map(decodeBody).filter(Boolean).join('\n');
 }
 
+// A thread can contain several calls. Only a provider and exact call number
+// identify a candidate. A conflicting VIN or replay must never rewrite it.
+function dispatchConflict(jobs, data, source) {
+  const job = jobs.find(j => j.id === data.id);
+  if (source && jobs.some(j => j.messageId === source.messageId || j.mailIds?.includes(source.messageId)))
+    return 'Already imported';
+  if (source?.data && (data.id !== source.data.id || (source.data.provider && data.provider !== source.data.provider)))
+    return 'Email call number or provider changed';
+  if (!job) return '';
+  if (job.provider !== data.provider) return 'Provider mismatch';
+  if (job.vin && data.vin && job.vin.toUpperCase() !== data.vin.toUpperCase()) return 'VIN mismatch';
+  if (source && source.received <= (job.mailAt || (job.messageId && job.received) || 0))
+    return 'Older or simultaneous email';
+  return '';
+}
+
+function saveDispatch(jobs, data, source, now = Date.now()) {
+  const conflict = dispatchConflict(jobs, data, source);
+  if (conflict) throw Error(conflict);
+  let job = jobs.find(j => j.id === data.id);
+  if (!job) {
+    job = {received:source?.received || now, status:'Received', invoiceStatus:'Draft', eta:'Pending', notes:''};
+    jobs.unshift(job);
+  }
+  for (const [key,value] of Object.entries(data)) {
+    if (value || !(key in job)) job[key] = value;
+  }
+  if (source) {
+    job.mailIds = [...new Set([...(job.mailIds || []),job.messageId,source.messageId].filter(Boolean))];
+    job.messageId = source.messageId;
+    job.mailAt = source.received;
+    job.mailFrom = source.mailFrom;
+  }
+  return job;
+}
+
 function wireMail() {
   const el = id => document.getElementById(id);
   const status = text => { el('mailStatus').textContent = text; };
   let token, selected, expiry;
-  el('client').value = localStorage.getItem('gmailClient') || '';
+  el('client').parentElement.hidden = Boolean(account.user);
+  el('client').value = account.clientId || localStorage.getItem('gmailClient') || '';
 
   function disconnect() {
     clearTimeout(expiry);
     token = selected = null;
+    inbox.clear();
+    cursor = null;
+    showInbox();
+    el('source').textContent = '';
+    el('syncInfo').textContent = 'Gmail disconnected';
     el('messages').replaceChildren();
     el('review').replaceChildren();
     el('raw').value = '';
@@ -55,43 +99,96 @@ function wireMail() {
 
   async function gmail(path, options = {}) {
     if (!token) throw Error('Connect Gmail first.');
+    const session = token;
     const response = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/' + path, {
       ...options, headers: {Authorization: 'Bearer ' + token, 'Content-Type':'application/json'},
     });
-    if (response.status === 401) disconnect();
+    if (token !== session) throw Error('Gmail session changed.');
+    if (response.status === 401 && token) disconnect();
     if (!response.ok) throw Error('Gmail request failed (' + response.status + '). Check permissions and reconnect.');
     return response.json();
   }
 
-  async function sync() {
-    const session = token;
-    el('sync').disabled = true;
+  const inbox = new Map();
+  let cursor, syncing = false, lastCall;
+  function showInbox() {
+    const current = getInvoiceJob()?.id;
+    el('sendingCall').textContent = current ? 'Send call ' + current : 'Select a call before sending';
+    if (lastCall !== current) {
+      el('recipient').value = '';
+      el('kind').value = 'update';
+      lastCall = current;
+    }
     el('messages').replaceChildren();
-    status('Checking inbox…');
+    let pending = 0, first;
+    const entries = Array.from(inbox.values()).sort((a,b) => b.received - a.received);
+    for (const item of entries) {
+      const {data, received, mailFrom, subject, body, messageId} = item;
+      const job = state.jobs.find(j => j.id === data?.id);
+      const reason = data ? dispatchConflict(state.jobs, data, item) : 'Check format';
+      const match = job && current === job.id && !reason;
+      const label = reason || (job ? 'Update' : 'New call');
+      const button = createElement('button', {
+        className:match ? 'match' : '',
+        textContent:[label, data?.id, data?.customer, new Date(received).toLocaleString(), mailFrom, subject].filter(Boolean).join(' · '),
+      });
+      button.onclick = () => {
+        selected = item;
+        el('source').textContent = mailFrom + ' · ' + new Date(received).toLocaleString();
+        el('raw').value = body;
+        el('review').replaceChildren();
+        if (data) review();
+        else status('Unable to identify this call. Verify the full email before manual entry.');
+        el('source').scrollIntoView({block:'start'});
+      };
+      if (match) { pending++; first ||= button; }
+      el('messages').append(button);
+    }
+    const alert = el('updates');
+    alert.hidden = !pending;
+    alert.textContent = pending + ' pending for ' + current + ' · Review newest';
+    alert.onclick = () => { el('mail').open = true; first?.click(); };
+    el('moreMail').hidden = !cursor;
+  }
+  document.addEventListener('callchange', showInbox);
+
+  async function sync(older = false) {
+    if (syncing || !token) return;
+    syncing = true;
+    const session = token;
+    el('sync').disabled = el('moreMail').disabled = true;
+    el('syncInfo').textContent = 'Checking Gmail…';
     try {
-      const q = encodeURIComponent('in:inbox "Pickup at"');
-      const list = await gmail('messages?maxResults=10&q=' + q);
+      const query = new URLSearchParams({maxResults:'20', q:'in:inbox "Pickup at"'});
+      if (older && cursor) query.set('pageToken', cursor);
+      const list = await gmail('messages?' + query);
+      if (session !== token) return;
       for (const item of list.messages || []) {
-        if (session !== token) return;
+        if (inbox.has(item.id)) continue;
         const message = await gmail('messages/' + encodeURIComponent(item.id) + '?format=full');
         if (session !== token) return;
         const body = decodeBody(message.payload);
         const header = name => message.payload.headers.find(h => h.name.toLowerCase() === name)?.value || '';
         const received = Number(message.internalDate);
-        const button = createElement('button', {textContent: new Date(received).toLocaleString() + ' · ' + header('from') + ' · ' + header('subject')});
-        button.onclick = () => {
-          selected = {received, messageId:message.id};
-          el('raw').value = body || message.snippet;
-          el('review').replaceChildren();
-          if (body) review();
-          else status('No readable body. Paste the full dispatch before review.');
-        };
-        el('messages').append(button);
+        let data;
+        try { data = parseDispatch(body); } catch { /* Keep for manual review. */ }
+        inbox.set(item.id, {body, data, received, messageId:item.id,
+          mailFrom:header('from'), subject:header('subject')});
       }
-      status('Latest matches · ' + el('messages').childElementCount + ' · Refresh to check for updates.');
-    } catch (error) { status(error.message); }
-    finally { el('sync').disabled = !token; }
+      if (older || !cursor) cursor = list.nextPageToken;
+      showInbox();
+      el('syncInfo').textContent = 'Gmail checked ' + new Date().toLocaleTimeString() + ' · ' + inbox.size + ' messages this session';
+    } catch (error) {
+      if (session === token) el('syncInfo').textContent = error.message;
+    } finally {
+      syncing = false;
+      el('sync').disabled = el('moreMail').disabled = !token;
+    }
   }
+  showInbox();
+  el('moreMail').onclick = () => sync(true);
+  setInterval(() => { if (!document.hidden) sync(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 
   el('connect').onclick = () => {
     const client_id = el('client').value.trim();
@@ -107,8 +204,13 @@ function wireMail() {
     }
     google.accounts.oauth2.initTokenClient({
       client_id, scope:'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send',
-      callback: result => {
+      hint: account.user?.email,
+      callback: async result => {
         if (!result.access_token) return status('Gmail access was not granted.');
+        if (account.user) {
+          try { await checkMailbox(result.access_token); }
+          catch (error) { return status(error.message); }
+        }
         token = result.access_token;
         expiry = setTimeout(disconnect, result.expires_in * 1000);
         el('connect').disabled = true;
@@ -119,9 +221,19 @@ function wireMail() {
     }).requestAccessToken();
   };
   el('disconnect').onclick = disconnect;
-  el('sync').onclick = sync;
-  el('raw').oninput = () => { selected = null; el('review').replaceChildren(); };
+  el('sync').onclick = () => sync();
+  el('raw').oninput = () => { selected = null; el('source').textContent = ''; el('review').replaceChildren(); };
   el('parse').onclick = review;
+  el('linkNote').onclick = () => {
+    const job = getInvoiceJob();
+    const text = el('raw').value.trim();
+    if (!job || !text) return status('Select a call and provide message text.');
+    if (selected?.data && selected.data.id !== job.id) return status('Choose the matching call first.');
+    if (!confirm('Share this text with the operator of ' + job.id + ' · ' + job.customer + '?')) return;
+    postMessageToCall(job, text, 'Office · forwarded');
+    el('conversation').open = true;
+    status('Posted to ' + job.id);
+  };
 
   function review() {
     const box = el('review');
@@ -129,32 +241,38 @@ function wireMail() {
     let data;
     try { data = parseDispatch(el('raw').value); }
     catch (error) { return status(error.message); }
-    status('Verify both references, addresses, provider and sender. Saving an existing ID updates its dispatch details.');
+    const existing = state.jobs.find(j => j.id === data.id);
+    const conflict = dispatchConflict(state.jobs, data, selected);
+    if (conflict) return status(conflict + ' · No changes made.');
+    status(existing ? 'Review changes to ' + data.id + '. Empty fields keep their previous values.' :
+      'New call · Verify sender, references and addresses.');
     for (const [name, value] of Object.entries(data)) {
       const label = createElement('label', {textContent: name === 'id' ? 'Call ID' : name});
       const input = createElement(name === 'provider' ? 'select' : 'input');
       if (name === 'provider') for (const p of ['', ...Object.keys(defaultRates)]) input.add(new Option(p,p));
       input.value = value;
+      if (selected && (name === 'id' || (name === 'provider' && value))) input.disabled = true;
+      if (existing?.[name] && existing[name] !== value)
+        label.append(createElement('small', {textContent:(value ? 'Previous · ' : 'Keeping · ') + existing[name]}));
       input.oninput = () => { data[name] = input.value.trim(); };
       label.append(input);
       box.append(label);
     }
-    const save = createElement('button', {textContent:'Save dispatch'});
+    const save = createElement('button', {textContent:existing ? 'Update call ' + existing.id : 'Save call'});
     save.onclick = () => {
-      if (!data.provider || !data.id || !data.customer || !data.location) return status('Complete call ID, provider, customer and pickup.');
       const job = state.jobs.find(j => j.id === data.id);
-      if (job && job.provider !== data.provider) return status('Provider mismatch. Check the call ID.');
+      if (!data.provider || !data.id || !(data.customer || job?.customer) || !data.location)
+        return status('Complete call ID, provider, customer and pickup.');
       if (job && !confirm('Update ' + job.id + ' for ' + job.customer + '? Existing timing and charges will stay.')) return;
-      if (job) Object.assign(job, data, selected && {messageId:selected.messageId});
-      else state.jobs.unshift({...data, ...selected, received:selected?.received || Date.now(),
-        status:'Awaiting dispatch', invoiceStatus:'Draft', eta:'Pending', notes:''});
+      try { saveDispatch(state.jobs, data, selected); }
+      catch (error) { return status(error.message); }
+      el('source').textContent = '';
       selectCall(data.id);
-      addActivity(data.id + ' · dispatch ' + (job ? 'updated' : 'created'));
+      addActivity(data.id + ' · call ' + (job ? 'updated' : 'created'));
       renderJobSelect();
       renderInvoice();
       renderJobs();
       renderSnapshot();
-      renderWorkflowBoard();
       box.replaceChildren();
       el('raw').value = '';
       selected = null;
@@ -169,6 +287,7 @@ function wireMail() {
     const to = el('recipient').value.trim();
     const billing = el('kind').value === 'invoice';
     const invoice = billing && job.revenue;
+    if (billing && invoice && invoiceChanged(job,calculateTotal().lines)) return status('Draft charges changed. Review the invoice first.');
     if (billing && !invoice) return status('Apply the reviewed charges to this call first.');
     const body = [job.id + ' · ' + job.status, job.customer, job.location, callDetails(job),
       ...(invoice?.times || callRows(job)).map(row => row.join(' · ')),
@@ -189,4 +308,12 @@ function wireMail() {
     finally { el('send').disabled = !token; }
   };
 }
-document.addEventListener('DOMContentLoaded', wireMail);
+
+async function checkMailbox(token) {
+  const response = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile',
+    {headers:{Authorization:'Bearer ' + token}});
+  if (!response.ok) throw Error('Gmail access failed. Check the Gmail API and permissions.');
+  const profile = await response.json();
+  if (profile.emailAddress?.toLowerCase() !== account.user.email.toLowerCase())
+    throw Error('Choose the same Gmail address as your signed-in account.');
+}

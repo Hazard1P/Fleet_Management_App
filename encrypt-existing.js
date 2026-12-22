@@ -1,0 +1,39 @@
+// Run only during maintenance, after backing up the database and the original key.
+const {Client} = require('pg');
+const {recordProtection} = require('./protection');
+const {databaseConfig} = require('./postgres');
+
+async function migrate(client, current, previous = current) {
+  await client.query('BEGIN');
+  try {
+    const {rows} = await client.query('SELECT owner,id,version,body FROM fleet_private.calls FOR UPDATE');
+    for (const {owner,id,version,body} of rows) {
+      const context = ['call',owner,id,Number(version)];
+      const text = body.startsWith('v1.') ? previous.open(body,context) : body;
+      if (JSON.parse(text).id !== id) throw Error('Invalid record');
+      await client.query('UPDATE fleet_private.calls SET body=$1 WHERE owner=$2 AND id=$3',
+        [current.seal(text,context),owner,id]);
+    }
+    await client.query('DELETE FROM fleet_private.sessions');
+    await client.query('COMMIT');
+    return rows.length;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  }
+}
+
+async function run() {
+  const client = new Client(databaseConfig(process.env.DATABASE_URL));
+  const current = recordProtection();
+  const previous = process.env.FLEET_PREVIOUS_KEY ? recordProtection(process.env.FLEET_PREVIOUS_KEY) : current;
+  await client.connect();
+  try {
+    console.log('Protected calls:',await migrate(client,current,previous));
+  } finally { await client.end(); }
+}
+if (require.main === module) run().catch(()=>{
+  console.error('Migration failed. Check the database connection, backup and keys before retrying.');
+  process.exitCode = 1;
+});
+module.exports = {migrate};

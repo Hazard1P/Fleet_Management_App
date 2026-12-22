@@ -1,13 +1,16 @@
 # Towing control center
 
-Run `python3 -m http.server 8000 --bind 127.0.0.1` in this directory and open Ticketing at `http://localhost:8000/operations.html`. No build is required. Run `npm test` with Node 20+.
 
-## Operator workflow
+**Hosting** · [Deploy on Vercel with Supabase](DEPLOY.md) for persistent account sync across devices.
+Use Node.js 24. Run `npm ci`, `npm test`, then `npm start` and open `http://localhost:8000/`. The Node server uses the configured Tonks Towing public Google client ID by default. Set GOOGLE_CLIENT_ID to override it or explicitly set it to an empty string for local-only testing. Follow [Google sign-in and deployment](GOOGLE_SETUP.md) to enable private accounts, sync and history import.
 
-1. Create a call in Ticketing or Dispatch, or open **Dispatch inbox & email invoices**. Paste a dispatch or connect Gmail. Verify the sender, references, addresses and billing provider. The second header number is the call ID by default. Review carefully before updating an existing ID. Incoming mail uses Gmail receipt time. Manual calls and pasted dispatches use creation time.
-2. Select the call and tap **En route**, then **On scene**. Switch between Standby, Recovery and On scene as needed. Scene time includes standby and recovery. Stop ends timing. Delivering also stops the clock. The time log survives reloads. Device clock and time zone determine displayed times.
-3. Copy applicable time into the draft after stopping. Resuming clears copied quantities. Choose base service, extras and billable km beyond the included allowance. Review class, coverage, premiums and quantities before applying charges. Each call has its own draft. Applying snapshots the amounts and times. Reapplying replaces that snapshot after confirmation. Changes to a draft alone do not update an attached invoice.
-4. Export CSV or choose a status update or itemized invoice in the email panel. Confirm the recipient and content. Invoices use applied charges. Mark invoiced and paid separately.
+## From intake to invoice
+
+1. In **Office**, create a call or review an incoming call in **Call inbox & email invoices**. Verify the sender, call number, addresses and provider. Incoming mail uses Gmail receipt time. Manual calls and pasted text use creation time.
+2. In **Operator**, select the call. Check **Call details** and edit fields as needed. Each field saves when you leave it. Post free-text updates in **Call messages**. Office can also review and forward text that does not fit a field. Messages stay with the selected call and are excluded from invoices.
+3. Tap **En route**, then **On scene**. Switch between Standby, Recovery and On scene as needed. Scene time includes standby and recovery. Stop ends timing. Delivered ends timing. The time log survives reloads and uses the device clock.
+4. Copy applicable time into the draft after stopping. Resuming clears copied quantities. Choose base service, extras and billable km beyond the included allowance. Review class, coverage, premiums and quantities before saving. The call selector controls the provider, draft and invoice together.
+5. **Save invoice** captures the call fields, timing and amounts. Export saved CSV uses that snapshot. Review and save changes before the office sends an invoice or marks it invoiced or paid. Updating a saved invoice requires confirmation and returns it to Draft.
 
 ## Rate assumptions to confirm before issuing invoices
 
@@ -15,10 +18,10 @@ Run `python3 -m http.server 8000 --bind 127.0.0.1` in this directory and open Ti
 - PDG standby starts after 15 minutes on scene. PDG recovery excludes 20 minutes of recovery. Sykes assumes recovery is winching and excludes its first 15 minutes. Hourly and per-minute suggestions prorate seconds. Override quantities if contract rules differ.
 - Prices come from the supplied sheet. Blank prices, variable fuel, ICBC and ambiguous Post Garage rules are excluded. Verify the handwritten annotation on Rusty's printed $75 service before use. Cash calls, membership overages, taxes, eligibility and mileage require separate operator review. Totals sum selected lines only. Old attached invoices are retained. Unattached selections from the old shared calculator are cleared.
 
-## Google account setup
+## Accounts and Gmail
 
-Enable the Gmail API in Google Cloud, configure OAuth consent and authorized test users, and create a Web application OAuth client. Register the exact JavaScript origin (for example `http://localhost:8000` or your HTTPS production origin). Google may require verification for external distribution with restricted Gmail scopes.
+Each Google account has a private set of calls. Sign in with the same account on each device. The operator and office views share that account’s calls, messages and invoices. They do not grant access to other operators’ data. Fleet roster edits remain on the current browser. Existing browser-only records stay separate to avoid uploading customer information to the wrong account.
 
-Enter the **public client ID** in Ticketing. Never enter a client secret. Click Connect Gmail to load Google Identity Services, then click again to authorize Gmail read-only and send access. Refresh retrieves the latest ten inbox matches for “Pickup at”. Select a message and review before saving. This updates the local dispatch and leaves source mail unchanged. No background polling. Reconnect after token expiry. Disconnect drops the in-memory token. Revoke consent through your Google account if needed.
+In **Operator**, open **Build calls from Gmail history**. Choose dates or a sender, then authorize read-only Gmail access. Review the results and select calls for import. Only supported towing emails become drafts. Check historical rates and quantities before saving invoices.
 
-The browser stores the client ID and call data including personal details in local storage. Use a trusted device and one editing tab. There is no shared backend, cross-device synchronization or app access control. Disconnecting Gmail does not erase imported jobs.
+In **Office**, Connect Gmail requests read and send access separately from app login. While the tab is visible the app checks the latest 20 inbox matches for “Pickup at” every minute. Review incoming changes before saving. Conflicting VINs and older updates are blocked. Gmail access expires and must be renewed. Disconnecting Gmail does not delete imported records.

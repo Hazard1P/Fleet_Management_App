@@ -3,222 +3,72 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title> Towing Ticketing</title>
-  <link rel="stylesheet" href="styles.css" />
+  <title>My call · Towing</title>
+  <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="operations">
   <header class="site-header">
-    <div>
-      <p class="eyebrow">Towing</p>
-      <h1>Ticketing & Rates</h1>
-    </div>
-    <nav class="nav">
-      <a href="index.html">Overview</a>
-      <a class="active" href="operations.html">Ticketing</a>
-      <a href="dispatch.html">Dispatch</a>
-    </nav>
+    <div><p class="eyebrow">Tonks Towing</p><h1>My call</h1></div>
+    <nav class="nav"><a href="index.html">Home</a><a href="#call">Call</a><a href="#billing">Charges</a><a href="#invoice">Invoice</a></nav>
   </header>
-
-  <main class="layout page">
-    <section class="card operator">
-      <div class="card-header">
-        <h2>Call clock</h2>
-        <select class="job-select" aria-label="Active call"></select>
-      </div>
+  <main class="workspace" hidden>
+    <section class="card operator" id="call">
+      <details id="history" hidden>
+        <summary>Build calls from Gmail history</summary>
+        <p>Review received mail, including archived messages. Only selected call fields and email references are saved.</p>
+        <label>From date<input type="date" id="afterDate"></label>
+        <label>Before date<input type="date" id="beforeDate"></label>
+        <label>Sender (optional)<input type="email" id="sender"></label>
+        <button id="scan">Connect Gmail and find calls</button>
+        <button id="older" hidden>Check next 100 emails</button>
+        <p id="historyStatus" role="status"></p>
+        <div id="candidates"></div>
+        <button id="build" hidden>Import selected calls</button>
+      </details>
+      <select class="job-select" aria-label="Current call"></select>
       <div id="clock"></div>
-      <details id="mail">
-        <summary>Dispatch inbox &amp; email invoices</summary>
-        <p>Review incoming dispatches before saving. This device stores call details locally.</p>
-        <label>Google OAuth web client ID <input id="client" placeholder="…apps.googleusercontent.com"></label>
-        <button id="connect">Connect Gmail</button>
-        <button id="sync" disabled>Refresh inbox</button>
-        <button id="disconnect" disabled>Disconnect</button>
-        <p id="mailStatus" role="status"></p>
-        <div id="messages"></div>
-        <label>Paste dispatch or select a message above<textarea id="raw" rows="4"></textarea></label>
-        <button id="parse">Review dispatch</button>
-        <div id="review"></div>
-        <h3>Send current call</h3>
-        <label>Recipient <input id="recipient" type="email" required></label>
-        <label>Message
-          <select id="kind">
-            <option value="update">Current status and times</option>
-            <option value="invoice">Itemized invoice from applied charges</option>
-          </select>
-        </label>
-        <button id="send" disabled>Review and send</button>
-      </details>
-    </section>
-    <section class="card configure-card">
-      <div class="card-header">
-        <div>
-          <h2>Configure ticket</h2>
-          <p class="muted" id="guidance"></p>
-          <div class="pill-row">
-            <span class="pill">Compact view</span>
-            <span class="pill muted-pill">Scroll-friendly</span>
-            <span class="pill muted-pill">Filterable</span>
-          </div>
-        </div>
-        <div class="provider-select">
-          <label for="provider">Provider</label>
-          <select id="provider"></select>
-        </div>
-      </div>
-
-      <div class="configure-grid">
-        <div class="configure-sidebar">
-          <div class="rate-meta" id="rateMeta"></div>
-
-          <label class="search-label">Find a line item
-            <input id="rateSearch" type="search" placeholder="Search rate names" />
-          </label>
-
-          <label class="toggle-row">
-            <input id="filterSelected" type="checkbox" />
-            <span>Show selected only</span>
-          </label>
-
-          <div class="controls">
-            <button id="resetRates" type="button">Reset rates to sheet defaults</button>
-            <button id="clearSelection" type="button">Clear all selections</button>
-          </div>
-
-          <p class="muted compact-hint">Filters and scroll keep the ticket configurator from overwhelming the rest of the workspace.</p>
-        </div>
-
-        <div class="rate-table-shell">
-          <div class="rate-table" id="rateTable"></div>
-          <p class="muted compact-hint">Scroll to browse the full sheet; headers stay pinned for quick reference.</p>
-          <details class="custom-add">
-            <summary>Rate sheet lock</summary>
-            <p class="muted locked-note">All rates follow the approved schedule and cannot be edited or extended with custom items.</p>
-          </details>
-        </div>
+      <div id="record" hidden>
+        <details id="info">
+          <summary>Call details</summary>
+          <form id="callFields" class="fields"></form>
+          <small id="saved" role="status">Changes save on leaving each field.</small>
+        </details>
+        <details id="conversation">
+          <summary id="threadTitle">Call messages</summary>
+          <div id="thread" role="log"></div>
+          <form id="post">
+            <label>Message<textarea required maxlength="4000" rows="2" placeholder="Access instructions, changes or questions"></textarea></label>
+            <button>Post to call</button>
+            <small>Saved with this call. Other Google accounts cannot see these messages.</small>
+          </form>
+        </details>
       </div>
     </section>
-
-    <section class="card invoice-card">
-      <div class="card-header">
-        <div>
-          <h2>Call invoice</h2>
-          <p class="muted">Select a job from dispatch, attach the ticket, and mark it ready for billing.</p>
-        </div>
-        <div class="status-pill secure-status" title="Synaptics Systems security posture">Synaptics secure</div>
+    <section id="billing" class="card configure-card" hidden>
+      <h2 id="rateTitle">Charges</h2>
+      <p class="muted" id="guidance"></p>
+      <div class="filters">
+        <input id="rateSearch" type="search" placeholder="Find a charge" aria-label="Find a charge">
+        <label><input id="filterSelected" type="checkbox"> Selected only</label>
+        <button id="clearSelection" class="secondary">Clear draft</button>
       </div>
-
-      <div class="snapshot-grid"></div>
+      <div class="rate-table" id="rateTable"></div>
     </section>
-
-    <section class="card">
-      <div class="card-header">
-        <h2>Summary</h2>
-        <div class="summary-actions">
-          <button class="recalculate" type="button">Recalculate now</button>
-          <label class="job-link">
-            Attach to job
-            <select class="job-select"></select>
-          </label>
-          <button class="attach-to-job" type="button" class="secondary">Apply to job</button>
-        </div>
-      </div>
+    <section class="card" id="invoice" hidden>
+      <h2 id="invoiceTitle">Invoice</h2>
       <div class="summary-panel"></div>
+      <p id="billingState" role="status"></p>
+      <button class="attach-to-job">Save invoice</button>
+      <button class="export-csv secondary">Export saved CSV</button>
+      <details><summary>Saved invoice</summary><div class="invoice-job"></div></details>
     </section>
-
-      <div class="invoice-grid">
-        <div class="invoice-job"></div>
-        <div class="invoice-summary">
-          <h3>Invoice summary</h3>
-          <div class="summary-panel"></div>
-          <div class="invoice-controls">
-            <button class="recalculate" type="button">Recalculate now</button>
-            <button class="attach-to-job" type="button">Apply charges</button>
-            <button class="export-csv" type="button">Download job CSV</button>
-            <button class="mark-invoiced" type="button" aria-label="Mark invoice as issued">Mark invoiced</button>
-            <button class="mark-paid" type="button" aria-label="Mark invoice as paid">Mark paid</button>
-          </div>
-        </div>
-        <button class="log-activity" type="button" class="secondary">Refresh activity</button>
-      </div>
-      <div class="job-board"></div>
-
-      <details class="custom-add call-intake" open>
-        <summary>Manual call intake</summary>
-        <div class="intake-header">
-          <div>
-            <h4>Capture a job directly in ticketing</h4>
-            <p class="muted">No preview calls here—dispatch, invoices, and overview will mirror what you enter.</p>
-            <div class="pill-row">
-              <span class="pill">No seed jobs</span>
-              <span class="pill muted-pill">Guided hints</span>
-            </div>
-          </div>
-          <div class="pill muted-pill">Autosaves for offline use</div>
-        </div>
-        <form id="jobForm" class="job-form intake-grid">
-          <label class="field-label">Job ID
-            <div class="field-stack">
-              <input name="id" required placeholder="JOB-2081" />
-              <span class="input-hint">Unique code shared across dispatch and invoicing.</span>
-            </div>
-          </label>
-          <label class="field-label">Customer
-            <div class="field-stack">
-              <input name="customer" required placeholder="ICBC / retail" />
-              <span class="input-hint">Club, retail, or account name.</span>
-            </div>
-          </label>
-          <label class="field-label">Location
-            <div class="field-stack">
-              <input name="location" required placeholder="Highway 1 / 232 exit" />
-              <span class="input-hint">Nearest landmark or cross-street.</span>
-            </div>
-          </label>
-          <label class="field-label">Provider
-            <div class="field-stack">
-              <select name="provider" required></select>
-              <span class="input-hint">Matches the rate sheet used in ticketing.</span>
-            </div>
-          </label>
-          <label class="field-label">ETA
-            <div class="field-stack">
-              <input name="eta" required placeholder="14:25" />
-              <span class="input-hint">24h clock for quick status scans.</span>
-            </div>
-          </label>
-          <label class="field-label">Notes
-            <div class="field-stack">
-              <input name="notes" placeholder="Winch out, debris, etc." />
-              <span class="input-hint">Optional context for the driver and invoice.</span>
-            </div>
-          </label>
-          <button type="submit">Create job</button>
-        </form>
-      </details>
-    </section>
-
-    <section class="card ledger-card">
-      <div class="card-header">
-        <div>
-          <h2>Ledger + audit trail</h2>
-          <p class="muted">CSV downloads and a local database keep billing, dispatch, and audits aligned.</p>
-        </div>
-        <div class="status-pill ledger-status" title="Local database health">Database linking</div>
-      </div>
-      <div class="database-panel"></div>
-      <div class="ledger-actions">
-        <button class="export-csv" type="button">Download active job CSV</button>
-        <button class="sync-ledger" type="button" aria-label="Refresh database stats">Refresh ledger</button>
-      </div>
-    </section>
-
   </main>
-
-  <footer class="footer">Built for field use: supports offline entry, editable pricing, and transparent totals.</footer>
-
   <script src="rates.js"></script>
   <script src="calls.js"></script>
+  <script src="record.js"></script>
   <script src="main.js"></script>
   <script src="gmail.js"></script>
+  <script src="history.js"></script>
+  <script src="account.js"></script>
 </body>
 </html>

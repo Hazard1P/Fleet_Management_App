@@ -4,8 +4,8 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 
 function app() {
-  const context = vm.createContext({document: {addEventListener() {}}, atob, TextDecoder});
-  for (const file of ['rates.js','calls.js','main.js','gmail.js'])
+  const context = vm.createContext({window:{addEventListener() {}}, document: {addEventListener() {}}, atob, TextDecoder});
+  for (const file of ['rates.js','calls.js','record.js','main.js','gmail.js'])
     vm.runInContext(fs.readFileSync(file,'utf8'), context);
   return code => vm.runInContext(code, context);
 }
@@ -50,4 +50,84 @@ test('dispatch fields preserve leading zeros and separate single-colon phone', (
     customer:'Test W',phone:'5555555555',vehicle:'2023 Example',vin:'VIN123',location:'Main St',
     access:'Parking Lot',destination:'Shop',billTo:'Sykes Canada'});
   assert.throws(() => run("parseDispatch('unrelated')"));
+});
+
+test('email updates preserve assignment, original receipt, timing, optional fields and charges', () => {
+  const run = app();
+  run(`const jobs = [];
+    const data = {id:'001', provider:'Sykes', location:'A', vin:'VIN', phone:'555'};
+    const job = saveDispatch(jobs, data, {messageId:'m1',received:10});
+    Object.assign(job, {assignedDriver:'T1', events:[{phase:'Standby',at:20}], revenue:{total:60}});
+    saveDispatch(jobs, {...data,location:'B',phone:''}, {messageId:'m2', received:30});`);
+  assert.equal(run('jobs.length'),1);
+  assert.equal(run('job.location'), 'B');
+  assert.equal(run('job.phone'), '555');
+  assert.equal(run('job.received'),10);
+  assert.equal(run('job.assignedDriver'),'T1');
+  assert.equal(run('job.events[0].at'),20);
+  assert.equal(run('job.revenue.total'),60);
+  assert.throws(() => run("saveDispatch(jobs,data,{messageId:'m1',received:40})"), /Already imported/);
+  assert.throws(() => run("saveDispatch(jobs,data,{messageId:'other',received:29})"), /Older/);
+  assert.equal(run('job.location'),'B');
+});
+
+test('dispatch matching rejects conflicts and preserves distinct leading zeros', () => {
+  const run = app();
+  run("const jobs = [{id:'001', provider:'Sykes', vin:'VIN'}]; const data = {...jobs[0]}");
+  assert.throws(() => run("saveDispatch(jobs,{...data,provider:'PDG'})"), /Provider/);
+  assert.throws(() => run("saveDispatch(jobs,{...data,vin:'OTHER'})"), /VIN/);
+  assert.throws(() => run("saveDispatch(jobs,{...data,id:'1'},{messageId:'m3',data})"), /changed/);
+  run("saveDispatch(jobs,{...data,id:'1'})");
+  assert.equal(run('jobs.length'),2);
+  assert.throws(() => run("parseDispatch('123 001 TOW SYKES::Pickup at A::123 002 TOW SYKES::Pickup at B')"), /Multiple/);
+});
+
+test('saved invoice retains original details and ignores internal messages', () => {
+  const run = app();
+  run(`const job = {id:'007',provider:'BCAA',customer:'Test',location:'Yard'};
+    const lines = [{label:'Tow',subtotal:53.58}];
+    job.revenue = {details:invoiceDetailsFor(job),lines,times:callRows(job)};
+    job.messages = [{text:'Gate code'}];`);
+  assert.equal(run("invoiceChanged(job,lines)"),false);
+  assert.equal(run("'messages' in job.revenue.details"),false);
+  assert.equal(run("invoiceChanged(job,[])"),true);
+  run("job.location='New pickup'");
+  assert.equal(run("invoiceChanged(job,lines)"),true);
+  assert.equal(run("job.revenue.details.location"),'Yard');
+});
+
+test('draft charges stay separate for two calls from one provider', () => {
+  const run = app();
+  run(`document.querySelector=()=>null;
+    document.querySelectorAll=()=>[];
+    state.jobs = [{id:'1',provider:'BCAA'}, {id:'2',provider:'BCAA'}];
+    selectCall('1');
+    state.selection.BCAA = {[defaultRates.BCAA[0].key]:{include:true}};
+    selectCall('2');`);
+  assert.equal(run('calculateTotal().total'),0);
+  run("selectCall('1')");
+  assert.equal(run('calculateTotal().total'),53.58);
+});
+
+test('legacy calls remain billable and finishing a call leaves the fleet unchanged', () => {
+  const run = app();
+  run(`const original = {
+    jobs:[{id:'007',status:'Dispatched',provider:'BCAA',assignedDriver:'T1',
+      revenue:{total:53.58,lines:[],details:{id:'007',provider:'BCAA',assignedDriver:'T1'}}},
+      {id:'008',status:'Awaiting dispatch'}],
+    fleet:[{id:'T1',status:'dispatched',location:'Yard'}]
+  };
+  const localStorage = {getItem:()=>JSON.stringify(original),setItem(){}};
+  document.querySelector=()=>null;
+  document.querySelectorAll=()=>[];
+  document.dispatchEvent=()=>{};
+  class Event {}
+  hydrateState();`);
+  assert.equal(run('state.jobs.every(j=>j.status==="Received")'),true);
+  assert.equal(run('getInvoiceJob().revenue.total'),53.58);
+  assert.equal(run('state.fleet[0].status'),'in_use');
+  run("advanceJob('007','En route'); advanceJob('007','Delivered')");
+  assert.equal(run('getInvoiceJob().status'),'Delivered');
+  assert.equal(run('state.fleet[0].status'),'in_use');
+  assert.equal(run('state.fleet[0].location'),'Yard');
 });

@@ -52,6 +52,7 @@ function elapsed(ms) {
 }
 
 function callRows(job, now = Date.now()) {
+  if (job.status === 'Historical') return [['Email received', new Date(job.received).toISOString()]];
   const t = measure(job, now);
   return [
     ['Call received', job.received ? new Date(job.received).toLocaleString() : 'Unknown'],
@@ -71,7 +72,7 @@ function drawClock() {
   panel.replaceChildren();
   const job = getInvoiceJob();
   if (!job) {
-    panel.textContent = 'Add a call below or import a dispatch to start timing.';
+    panel.textContent = 'Waiting for a call from the office.';
     return;
   }
   const active = job.events?.at(-1)?.phase;
@@ -84,15 +85,39 @@ function drawClock() {
       }
       recordPhase(job, phase);
       persistState();
-      drawClock();
+      renderInvoice();
     };
     buttons.append(button);
   }
   const history = createElement('details');
   history.append(createElement('summary', {textContent: 'Time log'}));
   for (const e of job.events || []) history.append(createElement('p', {textContent: e.phase + ' · ' + new Date(e.at).toLocaleString()}));
-  panel.append(createElement('strong', {textContent: [job.provider, job.location, callDetails(job)].filter(Boolean).join(' · ')}),
-    createElement('div', {id:'ticks'}), buttons, history);
+  const summary = createElement('div', {className:'call-info'});
+  summary.append(createElement('strong', {textContent:[job.provider,
+    active === 'Stop' ? 'Clock stopped' : active || job.status].join(' · ')}));
+  const route = createElement('div', {className:'route'});
+  if (job.phone && /^\+?[0-9 ()-]{7,22}$/.test(job.phone)) {
+    route.append(createElement('a', {href:'tel:' + job.phone.replace(/[^+0-9]/g,''), textContent:'Call ' + job.phone}));
+  }
+  for (const [label,address] of [['Pickup',job.location],['Tow to',job.destination]]) {
+    if (address) route.append(createElement('a', {textContent:label + ' · ' + address, target:'_blank',
+      rel:'noopener noreferrer', href:'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(address)}));
+  }
+  const details = [job.customer, job.eta && 'ETA ' + job.eta, job.access, job.vehicle, job.vin, job.notes, job.reference, job.billTo && 'Bill to ' + job.billTo];
+  summary.append(route, createElement('div', {textContent:details.filter(Boolean).join(' · ')}));
+  if (job.status === 'Historical') {
+    panel.append(summary,createElement('p',{textContent:'Received ' + new Date(job.received).toLocaleString() +
+      ' · Imported from Gmail. Check the original rates and enter actual quantities. No time or charges inferred.'}));
+    return;
+  }
+  for (const button of buttons.children) button.setAttribute('aria-pressed', String(button.textContent === active));
+  const finish = createElement('button', {textContent:'Delivered', disabled:job.status === 'Delivered'});
+  finish.onclick = () => {
+    if (confirm('Finish call ' + job.id + '?')) advanceJob(job.id, 'Delivered');
+  };
+  buttons.append(finish);
+  panel.append(summary, buttons, createElement('div', {id:'ticks'}), history,
+    createElement('a', {href:'#billing', textContent:'Review charges ↓'}));
   const rates = state.rates[job.provider].filter(r => r.timer);
   if (rates.length) {
     const hint = {

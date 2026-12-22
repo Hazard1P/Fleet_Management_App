@@ -1,0 +1,209 @@
+const http = require('node:http');
+const { randomBytes, createHash } = require('node:crypto');
+const { readFileSync, mkdirSync } = require('node:fs');
+const { join } = require('node:path');
+const { OAuth2Client } = require('google-auth-library');
+
+function sessionDigest(value) {
+  return 'sha256:' + createHash('sha256').update(value).digest('hex');
+}
+
+const assets = new Set(['index.html','office.html','operations.html','dispatch.html','styles.css',
+  'main.js','rates.js','calls.js','record.js','gmail.js','account.js','history.js']);
+
+function sqliteStore(database) {
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(database);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS calls (
+      owner TEXT, id TEXT, version INTEGER, body TEXT, PRIMARY KEY(owner,id)
+    );
+    CREATE TABLE IF NOT EXISTS sessions (
+      token TEXT PRIMARY KEY, owner TEXT, email TEXT, expires INTEGER
+    );
+  `);
+  const list = db.prepare('SELECT version,body FROM calls WHERE owner=? AND version>? ORDER BY version');
+  const latest = db.prepare('SELECT COALESCE(MAX(version),0) AS revision FROM calls WHERE owner=?');
+  const get = db.prepare('SELECT version,body FROM calls WHERE owner=? AND id=?');
+  const save = db.prepare('INSERT OR REPLACE INTO calls VALUES(?,?,?,?)');
+  return {
+    close:()=>db.close(),
+    ready:()=>db.prepare('SELECT 1').get(),
+    session:token=>db.prepare('SELECT owner,email FROM sessions WHERE token=? AND expires>?').get(token,Date.now()),
+    login(token,id,claims) {
+      db.prepare('DELETE FROM sessions WHERE token=? OR expires<=?').run(token,Date.now());
+      db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(id,claims.sub,claims.email,Date.now()+86400000);
+    },
+    logout:token=>db.prepare('DELETE FROM sessions WHERE token=?').run(token),
+    sync(owner,since,changes) {
+      let revision = latest.get(owner).revision;
+      if (changes.length) {
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          for (const {call,version} of changes) {
+            const existing = get.get(owner,call.id);
+            const serialized = JSON.stringify(call);
+            if (existing?.body === serialized) continue;
+            if ((existing?.version || 0) !== version) {
+              db.exec('ROLLBACK');
+              return {conflict:call.id};
+            }
+            save.run(owner,call.id,++revision,serialized);
+          }
+          db.exec('COMMIT');
+        } catch (error) { db.exec('ROLLBACK'); throw error; }
+      }
+      return {revision,changes:list.all(owner,since).map(row=>({version:row.version,call:JSON.parse(row.body)}))};
+    },
+  };
+}
+
+function createApp({clientId, origin, database, store, verify, allowed = [], handlerOnly = false}) {
+  const google = new OAuth2Client(clientId);
+  const authenticate = verify || (async idToken =>
+    (await google.verifyIdToken({idToken, audience:clientId})).getPayload());
+  store ||= sqliteStore(database);
+  const cookie = (token, age) => 'fleet=' + token + '; HttpOnly; Path=/; SameSite=Lax; Max-Age=' + age +
+    (origin.startsWith('https:') ? '; Secure' : '');
+
+  const handler = async (req,res) => {
+    res.setHeader('Cache-Control','no-store');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('X-Frame-Options','DENY');
+    function json(code, value = {}) {
+      res.writeHead(code, {'Content-Type':'application/json'});
+      res.end(JSON.stringify(value));
+    }
+    try {
+      const url = new URL(req.url,origin);
+      const path = url.pathname;
+      if (path === '/api/health' && req.method === 'GET') {
+        await store.ready();
+        return json(200,{ok:true});
+      }
+      if (!path.startsWith('/api/')) {
+        const name = path === '/' ? 'index.html' : path.slice(1);
+        if (!assets.has(name)) return json(404);
+        const type = name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html';
+        res.setHeader('Content-Type', type + '; charset=utf-8');
+        return res.end(readFileSync(join(__dirname,name)));
+      }
+      const post = req.method === 'POST';
+      if (!post && req.method !== 'GET') return json(405);
+      let body;
+      if (post) {
+        if (req.headers.origin !== origin) return json(403,{error:'ORIGIN_MISMATCH'});
+        if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json')
+          return json(415,{error:'INVALID_REQUEST'});
+        // Vercel can provide parsed JSON. Local HTTP requests arrive as streams.
+        if (req.body !== undefined) {
+          try {
+            body = typeof req.body === 'string' || Buffer.isBuffer(req.body)
+              ? JSON.parse(req.body.toString()) : req.body;
+          } catch { return json(400,{error:'INVALID_REQUEST'}); }
+          if (JSON.stringify(body).length > 4000000) return json(413);
+        } else {
+          let text = '';
+          req.setEncoding('utf8');
+          for await (const chunk of req) {
+            text += chunk;
+            if (text.length > 4000000) return json(413);
+          }
+          try { body = JSON.parse(text); } catch { return json(400); }
+        }
+      }
+      const rawToken = req.headers.cookie?.match(/(?:^|; *)fleet=([a-f0-9]+)/)?.[1] || '';
+      const token = rawToken ? sessionDigest(rawToken) : '';
+      let user = token ? await store.session(token) : undefined;
+      if (user && allowed.length && !allowed.includes(user.email.toLowerCase())) user = undefined;
+      if (path === '/api/session' && !post) return json(200,{clientId,user});
+      if (path === '/api/login' && post) {
+        if (!clientId || typeof body?.credential !== 'string') return json(400,{error:'INVALID_REQUEST'});
+        let claims;
+        try { claims = await authenticate(body.credential); } catch { return json(401,{error:'GOOGLE_TOKEN'}); }
+        if (!claims?.sub || !claims.email_verified || !claims.email) return json(401,{error:'UNVERIFIED_EMAIL'});
+        if (allowed.length && !allowed.includes(claims.email.toLowerCase())) return json(403,{error:'ACCOUNT_NOT_ALLOWED'});
+        const id = randomBytes(32).toString('hex');
+        await store.login(token,sessionDigest(id),claims);
+        res.setHeader('Set-Cookie',cookie(id,86400));
+        return json(200);
+      }
+      if (path === '/api/logout' && post) {
+        await store.logout(token);
+        res.setHeader('Set-Cookie',cookie('',0));
+        return json(200);
+      }
+      if (!user || !clientId) return json(401);
+      if (path !== '/api/calls') return json(404);
+      const {owner} = user;
+      // A tab opened under a previous account must never write into a new session.
+      if (req.headers['x-fleet-account'] !== owner) return json(401);
+      const since = Number(url.searchParams.get('since') || 0);
+      if (!Number.isSafeInteger(since) || since < 0) return json(400);
+      const changes = post ? body?.changes : [];
+      if (!Array.isArray(changes) || changes.length > 50 || changes.some(item =>
+        typeof item?.call?.id !== 'string' || !item.call.id.trim() || typeof item.call.provider !== 'string' ||
+        !Number.isSafeInteger(item.version))) return json(400);
+      const result = await store.sync(owner,since,changes);
+      if (result.conflict) return json(409,{id:result.conflict});
+      return json(200,result);
+    } catch (error) {
+      // Never include raw database errors, email addresses or tokens in responses.
+      const poolerError = [
+        [/tenant or user not found/i, 'DB_POOLER_USER'],
+        [/password authentication failed/i, 'DB_AUTH'],
+        [/too many connections|max clients|remaining connection slots/i, 'DB_CAPACITY'],
+        [/timeout|timed out|connection terminated/i, 'DB_UNREACHABLE'],
+      ].find(([pattern]) => pattern.test(error.message));
+      const reason = {
+        DATA_MIGRATION_REQUIRED:'DATA_MIGRATION_REQUIRED', DATA_VERIFY_FAILED:'DATA_VERIFY_FAILED',
+        '28P01':'DB_AUTH', '28000':'DB_AUTH', '42501':'DB_PERMISSIONS',
+        '42P01':'DB_SCHEMA', '3F000':'DB_SCHEMA', ENOTFOUND:'DB_HOST',
+        SELF_SIGNED_CERT_IN_CHAIN:'DB_TLS_ISSUER', UNABLE_TO_VERIFY_LEAF_SIGNATURE:'DB_TLS_ISSUER',
+        DEPTH_ZERO_SELF_SIGNED_CERT:'DB_TLS_ISSUER', UNABLE_TO_GET_ISSUER_CERT:'DB_TLS_ISSUER',
+        UNABLE_TO_GET_ISSUER_CERT_LOCALLY:'DB_TLS_ISSUER', CERT_HAS_EXPIRED:'DB_TLS_EXPIRED',
+        CERT_NOT_YET_VALID:'DB_TLS_NOT_YET_VALID',
+        ETIMEDOUT:'DB_UNREACHABLE', ECONNREFUSED:'DB_UNREACHABLE', ENETUNREACH:'DB_UNREACHABLE',
+        ERR_TLS_CERT_ALTNAME_INVALID:'DB_TLS_HOSTNAME', '53300':'DB_CAPACITY',
+      }[error.code] || poolerError?.[1] || 'SERVER_ERROR';
+      console.error('Fleet API failure', reason);
+      const details = {error:reason};
+      if (req.url === '/api/health' && reason.startsWith('DB_TLS_')) {
+        details.trust = store.trustSource || 'system';
+        const commit = process.env.VERCEL_GIT_COMMIT_SHA;
+        if (/^[a-f0-9]{40}$/i.test(commit)) details.build = commit.slice(0,7);
+      }
+      json(500,details);
+    }
+  };
+  if (handlerOnly) return handler;
+  const server = http.createServer(handler);
+  server.on('close',()=>store.close());
+  return server;
+}
+
+function configuredApp(hosted = false) {
+  const port = Number(process.env.PORT || 8000);
+  const dir = process.env.FLEET_DATA_DIR || join(__dirname,'data');
+  const production = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const origin = new URL(process.env.APP_ORIGIN || (hosted && production ? 'https://' + production : 'http://localhost:' + port)).origin;
+  if (!origin.startsWith('https://') && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))
+    throw Error('Use HTTPS for hosted installations.');
+  // Public web client ID, also provided to Google Identity Services via /api/session.
+  const clientId = process.env.GOOGLE_CLIENT_ID ??
+    '10128082876-dqv1u0es8crj7o71s0842l2mp337k2dp.apps.googleusercontent.com';
+  if (origin.startsWith('https:') && !clientId)
+    throw Error('Set GOOGLE_CLIENT_ID before hosting.');
+  const allowed = (process.env.FLEET_ALLOWED_EMAILS || '').toLowerCase().split(',').map(s=>s.trim()).filter(Boolean);
+  if (hosted && (!process.env.DATABASE_URL || !allowed.length || !origin.startsWith('https:')))
+    throw Error('Vercel requires DATABASE_URL, FLEET_ALLOWED_EMAILS and an HTTPS origin.');
+  if (!process.env.DATABASE_URL) mkdirSync(dir,{recursive:true,mode:0o700});
+  const store = process.env.DATABASE_URL ? require('./postgres').hostedDatabase(process.env.DATABASE_URL) : null;
+  return createApp({origin,database:join(dir,'fleet.sqlite'),clientId,allowed,store,handlerOnly:hosted});
+}
+
+if (require.main === module) {
+  const port = Number(process.env.PORT || 8000);
+  configuredApp().listen(port,process.env.HOST || '127.0.0.1',()=>console.log('Fleet server ready on port ' + port));
+}
+module.exports = {createApp, configuredApp, assets};

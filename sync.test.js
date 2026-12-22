@@ -1,0 +1,75 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {createApp} = require('./server');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+async function testSync(t,store) {
+  const origin='http://localhost:8000';
+  const aliceId = require('node:crypto').randomUUID();
+  const server=createApp({origin,store,database:':memory:',clientId:'test',verify:async id=>{
+    if(id==='invalid') throw Error();
+    return {email:id+'@example.invalid',sub:id,email_verified:true};
+  }});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  const url='http://127.0.0.1:'+server.address().port;
+  function request(path,cookie='',owner=aliceId,data) {
+    return fetch(url+'/api/'+path,{method:data?'POST':'GET',
+      headers:{origin,cookie,'X-Fleet-Account':owner,'Content-Type':'application/json'},
+      body:data && JSON.stringify(data)});
+  }
+  assert.equal((await fetch(url+'/api/health')).status,200);
+  const login=async id=>(await request('login','','',{credential:id})).headers.get('set-cookie')?.split(';')[0];
+  assert.equal((await request('calls')).status,401);
+  assert.equal(await login('invalid'),undefined);
+  const alice=await login(aliceId), bob=await login('bob');
+  const write={changes:[{call:{id:'001',provider:'Sykes'},version:0}]};
+  assert.equal((await request('calls',alice,aliceId,write)).status,200);
+  const otherDevice=await login(aliceId);
+  assert.equal((await (await request('calls',otherDevice)).json()).changes[0].call.id,'001');
+  assert.equal((await request('calls',bob,aliceId,write)).status,401);
+  assert.equal((await (await request('calls',bob,'bob')).json()).changes.length,0);
+  write.changes[0].call.customer='change';
+  assert.equal((await request('calls',otherDevice,aliceId,write)).status,409);
+  assert.equal((await (await request('calls?since=1',alice)).json()).changes.length,0);
+  await request('logout',alice,aliceId,{});
+  assert.equal((await request('calls',alice)).status,401);
+  assert.equal((await fetch(url+'/data/fleet.sqlite')).status,404);
+}
+
+test('SQLite account isolation, login, incremental reads, conflict protection and logout',t=>testSync(t));
+
+if (process.env.TEST_POSTGRES_SOCKET) {
+  test('PostgreSQL sync using restricted fleet_app role',async t=>{
+    const config = {
+      host:process.env.TEST_POSTGRES_SOCKET,user:'fleet_app',database:'postgres',
+    };
+    const key = require('node:crypto').randomBytes(32).toString('hex');
+    const store = require('./postgres').postgresStore(config,require('./protection').recordProtection(key));
+    await testSync(t,store);
+    const owner = require('node:crypto').randomUUID();
+    const writes = await Promise.all(['A','B'].map(customer =>
+      store.sync(owner,0,[{version:0,call:{id:'race',customer}}])));
+    assert.equal(writes.filter(r=>r.conflict).length,1);
+    const batch = await store.sync(owner,0,[
+      {version:0,call:{id:'other'}},{version:0,call:{id:'race',customer:'C'}}]);
+    assert.equal(batch.conflict,'race');
+    assert.equal((await store.sync(owner,0,[])).changes.length,1);
+  });
+}
+
+test('historical email groups preserve earliest receipt and latest pickup, skip conflicts and existing calls',()=>{
+  const context=vm.createContext({});
+  vm.runInContext(fs.readFileSync('history.js','utf8'),context);
+  const message=(id,received,vin='V')=>({messageId:id+received,received,
+    data:{id,customer:'Example',location:'Pickup '+received,vin,provider:'BCAA'}});
+  const calls=context.historyCandidates([message('001',2),message('001',1),message('2',3),
+    message('3',4),message('3',5,'other'),{}],[{id:'2'}]);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].id,'001');
+  assert.equal(calls[0].received,1);
+  assert.equal(calls[0].location,'Pickup 2');
+  assert.equal(calls[0].mailIds.length,2);
+  assert.equal(calls[0].revenue,undefined);
+});
