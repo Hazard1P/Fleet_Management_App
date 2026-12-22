@@ -1,4 +1,4 @@
-// One field definition for manual intake, imported calls and operator edits.
+// Shared fields for imported calls and operator edits.
 const callFields = {
   customer:'Customer', phone:'Phone', location:'Pickup', access:'Access / parking',
   destination:'Tow destination', vehicle:'Vehicle', vin:'VIN', eta:'ETA',
@@ -20,6 +20,8 @@ function buildFields(form, job) {
         input.value = current[name];
         return;
       }
+      if (value===current[name]) return;
+      (current.corrections ||= []).push({at:Date.now(),label:title,before:current[name] || '',after:value});
       current[name] = value;
       persistState();
       renderInvoice();
@@ -31,53 +33,25 @@ function buildFields(form, job) {
   }
 }
 
-function postMessageToCall(job, text, author) {
-  if (!job || !text.trim()) return;
-  (job.messages ||= []).push({text:text.trim(), author, at:Date.now()});
-  persistState();
-  showThread(job);
-}
-
-function showThread(job) {
-  const messages = job.messages || [];
-  document.querySelector('#threadTitle').textContent = 'Call messages · ' + messages.length;
-  const thread = document.querySelector('#thread');
-  thread.replaceChildren();
-  for (const entry of messages) {
-    const row = createElement('article');
-    row.append(createElement('small', {textContent:entry.author + ' · ' + new Date(entry.at).toLocaleString()}),
-      createElement('div', {textContent:entry.text}));
-    thread.append(row);
-  }
-  thread.scrollTop = thread.scrollHeight;
-}
-
 function showRecord(job) {
   const panel = document.querySelector('#record');
   if (!panel) return;
   panel.hidden = !job;
   if (!job) return;
   showPhotos(job);
+  showTimeEditor(job);
   const form = document.querySelector('#callFields');
-  const post = document.querySelector('#post');
   if (panel.dataset.call !== job.id) {
     panel.dataset.call = job.id;
     form.replaceChildren();
     buildFields(form,job);
-    post.reset();
     document.querySelector('#saved').textContent = 'Changes save on leaving each field.';
   }
   for (const input of form.elements) {
     if (input !== document.activeElement) input.value = job[input.name] || '';
   }
   form.onsubmit = event => { event.preventDefault(); document.activeElement.blur(); };
-  showThread(job);
-  post.onsubmit = event => {
-    event.preventDefault();
-    postMessageToCall(getInvoiceJob(), post.querySelector('textarea').value,
-      document.querySelector('#clock') ? 'Operator' : 'Office');
-    post.reset();
-  };
+
 }
 
 function invoiceDetailsFor(job) {
@@ -87,6 +61,7 @@ function invoiceDetailsFor(job) {
 
 function invoiceChanged(job, lines) {
   const saved = job.revenue;
+  if (saved && (saved.timeRevision || 0)!==(job.timeRevision || 0)) return true;
   if (saved?.details && Object.entries(invoiceDetailsFor(job)).some(([key,value]) => saved.details[key] !== value)) return true;
   // The first row is the receipt timestamp formatted in the original device's locale.
   if (saved?.times && JSON.stringify(saved.times.slice(1)) !== JSON.stringify(callRows(job).slice(1))) return true;
@@ -140,5 +115,77 @@ window.addEventListener('storage', event => {
   renderInvoice();
   renderJobs();
   renderSnapshot();
-  renderFleet();
 });
+
+function localInputTime(at) {
+  const date=new Date(at);
+  return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,19);
+}
+
+function correctTimes(job,values,now=Date.now()) {
+  const events=job.events || [];
+  if (values.length!==events.length+1 || values.some((at,i)=>
+    !Number.isFinite(at) || at>now || (i && at<values[i-1])))
+    throw Error('Enter valid times in chronological order, up to the present.');
+  const old=[job.received,...events.map(e=>e.at)];
+  if (old.every((at,i)=>values[i]===at)) return false;
+  const labels=['Call received',...events.map(e=>e.phase)];
+  for (const [i,at] of values.entries()) {
+    if (old[i]===at) continue;
+    (job.corrections ||= []).push({at:now,label:labels[i],before:new Date(old[i]).toISOString(),after:new Date(at).toISOString()});
+    if (i===0) job.received=at;
+    else events[i-1].at=at;
+  }
+  job.timeRevision=(job.timeRevision || 0)+1;
+  for (const item of Object.values(job.draft?.[job.provider] || {})) {
+    if (item.fromClock) Object.assign(item,{include:false,qty:0,fromClock:false});
+  }
+  return true;
+}
+
+function showTimeEditor(job) {
+  const form=document.querySelector('#timeFields');
+  const feedback=document.querySelector('#timeFeedback');
+  const log=document.querySelector('#corrections');
+  log.replaceChildren();
+  for (const entry of [...(job.corrections || [])].reverse()) {
+    log.append(createElement('p',{textContent:new Date(entry.at).toLocaleString()+' · '+entry.label+' · '+
+      (entry.before || 'Blank')+' → '+(entry.after || 'Blank')}));
+  }
+  for (const previous of job.previousInvoices || []) {
+    log.append(createElement('p',{textContent:'Previous invoice · '+previous.status+' · '+
+      formatCurrency(previous.invoice.total)+' · Replaced '+new Date(previous.at).toLocaleString()}));
+  }
+  const events=[{phase:'Call received',at:job.received},...(job.events || [])];
+  const key=JSON.stringify([job.id,events]);
+  if (form.dataset.key===key) return;
+  form.dataset.key=key;
+  feedback.textContent='Local device time. Corrections clear copied time charges for review.';
+  form.replaceChildren();
+  const inputs=events.map(event=>{
+    const label=createElement('label',{textContent:event.phase});
+    const input=createElement('input',{type:'datetime-local',step:'1',required:true});
+    if (Number.isFinite(event.at)) input.value=localInputTime(event.at);
+    input.defaultValue=input.value;
+    label.append(input);
+    form.append(label);
+    return input;
+  });
+  form.append(createElement('button',{type:'submit',textContent:'Save corrected times'}));
+  form.onsubmit=event=>{
+    event.preventDefault();
+    const current=getInvoiceJob();
+    if (current.id!==job.id || key!==form.dataset.key) return;
+    const values=inputs.map((input,i)=>input.value===input.defaultValue?events[i].at:new Date(input.value).getTime());
+    try {
+      if (!correctTimes(current,values)) return;
+      state.jobs.sort((a,b)=>b.received-a.received);
+      persistState();
+      renderJobs();
+      renderRateTable();
+      renderSummary();
+      renderInvoice();
+      feedback.textContent='Times corrected. Review time charges and update the invoice if needed.';
+    } catch(error) { feedback.textContent=error.message; }
+  };
+}

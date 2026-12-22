@@ -189,3 +189,42 @@ test('same sender, distinct calls reply to the exact original message and thread
     await assert.rejects(prepare(job,async()=>mail,'Invoice'));
   }
 });
+
+test('call history separates imports, completed work and paid or invoiced work',()=>{
+  const run=app();
+  assert.equal(run("callGroup({status:'Received'})"),'Active');
+  assert.equal(run("callGroup({status:'Historical'})"),'Imported');
+  assert.equal(run("callGroup({status:'Delivered'})"),'Completed');
+  for (const invoiceStatus of ['Paid','Invoiced'])
+    assert.equal(run("callGroup({status:'Delivered',invoiceStatus:'"+invoiceStatus+"'})"),'Invoiced');
+});
+
+test('time corrections preserve saved invoices and invalidate copied charges',()=>{
+  const run=app();
+  run(`const job={received:10,events:[{phase:'En route',at:20},{phase:'Stop',at:50}],
+    provider:'Sykes',draft:{Sykes:{manual:{qty:2},timer:{include:true,qty:3,fromClock:true}}},
+    revenue:{lines:[],total:100}};`);
+  assert.throws(()=>run('correctTimes(job,[10,60,50],100)'));
+  assert.throws(()=>run('correctTimes(job,[10,20,120],100)'));
+  assert.equal(run('job.events[0].at'),20);
+  assert.equal(run('correctTimes(job,[10,30,50],100)'),true);
+  assert.equal(run('job.draft.Sykes.manual.qty'),2);
+  assert.equal(run('job.draft.Sykes.timer.include'),false);
+  assert.equal(run('job.revenue.total'),100);
+  assert.equal(run('invoiceChanged(job,[])'),true);
+  assert.equal(run('job.corrections.length'),1);
+});
+
+test('dispatch mailbox only includes exact incoming sender and outgoing recipient',()=>{
+  const run=app();
+  run(fs.readFileSync('dispatch-mail.js','utf8'));
+  const parse=run('dispatchMessage');
+  const address='Dispatch@rustystowingltd.com';
+  const mail=(name,value,label)=>parse({labelIds:[label],payload:{headers:[{name,value}]}});
+  assert.equal(mail('From','Office <'+address+'>','INBOX').direction,'Received');
+  assert.equal(mail('To',address.toUpperCase(),'SENT').direction,'Sent');
+  assert.equal(mail('From',address+'.example','INBOX'),null);
+  assert.equal(mail('From',address+' <other@example.com>','INBOX'),null);
+  assert.equal(mail('To',address,'DRAFT'),null);
+  assert.equal(mail('To',address,'INBOX'),null);
+});

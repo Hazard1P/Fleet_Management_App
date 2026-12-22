@@ -12,7 +12,7 @@
 <body class="operations">
   <header class="site-header">
     <div><p class="eyebrow">Tonks Towing</p><h1>My call</h1></div>
-    <nav class="nav"><a href="index.html">Home</a><a href="#call">Call</a><a href="#billing">Charges</a><a href="#invoice">Invoice</a></nav>
+    <nav class="nav"><a href="index.html">Home</a><a href="#call">Call</a><a href="#billing">Charges</a><a href="#invoice">Invoice</a><a href="office.html#mail">Messages</a></nav>
   </header>
   <main class="workspace" hidden>
     <section class="card operator" id="call">
@@ -22,24 +22,23 @@
         <button id="stopMail" class="secondary" hidden>Disconnect Gmail</button>
         <small id="historyStatus" role="status">Automatically add calls from received mail and check every minute while open.</small>
       </div>
+      <div id="callFilters" class="filters" aria-label="Call history"></div>
       <div id="callFeed" aria-label="Calls"></div>
       <div id="clock"></div>
       <div id="record" hidden>
-        <section id="photos" hidden aria-label="Vehicle photos"></section>
         <details id="info">
-          <summary>Call details</summary>
+          <summary>View or edit call details</summary>
           <form id="callFields" class="fields"></form>
           <small id="saved" role="status">Changes save on leaving each field.</small>
         </details>
-        <details id="conversation">
-          <summary id="threadTitle">Call messages</summary>
-          <div id="thread" role="log"></div>
-          <form id="post">
-            <label>Message<textarea required maxlength="4000" rows="2" placeholder="Access instructions, changes or questions"></textarea></label>
-            <button>Post to call</button>
-            <small>Saved with this call. Other Google accounts cannot see these messages.</small>
-          </form>
+        <details id="timeEditor">
+          <summary>Call history and time corrections</summary>
+          <form id="timeFields" class="fields"></form>
+          <p id="timeFeedback" role="status"></p>
+          <div id="corrections"></div>
         </details>
+        <section id="photos" hidden aria-label="Vehicle photos"></section>
+
       </div>
     </section>
     <section id="billing" class="card configure-card" hidden>

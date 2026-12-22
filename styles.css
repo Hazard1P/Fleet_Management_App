@@ -572,3 +572,13 @@ input[type="number"], input[type="text"], select {
   .photo-slot { padding:7px; }
   .photo-actions button { font-size:.78rem; padding:3px; }
 }
+#callFilters,#mailFilters { gap:4px; margin:8px 0; }
+:is(#callFilters,#mailFilters) button { margin:0; padding:8px 12px; font-size:.88rem; }
+:is(#callFilters,#mailFilters) [aria-pressed=true] { background:var(--accent); color:var(--bg); }
+#dispatchList { max-height:50vh; overflow:auto; }
+#dispatchList details { border-bottom:1px solid var(--border); }
+#dispatchList strong { display:block; margin-top:4px; }
+#dispatchList p { white-space:pre-wrap; overflow-wrap:anywhere; }
+#openOperator { display:block; margin:16px 0; }
+#timeFields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr)); gap:10px; align-items:end; }
+#corrections { font-size:.86rem; color:var(--muted); max-height:200px; overflow:auto; }

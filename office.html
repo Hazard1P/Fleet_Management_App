@@ -12,111 +12,52 @@
 <body class="office">
   <header class="site-header">
     <div><p class="eyebrow">Tonks Towing</p><h1>Office</h1></div>
-    <nav class="nav"><a href="index.html">Home</a><a href="#fleet">Fleet</a></nav>
+    <nav class="nav"><a href="index.html">Home</a><a href="operations.html">Operator</a><a href="#mail">Messages</a><a href="#calls">Calls</a></nav>
   </header>
   <main class="workspace" hidden>
     <section class="card operator" id="mail">
-      <h2>Communication</h2>
-      <div class="inbox-strip"><button id="updates" hidden></button><span id="syncInfo" role="status">Connect Gmail to import calls automatically and email dispatch.</span></div>
-      <label>Google OAuth web client ID <input id="client" placeholder="…apps.googleusercontent.com"></label>
+      <h2>Dispatch messages</h2>
+      <p>Dispatch@rustystowingltd.com</p>
       <button id="connect">Connect Gmail</button>
       <button id="sync" class="secondary" disabled>Refresh</button>
       <button id="disconnect" class="secondary" disabled>Disconnect</button>
+      <p id="syncInfo" role="status">Connect your signed-in Gmail account to read and send messages.</p>
+      <div id="mailFilters" class="filters" aria-label="Message direction"></div>
+      <div id="dispatchList"></div>
+      <button id="olderMail" hidden class="secondary">Older messages</button>
       <form id="compose">
-        <div class="fields">
-          <label><span id="addressLabel">Dispatch email</span><input id="recipient" type="email" required value="Dispatch@rustystowingltd.com"></label>
-          <label>Include<select id="kind">
-            <option value="message">Message only</option>
-            <option value="update">Call status and times</option>
-            <option value="invoice">Itemized invoice</option>
-          </select></label>
-        </div>
-        <small id="sendingCall"></small>
-        <label>Subject<input id="subject" maxlength="100" placeholder="Optional"></label>
-        <label>Message<textarea id="dispatchText" rows="3" maxlength="4000" placeholder="Write to dispatch…"></textarea></label>
+        <h3 id="composeTitle">New message to dispatch</h3>
+        <button type="button" id="cancelReply" class="secondary" hidden>Cancel reply</button>
+        <label>Subject<input id="subject" maxlength="120" required></label>
+        <label>Message<textarea id="dispatchText" rows="4" maxlength="4000" required></textarea></label>
         <button id="send" disabled>Review and send</button>
+        <p id="mailStatus" role="status"></p>
       </form>
-      <p id="mailStatus" role="status"></p>
-      <details id="exceptions"><summary>Review updates or paste a call</summary>
-        <div id="messages"></div>
-
-        <p id="source"></p>
-        <label>Paste call details or select a message above<textarea id="raw" rows="4"></textarea></label>
-        <button id="linkNote" class="secondary">Add text to selected call messages</button>
-        <button id="parse">Review call</button>
-        <div id="review"></div>
-      </details>
     </section>
-    <section class="card operator">
-      <h2>Call intake</h2>
-      <details id="intake"><summary>New call</summary>
-        <form id="jobForm" class="fields">
-          <label>Call number<input name="id" required></label>
-          <label>Provider<select name="provider" required></select></label>
-          <button type="submit">Create call</button>
-        </form>
-      </details>
-      <label>Current call<select class="job-select" aria-label="Current call"></select></label>
+    <section class="card operator" id="calls">
+      <h2>Calls and history</h2>
+      <div id="callFilters" class="filters" aria-label="Call history"></div>
+      <div id="callFeed"></div>
+      <a id="openOperator" hidden>Open call and invoice →</a>
       <div id="record" hidden>
-        <section id="photos" hidden aria-label="Vehicle photos"></section>
         <details id="info">
-          <summary>Call details</summary>
+          <summary>View or edit call details</summary>
           <form id="callFields" class="fields"></form>
           <small id="saved" role="status">Changes save on leaving each field.</small>
         </details>
-        <details id="conversation">
-          <summary id="threadTitle">Call messages</summary>
-          <div id="thread" role="log"></div>
-          <form id="post">
-            <label>Message<textarea required maxlength="4000" rows="2" placeholder="Access instructions, changes or questions"></textarea></label>
-            <button>Post to call</button>
-            <small>Saved with this call. Other Google accounts cannot see these messages.</small>
-          </form>
+        <details id="timeEditor">
+          <summary>Call history and time corrections</summary>
+          <form id="timeFields" class="fields"></form>
+          <p id="timeFeedback" role="status"></p>
+          <div id="corrections"></div>
         </details>
+        <section id="photos" hidden aria-label="Vehicle photos"></section>
+
       </div>
       <div class="invoice-job"></div>
       <button class="mark-invoiced">Mark invoiced</button>
       <button class="mark-paid secondary">Mark paid</button>
     </section>
-    <section class="card"><h2>Calls</h2><div class="job-board"></div></section>
-    <section class="card">
-      <div class="card-header">
-        <div>
-          <h2>Fleet roster</h2>
-          <p class="muted">Assets, operators, compliance, and readiness.</p>
-        </div>
-        <div class="summary-actions">
-          <button class="clear-roster secondary" type="button">Clear roster</button>
-          <button class="rotate-roster" type="button" class="secondary">Rotate status</button>
-        </div>
-      </div>
-      <div id="fleet"></div>
-      <details class="custom-add">
-        <summary>Add truck and driver</summary>
-        <form id="addFleetForm" class="custom-form two-col">
-          <div class="fleet-form-mode">Add truck and driver</div>
-          <label>Truck ID<input name="id" required placeholder="TRK-45" /></label>
-          <label>Truck type<input name="type" required placeholder="Flatbed / Wrecker / Service" /></label>
-          <label>Driver name<input name="operator" required placeholder="Avery Stone" /></label>
-          <label>Driver contact<input name="contact" placeholder="604-555-1234" /></label>
-          <label>Current location<input name="location" required placeholder="Maple Ridge yard" /></label>
-          <label>Status
-            <select name="status">
-              <option value="available">Available</option>
-              <option value="in_yard">In yard</option>
-              <option value="in_use">In use</option>
-              <option value="on_scene">On scene</option>
-            </select>
-          </label>
-          <label>Compliance tags<input name="compliance" placeholder="CVSE, PPE, First aid" /></label>
-          <div class="form-actions">
-            <button type="submit">Add to roster</button>
-            <button type="button" class="secondary cancel-fleet-edit">Cancel edit</button>
-          </div>
-        </form>
-      </details>
-    </section>
-
   </main>
   <script src="rates.js"></script>
   <script src="calls.js"></script>
@@ -125,6 +66,7 @@
   <script src="main.js"></script>
   <script src="gmail.js"></script>
   <script src="history.js"></script>
+  <script src="dispatch-mail.js"></script>
   <script src="account.js"></script>
 </body>
 </html>

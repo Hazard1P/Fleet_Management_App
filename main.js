@@ -13,112 +13,8 @@ const state = {
   lastSavedAt: null,
 };
 
-const baseFleet = [
-  {
-    id: 'TRK-21',
-    type: 'Flatbed',
-    operator: 'Sam Tonks',
-    contact: '604-000-2100',
-    status: 'in_use',
-    location: 'Maple Ridge yard',
-    compliance: ['CVSE', 'First aid', 'PPE'],
-  },
-  {
-    id: 'TRK-14',
-    type: 'Wrecker',
-    operator: 'Jas Dhaliwal',
-    contact: '604-000-1400',
-    status: 'in_use',
-    location: 'HWY 1 @ 232',
-    compliance: ['CVSE', 'Fall protection'],
-  },
-  {
-    id: 'TRK-7',
-    type: 'Service',
-    operator: 'Leah Campos',
-    contact: '604-000-0700',
-    status: 'in_yard',
-    location: 'Pitt Meadows shop',
-    compliance: ['CVSE', 'Spill kit'],
-  },
-  {
-    id: 'TRK-3',
-    type: 'Motorcycle deck',
-    operator: 'Wei Zhang',
-    contact: '604-000-0300',
-    status: 'on_scene',
-    location: 'Lougheed Hwy',
-    compliance: ['CVSE', 'First aid'],
-  },
-];
-
-const baseJobs = [];
-
 function cloneRates(rates) {
   return JSON.parse(JSON.stringify(rates));
-}
-
-function updateFleetStatus(truckId, status) {
-  const truck = state.fleet.find((t) => t.id === truckId);
-  if (!truck) return;
-  truck.status = status;
-  addActivity(`${truck.id} marked ${status.replace('_', ' ')}`);
-  persistState();
-  renderFleet();
-  renderSnapshot();
-}
-
-function removeFleet(truckId) {
-  const truck = state.fleet.find((t) => t.id === truckId);
-  if (!truck) return;
-  state.fleet = state.fleet.filter((t) => t.id !== truckId);
-  addActivity(`${truck.id} removed from roster`);
-  persistState();
-  renderFleet();
-  renderSnapshot();
-  if (editingTruckId === truckId) resetFleetForm();
-}
-
-function startFleetEdit(truck) {
-  const form = document.querySelector('#addFleetForm');
-  if (!form || !truck) return;
-  editingTruckId = truck.id;
-  form.dataset.mode = 'edit';
-  form.querySelector('input[name="id"]').value = truck.id;
-  form.querySelector('input[name="type"]').value = truck.type;
-  form.querySelector('input[name="operator"]').value = truck.operator;
-  form.querySelector('input[name="contact"]').value = truck.contact;
-  form.querySelector('input[name="location"]').value = truck.location;
-  form.querySelector('select[name="status"]').value = truck.status;
-  form.querySelector('input[name="compliance"]').value = Array.isArray(truck.compliance)
-    ? truck.compliance.join(', ')
-    : truck.compliance || '';
-  const modeLabel = form.querySelector('.fleet-form-mode');
-  const submit = form.querySelector('button[type="submit"]');
-  if (modeLabel) modeLabel.textContent = `Editing ${truck.id}`;
-  if (submit) submit.textContent = 'Save changes';
-}
-
-function resetFleetForm() {
-  const form = document.querySelector('#addFleetForm');
-  if (!form) return;
-  form.reset();
-  form.dataset.mode = 'create';
-  editingTruckId = null;
-  const modeLabel = form.querySelector('.fleet-form-mode');
-  const submit = form.querySelector('button[type="submit"]');
-  if (modeLabel) modeLabel.textContent = 'Add truck and driver';
-  if (submit) submit.textContent = 'Add to roster';
-}
-
-function clearRoster() {
-  if (!state.fleet.length) return;
-  state.fleet = [];
-  addActivity('Roster cleared to start fresh');
-  persistState();
-  renderFleet();
-  renderSnapshot();
-  resetFleetForm();
 }
 
 function loadState() {
@@ -149,7 +45,6 @@ function persistState() {
     };
     if (typeof account !== 'undefined' && account.user) {
       queueSync();
-      localStorage.setItem('fleetRoster:' + account.user.owner, JSON.stringify(state.fleet));
     } else localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     renderDataEntryMeta();
   } catch (err) {
@@ -424,53 +319,67 @@ function renderSummary() {
   });
 }
 
+function callGroup(job) {
+  if (['Invoiced','Paid'].includes(job.invoiceStatus)) return 'Invoiced';
+  if (job.status==='Delivered' || job.status==='Completed' || (job.status==='Historical' && job.revenue)) return 'Completed';
+  return job.status==='Historical' ? 'Imported' : 'Active';
+}
+
+let callFilter;
 function renderJobSelect() {
   const feed = document.querySelector('#callFeed');
-  if (feed) {
-    feed.replaceChildren();
-    if (!state.jobs.length) feed.textContent = 'No calls yet';
-    for (const job of state.jobs) {
-      const row = createElement('button',{className:'secondary'});
-      row.append(createElement('strong',{textContent:[job.id,job.customer,job.provider].filter(Boolean).join(' · ')}),
-        createElement('small',{textContent:[new Date(job.received).toLocaleString(),job.status,job.location].filter(Boolean).join(' · ')}));
-      row.setAttribute('aria-pressed',String(job.id === state.invoiceJobId));
-      row.onclick = ()=>{
-        selectCall(job.id);
+  if (!feed) return;
+  const groups = ['Active','Completed','Invoiced','Imported'];
+  const current = getInvoiceJob();
+  callFilter ||= current ? callGroup(current) : 'Active';
+  const filters = document.querySelector('#callFilters');
+  filters.replaceChildren();
+  feed.replaceChildren();
+  for (const group of groups) {
+    const count = state.jobs.filter(job=>callGroup(job)===group).length;
+    const button = createElement('button',{className:'secondary',textContent:group+' ('+count+')'});
+    button.setAttribute('aria-pressed',String(group===callFilter));
+    button.disabled=!count;
+    button.onclick = ()=>{
+      callFilter=group;
+      const first=state.jobs.find(j=>callGroup(j)===group);
+      if (first && callGroup(getInvoiceJob())!==group) {
+        selectCall(first.id);
         renderInvoice();
-        persistState();
-        feed.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
-        row.setAttribute('aria-pressed','true');
-        document.querySelector('#clock').scrollIntoView({block:'start'});
-      };
-      feed.append(row);
-    }
-    feed.scrollTop = 0;
-  }
-  const selects = document.querySelectorAll('select.job-select');
-  const hasJobs = state.jobs.length > 0;
-  selects.forEach((select) => {
-    select.innerHTML = '';
-    const placeholder = createElement('option', {
-      value: '',
-      textContent: hasJobs ? 'No job linked' : 'No calls yet',
-    });
-    if (!hasJobs) select.appendChild(placeholder);
-    state.jobs.forEach((job) => {
-      const opt = createElement('option', { value: job.id, textContent: [job.id, job.customer, job.status].filter(Boolean).join(' · ') });
-      select.appendChild(opt);
-    });
-    if (state.invoiceJobId) {
-      select.value = state.invoiceJobId;
-    }
-    select.disabled = !hasJobs;
-    select.onchange = (ev) => {
-      selectCall(ev.target.value || state.invoiceJobId);
-      persistState();
-      renderInvoice();
+      }
+      renderJobSelect();
     };
-  });
+    filters.append(button);
+  }
+  const jobs = state.jobs.filter(job=>callGroup(job)===callFilter).sort((a,b)=>b.received-a.received);
+  if (!jobs.length) feed.textContent = 'No '+callFilter.toLowerCase()+' calls';
+  for (const job of jobs) {
+    const row = createElement('button',{className:'secondary'});
+    row.append(createElement('strong',{textContent:[job.id,job.customer,job.provider].filter(Boolean).join(' · ')}),
+      createElement('small',{textContent:[new Date(job.received).toLocaleString(),job.status,job.invoiceStatus,
+        job.revenue && formatCurrency(job.revenue.total),job.location].filter(Boolean).join(' · ')}));
+    row.setAttribute('aria-pressed',String(job.id===state.invoiceJobId));
+    row.onclick = ()=>{
+      selectCall(job.id);
+      renderInvoice();
+      persistState();
+      renderJobSelect();
+      (document.querySelector('#clock') || document.querySelector('#openOperator')).scrollIntoView({block:'start'});
+    };
+    feed.append(row);
+  }
+  const link = document.querySelector('#openOperator');
+  if (link && current) {
+    link.hidden=false;
+    link.href='operations.html?call='+encodeURIComponent(current.id);
+    link.textContent='Open call '+current.id+' and invoice →';
+  }
+}
 
-
+function renderJobs() {
+  const job = getInvoiceJob();
+  if (job) callFilter=callGroup(job);
+  renderJobSelect();
 }
 
 function selectCall(id) {
@@ -547,10 +456,7 @@ function renderInvoice() {
     }
   });
 
-  const jobSelects = document.querySelectorAll('.job-select');
-  jobSelects.forEach((select) => {
-    if (job?.id) select.value = job.id;
-  });
+
 }
 
 function renderSnapshot() {
@@ -559,13 +465,13 @@ function renderSnapshot() {
     container.innerHTML = '';
     const active = state.jobs.filter(j => !['Delivered','Historical'].includes(j.status)).length;
     const delivered = state.jobs.filter((j) => j.status === 'Delivered').length;
-    const readyFleet = state.fleet.filter((f) => f.status === 'available').length;
+    const invoiced = state.jobs.filter(j=>callGroup(j)==='Invoiced').length;
     const revenue = state.jobs.reduce((acc, job) => acc + (job.revenue?.total || 0), 0);
 
     const cards = [
       { label: 'Active jobs', value: active },
       { label: 'Delivered', value: delivered },
-      { label: 'Fleet ready', value: readyFleet },
+      { label: 'Invoiced', value: invoiced },
       { label: 'Projected revenue', value: formatCurrency(revenue) },
     ];
 
@@ -593,8 +499,8 @@ function renderDataEntryMeta() {
         tag: 'Local + offline cache',
       },
       {
-        label: 'Jobs and fleet',
-        value: `${state.jobs.length} jobs · ${state.fleet.length} units`,
+        label: 'Calls',
+        value: `${state.jobs.length} calls`,
         tag: 'Shared across pages',
       },
       {
@@ -613,136 +519,6 @@ function renderDataEntryMeta() {
       );
       container.appendChild(stat);
     });
-  });
-}
-
-function renderFleet() {
-  const containers = document.querySelectorAll('.fleet-roster, #fleet');
-  containers.forEach((container) => {
-    container.innerHTML = '';
-
-    if (!state.fleet.length) {
-      const empty = createElement('div', { className: 'empty-state' });
-      empty.append(
-        createElement('h4', { textContent: 'No trucks on the roster' }),
-        createElement('p', {
-          className: 'muted',
-          textContent: 'Start fresh by adding trucks, drivers, and compliance tags with the form below.',
-        }),
-        createElement('div', { className: 'pill muted-pill', textContent: 'Roster cleared' }),
-      );
-      container.appendChild(empty);
-      return;
-    }
-
-    state.fleet.forEach((truck) => {
-      const row = createElement('div', { className: 'fleet-row' });
-      const statusMap = {
-        available: 'Available',
-        in_use: 'In use',
-        on_scene: 'On scene',
-        in_yard: 'In yard',
-      };
-
-      const statusSelect = createElement('select', { value: truck.status });
-      Object.entries(statusMap).forEach(([value, label]) => {
-        const opt = createElement('option', { value, textContent: label });
-        if (value === truck.status) opt.selected = true;
-        statusSelect.appendChild(opt);
-      });
-      statusSelect.addEventListener('change', (ev) => updateFleetStatus(truck.id, ev.target.value));
-
-      const compliance = Array.isArray(truck.compliance) ? truck.compliance.join(', ') : truck.compliance || 'N/A';
-      const contact = truck.contact ? ` · ${truck.contact}` : '';
-      const actionWrap = createElement('div', { className: 'fleet-actions' });
-      const editBtn = createElement('button', {
-        type: 'button',
-        className: 'secondary small',
-        textContent: 'Edit',
-      });
-      editBtn.addEventListener('click', () => startFleetEdit(truck));
-      const deleteBtn = createElement('button', {
-        type: 'button',
-        className: 'ghost small',
-        textContent: 'Remove',
-      });
-      deleteBtn.addEventListener('click', () => removeFleet(truck.id));
-      actionWrap.append(editBtn, deleteBtn);
-
-      row.append(
-        createElement('div', { className: 'fleet-id', textContent: `${truck.id} · ${truck.type}` }),
-        createElement('div', { textContent: `${truck.operator}${contact}` }),
-        createElement('div', { className: 'muted', textContent: truck.location }),
-        statusSelect,
-        createElement('div', { className: 'muted', textContent: compliance }),
-        actionWrap,
-      );
-      container.appendChild(row);
-    });
-  });
-}
-
-function renderJobs() {
-  const containers = document.querySelectorAll('.job-board');
-  containers.forEach((container) => {
-    container.innerHTML = '';
-    const list = createElement('div', { className: 'job-list' });
-
-    if (!state.jobs.length) {
-      const empty = createElement('div', { className: 'empty-state' });
-      empty.append(
-        createElement('h4', { textContent: 'No active calls yet' }),
-        createElement('p', {
-          className: 'muted',
-          textContent: 'Connect Gmail or create a call manually.',
-        }),
-
-      );
-      list.appendChild(empty);
-    }
-
-    state.jobs.forEach((job) => {
-      const card = createElement('div', { className: 'job-card' });
-      const header = createElement('div', { className: 'job-card-header' });
-      header.append(
-        createElement('strong', { textContent: job.id }),
-        createElement('span', { className: 'badge', textContent: job.status }),
-      );
-      const details = createElement('div', { className: 'job-meta' });
-      details.append(
-        createElement('div', { textContent: `${job.customer} · ${job.provider}` }),
-        createElement('div', { className: 'muted', textContent: [job.location, callDetails(job)].filter(Boolean).join(' · ') }),
-        createElement('div', { className: 'muted', textContent: `ETA ${job.eta}` }),
-        createElement('div', { className: 'muted', textContent: job.notes || 'No notes' }),
-      );
-      const actions = createElement('div', { className: 'job-actions' });
-      const revenue = createElement('div', {
-        className: 'muted',
-        textContent: job.revenue ? `Attached: ${formatCurrency(job.revenue.total)}` : 'No charges attached',
-      });
-      const openCall = createElement('a', {className:'button secondary', textContent:'Open call',
-        href:'operations.html?call=' + encodeURIComponent(job.id)});
-      if (document.querySelector('#clock')) openCall.onclick = event => {
-        event.preventDefault();
-        selectCall(job.id);
-        persistState();
-        renderInvoice();
-        document.querySelector('.operator').scrollIntoView();
-      };
-      const select = createElement('button', {textContent:'View details'});
-      select.onclick = () => {
-        selectCall(job.id);
-        renderJobSelect();
-        renderInvoice();
-        document.querySelector('#info').open = true;
-        document.querySelector('.operator').scrollIntoView();
-      };
-      actions.append(select, openCall, revenue);
-      card.append(header, details, actions);
-      list.appendChild(card);
-    });
-
-    container.append(list);
   });
 }
 
@@ -778,9 +554,10 @@ function attachChargesToJob() {
   if (!lines.length) return alert('Select charges first.');
   if (job.revenue && !confirm('Replace attached charges for ' + job.id + ' and return to Draft?')) return;
   state.invoiceJobId = jobId;
+  if (job.revenue) (job.previousInvoices ||= []).push({invoice:job.revenue,status:job.invoiceStatus,sent:job.invoiceSent,at:Date.now()});
   job.invoiceStatus = 'Draft';
   delete job.invoiceSent;
-  job.revenue = { total, lines, provider: providerUsed, times: callRows(job), details: invoiceDetailsFor(job) };
+  job.revenue = { timeRevision:job.timeRevision || 0, total, lines, provider: providerUsed, times: callRows(job), details: invoiceDetailsFor(job) };
   addActivity(`${job.id} updated with ${formatCurrency(total)} from ${providerUsed}`);
   persistState();
   renderJobs();
@@ -791,6 +568,7 @@ function attachChargesToJob() {
 function updateInvoiceStatus(status) {
   const job = getInvoiceJob();
   if (!job) return;
+  if (!completedCall(job)) return alert('Complete the call first.');
   if (!job.revenue) return alert('Save the invoice before changing its status.');
   if (invoiceChanged(job, calculateTotal().lines)) return alert('Review changes in the operator invoice first.');
   job.invoiceStatus = status;
@@ -846,98 +624,6 @@ function exportCurrentJobCSV() {
 
   addActivity(`${job.id} exported to CSV`);
 }
-
-function wireJobForm() {
-  const form = document.querySelector('#jobForm');
-  if (!form) return;
-  buildFields(form);
-  const providerSelect = form.elements.namedItem("provider");
-  Object.keys(state.rates).forEach((provider) => {
-    const opt = createElement('option', { value: provider, textContent: provider });
-    providerSelect.appendChild(opt);
-  });
-  providerSelect.value = state.provider;
-
-  form.addEventListener('submit', (ev) => {
-    ev.preventDefault();
-    const data = Object.fromEntries(new FormData(form));
-    const job = {
-      ...Object.fromEntries(Object.keys(callFields).map(key => [key,data[key].trim()])),
-      id: data.id.trim(),
-      customer: data.customer.trim(),
-      location: data.location.trim(),
-      provider: data.provider || state.provider,
-      eta: data.eta.trim(),
-      notes: (data.notes || '').trim(),
-      status: 'Received',
-      invoiceStatus: 'Draft',
-      revenue: null,
-    };
-    if (!job.customer || !job.location) return alert("Enter a customer and pickup.");
-    if (!job.id || state.jobs.some(j => j.id === job.id)) return alert('Enter a unique job ID.');
-    job.received = Date.now();
-    state.jobs.unshift(job);
-    selectCall(job.id);
-    addActivity(`${job.id} created for ${job.customer}`);
-    persistState();
-    renderJobs();
-    renderSnapshot();
-    renderJobSelect();
-    renderInvoice();
-    form.reset();
-    document.querySelector("#intake").open = false;
-  });
-}
-
-function wireFleetForm() {
-  const form = document.querySelector('#addFleetForm');
-  if (!form) return;
-  form.dataset.mode = 'create';
-
-  const cancelBtn = form.querySelector('.cancel-fleet-edit');
-  if (cancelBtn) {
-    cancelBtn.addEventListener('click', (ev) => {
-      ev.preventDefault();
-      resetFleetForm();
-    });
-  }
-
-  form.addEventListener('submit', (ev) => {
-    ev.preventDefault();
-    const data = Object.fromEntries(new FormData(form));
-    const compliance = (data.compliance || '')
-      .split(',')
-      .map((c) => c.trim())
-      .filter(Boolean);
-    const truck = {
-      id: data.id.trim(),
-      type: data.type.trim(),
-      operator: data.operator.trim(),
-      contact: (data.contact || '').trim(),
-      status: data.status || 'available',
-      location: data.location.trim(),
-      compliance: compliance.length ? compliance : ['CVSE'],
-    };
-
-    if (form.dataset.mode === 'edit' && editingTruckId) {
-      const idx = state.fleet.findIndex((t) => t.id === editingTruckId);
-      if (idx >= 0) {
-        state.fleet[idx] = truck;
-      } else {
-        state.fleet.unshift(truck);
-      }
-      addActivity(`${truck.id} updated for ${truck.operator}`);
-    } else {
-      state.fleet.unshift(truck);
-      addActivity(`${truck.id} added with ${truck.operator}`);
-    }
-    persistState();
-    renderFleet();
-    renderSnapshot();
-    resetFleetForm();
-  });
-}
-
 
 function wireControls() {
   const resetRatesBtn = document.querySelector('#resetRates');
@@ -1004,21 +690,6 @@ function wireControls() {
     });
   });
 
-  const rotateBtns = document.querySelectorAll('.rotate-roster');
-  rotateBtns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (!state.fleet.length) return;
-      const last = state.fleet.pop();
-      state.fleet.unshift(last);
-      persistState();
-      renderFleet();
-      renderSnapshot();
-    });
-  });
-
-  const clearButtons = document.querySelectorAll('.clear-roster');
-  clearButtons.forEach((btn) => btn.addEventListener('click', () => clearRoster()));
-
   const invoiceStatusButtons = document.querySelectorAll('.mark-invoiced, .mark-paid');
   invoiceStatusButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1061,7 +732,7 @@ function hydrateState() {
       if (["Awaiting dispatch", "Dispatched"].includes(job.status)) job.status = "Received";
     }
     state.invoiceJobId = stored.invoiceJobId || state.jobs[0]?.id || state.invoiceJobId;
-    state.fleet = stored.fleet || cloneRates({ baseFleet }).baseFleet || baseFleet;
+    state.fleet = stored.fleet || [];
     for (const truck of state.fleet) {
       if (truck.status === "dispatched") truck.status = "in_use";
     }
@@ -1070,21 +741,18 @@ function hydrateState() {
     return;
   }
 
-  state.fleet = cloneRates({ baseFleet }).baseFleet || baseFleet;
   state.jobs = [];
   state.invoiceJobId = null;
   state.lastSavedAt = state.lastSavedAt || new Date().toISOString();
 }
 
 function init() {
-  if (account.user) {
-    state.fleet = JSON.parse(localStorage.getItem('fleetRoster:' + account.user.owner) || 'null') || cloneRates(baseFleet);
-  } else hydrateState();
+  if (!account.user) hydrateState();
   const requested = new URLSearchParams(location.search).get('call') ||
     (document.querySelector('#clock') && sessionStorage.getItem('operatorCall'));
   if (requested && state.jobs.some(j => j.id === requested)) {
     state.invoiceJobId = requested;
-    history.replaceState(null, '', location.pathname);
+    if (location.search.includes('call=')) history.replaceState(null, '', location.pathname);
   }
   selectCall(state.invoiceJobId);
 
@@ -1097,9 +765,6 @@ function init() {
   renderJobSelect();
   renderInvoice();
   renderSnapshot();
-  renderFleet();
   renderJobs();
-  wireJobForm();
-  wireFleetForm();
   wireControls();
 }

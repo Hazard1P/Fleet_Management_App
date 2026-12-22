@@ -30,9 +30,9 @@ Sign in with an allowed test account. Confirm that the email at the top matches 
 
 On Android, enable **Background Gmail sync** once to scan previous mail on launch and check recent mail on resume. **Connect Gmail** also allows a manual full scan using the signed-in account. The app searches received and archived messages containing “Pickup at”, excluding sent mail, drafts, spam and trash. It automatically adds recognized calls, newest first. While the page is visible and authorized it checks every minute. The manual connection expires on page changes. Background sync continues independently.
 
-Messages with the same call number are grouped. Existing calls stay intact. Use **Office → Review updates or paste a call** to check updates and ambiguous messages. Verify senders and details before billing. Calls received within 24 hours start as Received. Older calls are Historical. Check the rates in effect on the service date and enter actual quantities.
+Messages with the same call number are grouped. Existing calls stay intact. Check the source Gmail message before editing an existing call. Verify senders and details before billing. Calls received within 24 hours start as Received. Older calls are Historical. Check the rates in effect on the service date and enter actual quantities.
 
-In **Office → Communication**, review the recipient and send a message, call update or saved invoice. Standalone messages default to Dispatch@rustystowingltd.com. Call updates and invoices reply in the original Gmail thread, using the first linked message and its Reply-To address or From address. Verify the final address and subject in the preview. Missing or mismatched source messages block sending. Review the preview before confirming.
+In **Office → Dispatch messages**, connect the signed-in Gmail account. Read Received and Sent messages, reply in the same thread or compose a new email. The recipient is fixed to Dispatch@rustystowingltd.com. Mail refreshes each minute while visible. Operator invoices still reply to the original call email.
 
 ## 4. Make it available on phones
 

@@ -207,8 +207,6 @@ async function startWorkspace() {
     setInterval(syncCalls,10000);
     document.addEventListener('visibilitychange',()=>{ if (!document.hidden) syncCalls(); });
     accountStatus('Calls loaded');
-    const note = document.querySelector('#post small');
-    if (note) note.textContent = 'Private to this Google account. Messages sync across your devices.';
   } else accountStatus('Local mode · Google sign-in is not configured.');
   main.hidden = false;
   init();
