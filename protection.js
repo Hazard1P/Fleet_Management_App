@@ -8,6 +8,7 @@ function configError(code) {
 function databaseTLS(input = process.env.PG_CA_CERT) {
   const ssl = {rejectUnauthorized:true,minVersion:'TLSv1.2'};
   if (!input) return ssl;
+  const roots = getCACertificates('default');
   try {
     let pem = input.trim().replace(/\\r\\n|\\n/g,'\n');
     if (!pem.startsWith('-----BEGIN')) {
@@ -20,7 +21,7 @@ function databaseTLS(input = process.env.PG_CA_CERT) {
       const cert = new X509Certificate(block);
       if (!cert.ca || Date.now() < Date.parse(cert.validFrom) || Date.now() > Date.parse(cert.validTo)) throw Error();
     }
-    ssl.ca = [...getCACertificates('default'),...blocks];
+    ssl.ca = [...roots,...blocks];
     return ssl;
   } catch { throw configError('DB_CA_INVALID'); }
 }

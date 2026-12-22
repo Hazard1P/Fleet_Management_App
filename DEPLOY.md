@@ -27,7 +27,7 @@ Before deploying, follow [the certificate, encryption and migration guide](SECUR
 | Variable | Value |
 | --- | --- |
 | FLEET_DATA_KEY | Required sensitive 64-character hexadecimal encryption key. Back it up first. |
-| PG_CA_CERT | Optional override only. Supabase Root 2021 CA is bundled. |
+| PG_CA_CERT | Leave unset for Supabase. Invalid extra certificates are ignored only for Supabase hosts. The bundled CA and system roots still verify the server. |
 | DATABASE_URL | Private transaction pooler URI from step 1 using the fleet_app role |
 | FLEET_ALLOWED_EMAILS | Comma-separated approved Google addresses including yours |
 | APP_ORIGIN | Optional for the default Vercel domain. For a custom domain use its exact HTTPS origin without a trailing slash. |

@@ -70,14 +70,26 @@ function databaseConfig(connectionString) {
   const url = new URL(connectionString);
   if (!['postgres:','postgresql:'].includes(url.protocol) || url.search)
     throw Error('Use the Postgres pooler URL without query parameters.');
-  const ssl = databaseTLS(process.env.PG_CA_CERT?.trim() || '');
-  if (isSupabase(url.hostname)) {
+  const supabase = isSupabase(url.hostname);
+  let custom = process.env.PG_CA_CERT?.trim() || '';
+  let ssl;
+  try {
+    ssl = databaseTLS(custom);
+  } catch (error) {
+    if (!supabase || error.code !== 'DB_CA_INVALID') throw error;
+    console.warn('Ignoring invalid PG_CA_CERT. Using verified Supabase and system roots.');
+    custom = '';
+    ssl = databaseTLS('');
+  }
+  if (supabase) {
     const pem = require('node:fs').readFileSync(require('node:path').join(__dirname,'certificates/prod-ca-2021.crt'),'utf8');
     const bundled = databaseTLS(pem);
+    if (!bundled.ca) throw Error('Missing Supabase CA');
     if (ssl.ca) ssl.ca.push(bundled.ca.at(-1));
     else ssl.ca = bundled.ca;
   }
-  return {connectionString,ssl};
+  const trustSource = (supabase ? 'supabase' : 'system') + (custom ? '+custom' : '');
+  return {connectionString,ssl,trustSource};
 }
 
 function isSupabase(hostname) {
@@ -86,9 +98,8 @@ function isSupabase(hostname) {
 }
 
 function hostedDatabase(connectionString) {
-  const config = databaseConfig(connectionString);
-  const roots = isSupabase(new URL(connectionString).hostname) ? 'supabase' : 'system';
-  return postgresStore(config,recordProtection(),roots + (process.env.PG_CA_CERT?.trim() ? '+custom' : ''));
+  const {trustSource,...config} = databaseConfig(connectionString);
+  return postgresStore(config,recordProtection(),trustSource);
 }
 
 module.exports = {postgresStore,hostedDatabase,databaseConfig};

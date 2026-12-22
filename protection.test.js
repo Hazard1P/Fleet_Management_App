@@ -81,3 +81,19 @@ test('custom CA supplements the bundled root in the PostgreSQL driver', t=>{
   assert.match(new X509Certificate(ssl.ca.at(-1)).subject,/Supabase Root 2021/);
   assert.equal(ssl.ca.at(-2),process.env.PG_CA_CERT.trim());
 });
+
+test('invalid extra CA leaves Supabase verification intact and fails elsewhere', t => {
+  const {databaseConfig} = require('./postgres');
+  const previous = process.env.PG_CA_CERT;
+  t.after(()=>{ if (previous === undefined) delete process.env.PG_CA_CERT; else process.env.PG_CA_CERT = previous; });
+  process.env.PG_CA_CERT = 'invalid-placeholder';
+  const warn = t.mock.method(console,'warn',()=>{});
+  const url = 'postgresql://aws-0-us-west-2.pooler.supabase.com:6543/postgres';
+  const config = databaseConfig(url);
+  assert.equal(config.trustSource,'supabase');
+  assert.equal(config.ssl.rejectUnauthorized,true);
+  assert.equal(warn.mock.callCount(),1);
+  assert.throws(()=>databaseConfig('postgresql://db.example.org/postgres'),{code:'DB_CA_INVALID'});
+  delete process.env.PG_CA_CERT;
+  assert.deepEqual(config,databaseConfig(url));
+});
