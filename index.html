@@ -3,172 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title> Towing Control Center</title>
-  <link rel="stylesheet" href="styles.css" />
+  <title>Fleet workspace · Towing</title>
+  <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="index">
   <header class="site-header">
-    <div>
-      <p class="eyebrow">Towing</p>
-      <h1>Control Center</h1>
-    </div>
-    <nav class="nav">
-      <a class="active" href="index.html">Overview</a>
-      <a href="operations.html">Ticketing</a>
-      <a href="dispatch.html">Dispatch</a>
-    </nav>
+    <div><p class="eyebrow">Tonks Towing</p><h1>Fleet workspace</h1></div>
+    <nav class="nav"><a href="index.html">Home</a></nav>
   </header>
-
-  <main class="page">
-    <section class="hero">
-      <div>
-        <p class="eyebrow">Fleet-grade visibility</p>
-        <h2>Stay ahead of calls, rates, and readiness</h2>
-        <p class="muted">Jump to ticketing for club-rate accuracy, or open dispatch for live jobs and fleet health. All pages share the same state for a seamless workflow.</p>
-        <div class="hero-actions">
-          <a class="button" href="operations.html">Open ticketing</a>
-          <a class="button secondary" href="dispatch.html">View dispatch</a>
-        </div>
-      </div>
-      <div class="hero-card">
-        <p class="muted">Security</p>
-        <div class="status-pill secure-status" title="Synaptics Systems security posture">Synaptics secure</div>
-        <p class="muted">Hardened by Synaptics Systems stack and replicated offline.</p>
-      </div>
-    </section>
-
+  <main class="workspace">
     <section class="card">
-      <div class="card-header">
-        <div>
-          <h2>Operational snapshot</h2>
-          <p class="muted">Live metrics from dispatch and fleet readiness.</p>
-        </div>
+      <h2>Choose your workspace</h2>
+      <div class="launch">
+        <a href="operations.html"><strong>Operator →</strong>Open a call, track time and prepare an invoice.</a>
+        <a href="dispatch.html"><strong>Office →</strong>Import dispatches, assign trucks and send invoices.</a>
       </div>
-      <div class="snapshot-grid"></div>
     </section>
-
-    <section class="card">
-      <div class="card-header">
-        <div>
-          <h2>Latest charges</h2>
-          <p class="muted">Most recent ticket totals carry across pages. Edit details on the ticketing screen.</p>
-        </div>
-        <a class="button secondary" href="operations.html">Adjust rates</a>
-      </div>
-      <div class="summary-panel"></div>
-    </section>
-
-    <section class="card">
-      <div class="card-header">
-        <div>
-          <h2>Dispatch snapshot</h2>
-          <p class="muted">Live overview of fleet readiness, calls, and revenue.</p>
-        </div>
-        <div class="status-pill secure-status" title="Synaptics Systems security posture">Synaptics secure</div>
-      </div>
-
-      <div class="snapshot-grid"></div>
-    </section>
-
-    <section class="card">
-      <div class="card-header">
-        <h2>Summary</h2>
-        <div class="summary-actions">
-          <button class="recalculate" type="button">Recalculate now</button>
-          <label class="job-link">
-            Attach to job
-            <select class="job-select"></select>
-          </label>
-          <button class="attach-to-job" type="button" class="secondary">Apply to job</button>
-        </div>
-      </div>
-      <div class="fleet-roster"></div>
-    </section>
-
-    <section class="card">
-      <div class="card-header">
-        <div>
-          <h2>Active jobs</h2>
-          <p class="muted">Track dispatch flow from intake to drop-off.</p>
-        </div>
-        <button class="log-activity" type="button" class="secondary">Refresh activity</button>
-      </div>
-      <div class="job-board"></div>
-
-      <details class="custom-add call-intake" open>
-        <summary>Manual call intake</summary>
-        <div class="intake-header">
-          <div>
-            <h4>Log a job without previews</h4>
-            <p class="muted">Start every call fresh; all linked pages sync the new ticket instantly.</p>
-            <div class="pill-row">
-              <span class="pill">No seed data</span>
-              <span class="pill muted-pill">Keyboard-friendly</span>
-            </div>
-          </div>
-          <div class="pill muted-pill">Saves locally as you type</div>
-        </div>
-        <form class="job-form intake-grid">
-          <label class="field-label">Job ID
-            <div class="field-stack">
-              <input name="id" required placeholder="JOB-2081" />
-              <span class="input-hint">Unique code that dispatch, invoicing, and overview all share.</span>
-            </div>
-          </label>
-          <label class="field-label">Customer
-            <div class="field-stack">
-              <input name="customer" required placeholder="ICBC / retail" />
-              <span class="input-hint">Club, retail, or account name for billing alignment.</span>
-            </div>
-          </label>
-          <label class="field-label">Location
-            <div class="field-stack">
-              <input name="location" required placeholder="Highway 1 / 232 exit" />
-              <span class="input-hint">Nearest landmark or cross-street for driver context.</span>
-            </div>
-          </label>
-          <label class="field-label">Provider
-            <div class="field-stack">
-              <select name="provider" required></select>
-              <span class="input-hint">Matches the rate sheet the invoice will use.</span>
-            </div>
-          </label>
-          <label class="field-label">ETA
-            <div class="field-stack">
-              <input name="eta" required placeholder="14:25" />
-              <span class="input-hint">24h clock keeps arrival windows consistent.</span>
-            </div>
-          </label>
-          <label class="field-label">Notes
-            <div class="field-stack">
-              <input name="notes" placeholder="Winch out, debris, etc." />
-              <span class="input-hint">Optional context that will follow the ticket.</span>
-            </div>
-          </label>
-          <button type="submit">Create job</button>
-        </form>
-      </details>
-    </section>
-
-    <section class="card">
-      <div class="card-header">
-        <div>
-          <h2>Fleet roster</h2>
-          <p class="muted">Assets, operators, compliance, and readiness.</p>
-        </div>
-        <div class="summary-actions">
-          <button class="clear-roster secondary" type="button">Clear roster</button>
-          <button class="rotate-roster" type="button" class="secondary">Rotate status</button>
-        </div>
-      </div>
-      <div class="fleet-roster"></div>
-    </section>
-
+    <section class="card"><h2>Fleet overview</h2><div id="snapshot" class="snapshot-grid"></div></section>
   </main>
-
-  <footer class="footer">Built for field use: multi-page workflow, offline state, and Synaptics Systems protection.</footer>
   <script src="rates.js"></script>
   <script src="calls.js"></script>
+  <script src="record.js"></script>
   <script src="main.js"></script>
 </body>
 </html>

@@ -70,6 +70,8 @@ function dispatchJob(jobId, driverId) {
   job.status = job.status === 'Delivered' ? job.status : 'Dispatched';
   driver.status = 'dispatched';
   driver.location = job.location;
+  renderJobSelect();
+  renderInvoice();
   addActivity(`${job.id} assigned to ${driver.id} (${driver.operator})`);
   persistState();
   renderSnapshot();
@@ -410,6 +412,8 @@ function renderRateTable() {
       value: selection.qty || 0,
       className: 'qty',
     });
+    qtyInput.setAttribute('aria-label',rate.label + ' quantity');
+    includeToggle.setAttribute('aria-label',rate.label);
     const qtyLocked = rate.type === 'flat' || rate.type === 'percent';
     qtyInput.placeholder = qtyLocked ? 'n/a' : '0';
     qtyInput.disabled = qtyLocked;
@@ -514,6 +518,7 @@ function calculateTotal(provider = state.provider) {
 
 function renderSummary() {
   const { total, lines } = calculateTotal();
+  showBilling(getInvoiceJob(), lines);
   const containers = document.querySelectorAll('.summary-panel');
   containers.forEach((container) => {
     container.innerHTML = '';
@@ -548,11 +553,11 @@ function renderJobSelect() {
     select.innerHTML = '';
     const placeholder = createElement('option', {
       value: '',
-      textContent: hasJobs ? 'No job linked' : 'Add a job to link charges',
+      textContent: hasJobs ? 'No job linked' : 'No calls yet',
     });
-    select.appendChild(placeholder);
+    if (!hasJobs) select.appendChild(placeholder);
     state.jobs.forEach((job) => {
-      const opt = createElement('option', { value: job.id, textContent: `${job.id} · ${job.customer}` });
+      const opt = createElement('option', { value: job.id, textContent: [job.id, job.customer, job.assignedDriver, job.status].filter(Boolean).join(' · ') });
       select.appendChild(opt);
     });
     if (state.invoiceJobId) {
@@ -566,14 +571,20 @@ function renderJobSelect() {
     };
   });
 
-  const attachBtns = document.querySelectorAll('.attach-to-job');
-  attachBtns.forEach((btn) => {
-    btn.disabled = !hasJobs;
-  });
+
 }
 
 function selectCall(id) {
+  if (state.invoiceJobId !== id) {
+    state.rateFilter = '';
+    state.showSelectedOnly = false;
+    const search = document.querySelector('#rateSearch');
+    if (search) search.value = '';
+    const selected = document.querySelector('#filterSelected');
+    if (selected) selected.checked = false;
+  }
   state.invoiceJobId = id;
+  if (id && document.querySelector('#clock')) sessionStorage.setItem('operatorCall',id);
   const job = getInvoiceJob();
   if (job) {
     state.provider = job.provider;
@@ -590,7 +601,10 @@ function getInvoiceJob() {
 }
 
 function renderInvoice() {
+  document.dispatchEvent(new Event('callchange'));
   drawClock();
+  showRecord(getInvoiceJob());
+  showBilling(getInvoiceJob(), calculateTotal().lines);
   const job = getInvoiceJob();
   if (job && !state.invoiceJobId) state.invoiceJobId = job.id;
 
@@ -640,11 +654,12 @@ function renderInvoice() {
       createElement('span', { className: 'badge', textContent: job.invoiceStatus || 'Draft' }),
     );
 
+    const savedCall = job.revenue?.details || job;
     const details = createElement('div', { className: 'job-meta' });
     details.append(
-      createElement('div', { textContent: `${job.customer} · ${job.provider}` }),
-      createElement('div', { className: 'muted', textContent: [job.location, callDetails(job)].filter(Boolean).join(' · ') }),
-      createElement('div', { className: 'muted', textContent: job.assignedDriver ? `Driver: ${job.assignedDriver}` : 'No driver assigned' }),
+      createElement('div', { textContent: `${savedCall.customer} · ${job.provider}` }),
+      createElement('div', { className: 'muted', textContent: [savedCall.location, callDetails(savedCall)].filter(Boolean).join(' · ') }),
+      createElement('div', { className: 'muted', textContent: savedCall.assignedDriver ? `Driver: ${savedCall.assignedDriver}` : 'No driver assigned' }),
     );
 
     const revenueRow = createElement('div', { className: 'summary-line' });
@@ -669,7 +684,7 @@ function renderSnapshot() {
   const containers = document.querySelectorAll('#snapshot');
   containers.forEach((container) => {
     container.innerHTML = '';
-    const active = state.jobs.length;
+    const active = state.jobs.filter(j => j.status !== 'Delivered').length;
     const delivered = state.jobs.filter((j) => j.status === 'Delivered').length;
     const awaitingDispatch = state.jobs.filter((j) => j.status === 'Awaiting dispatch').length;
     const readyFleet = state.fleet.filter((f) => f.status === 'available').length;
@@ -678,7 +693,7 @@ function renderSnapshot() {
 
     const cards = [
       { label: 'Active jobs', value: active },
-      { label: 'Delivered today', value: delivered },
+      { label: 'Delivered', value: delivered },
       { label: 'Awaiting dispatch', value: awaitingDispatch },
       { label: 'Fleet ready', value: readyFleet },
       { label: 'Out on calls', value: dispatched },
@@ -902,7 +917,24 @@ function renderJobs() {
         className: 'muted',
         textContent: job.revenue ? `Attached: ${formatCurrency(job.revenue.total)}` : 'No charges attached',
       });
-      actions.append(nextButton, revenue);
+      const openCall = createElement('a', {className:'button secondary', textContent:'Open call',
+        href:'operations.html?call=' + encodeURIComponent(job.id)});
+      if (document.querySelector('#clock')) openCall.onclick = event => {
+        event.preventDefault();
+        selectCall(job.id);
+        persistState();
+        renderInvoice();
+        document.querySelector('.operator').scrollIntoView();
+      };
+      const select = createElement('button', {textContent:'View details'});
+      select.onclick = () => {
+        selectCall(job.id);
+        renderJobSelect();
+        renderInvoice();
+        document.querySelector('#info').open = true;
+        document.querySelector('.operator').scrollIntoView();
+      };
+      actions.append(select, openCall, nextButton, revenue);
       card.append(header, details, actions);
       list.appendChild(card);
     });
@@ -928,6 +960,7 @@ function advanceJob(jobId, target) {
       persistState();
     }
   }
+  renderJobSelect();
   renderInvoice();
   renderRateTable();
   renderSummary();
@@ -952,7 +985,7 @@ function attachChargesToJob(selectEl) {
   if (job.revenue && !confirm('Replace attached charges for ' + job.id + ' and return to Draft?')) return;
   state.invoiceJobId = jobId;
   job.invoiceStatus = 'Draft';
-  job.revenue = { total, lines, provider: providerUsed, times: callRows(job) };
+  job.revenue = { total, lines, provider: providerUsed, times: callRows(job), details: invoiceDetailsFor(job) };
   addActivity(`${job.id} updated with ${formatCurrency(total)} from ${providerUsed}`);
   persistState();
   renderJobs();
@@ -963,7 +996,8 @@ function attachChargesToJob(selectEl) {
 function updateInvoiceStatus(status) {
   const job = getInvoiceJob();
   if (!job) return;
-  if (!job.revenue) return alert('Apply charges before marking this invoice.');
+  if (!job.revenue) return alert('Save the invoice before changing its status.');
+  if (invoiceChanged(job, calculateTotal().lines)) return alert('Review changes in the operator invoice first.');
   job.invoiceStatus = status;
   addActivity(`${job.id} marked ${status.toLowerCase()}`);
   persistState();
@@ -976,21 +1010,23 @@ function exportCurrentJobCSV() {
   const job = getInvoiceJob();
   if (!job) return;
 
-  const revenue = job.revenue || calculateTotal(job.provider || state.provider);
+  if (!job.revenue) return;
+  const revenue = job.revenue;
   const lines = revenue.lines?.length
     ? revenue.lines
     : [{ label: 'No charges attached', qty: 0, amount: 0, subtotal: 0, type: 'flat' }];
 
+  const details = revenue.details || job;
   const rows = [
     ['Job ID', job.id],
-    ['Customer', job.customer],
-    ['Provider', job.provider],
-    ['Location', job.location],
-    ['Dispatch', callDetails(job)],
+    ['Customer', details.customer],
+    ['Provider', details.provider],
+    ['Location', details.location],
+    ...Object.entries(callFields).filter(([key]) => !['customer','location','eta','notes'].includes(key)).map(([key,label]) => [label, details[key] || '']),
     ...(revenue.times || callRows(job)),
-    ['ETA', job.eta],
-    ['Notes', job.notes || ''],
-    ['Assigned driver', job.assignedDriver || 'Unassigned'],
+    ['ETA', details.eta],
+    ['Notes', details.notes || ''],
+    ['Assigned driver', details.assignedDriver || 'Unassigned'],
     ['Invoice status', job.invoiceStatus || 'Draft'],
     [],
     ['Line item', 'Qty', 'Unit price', 'Subtotal'],
@@ -1020,6 +1056,7 @@ function exportCurrentJobCSV() {
 function wireJobForm() {
   const form = document.querySelector('#jobForm');
   if (!form) return;
+  buildFields(form);
   const providerSelect = form.elements.namedItem("provider");
   Object.keys(state.rates).forEach((provider) => {
     const opt = createElement('option', { value: provider, textContent: provider });
@@ -1031,6 +1068,7 @@ function wireJobForm() {
     ev.preventDefault();
     const data = Object.fromEntries(new FormData(form));
     const job = {
+      ...Object.fromEntries(Object.keys(callFields).map(key => [key,data[key].trim()])),
       id: data.id.trim(),
       customer: data.customer.trim(),
       location: data.location.trim(),
@@ -1042,6 +1080,7 @@ function wireJobForm() {
       invoiceStatus: 'Draft',
       revenue: null,
     };
+    if (!job.customer || !job.location) return alert("Enter a customer and pickup.");
     if (!job.id || state.jobs.some(j => j.id === job.id)) return alert('Enter a unique job ID.');
     job.received = Date.now();
     state.jobs.unshift(job);
@@ -1055,6 +1094,7 @@ function wireJobForm() {
     renderDispatchTasks();
     renderWorkflowBoard();
     form.reset();
+    document.querySelector("#intake").open = false;
   });
 }
 
@@ -1125,6 +1165,7 @@ function wireControls() {
   const clearSelectionBtn = document.querySelector('#clearSelection');
   if (clearSelectionBtn) {
     clearSelectionBtn.addEventListener('click', () => {
+      if (!confirm('Clear draft charges for ' + state.invoiceJobId + '? Saved invoices stay unchanged.')) return;
       state.selection[state.provider] = {};
       persistState();
       renderRateTable();
@@ -1245,7 +1286,14 @@ function hydrateState() {
 
 function init() {
   hydrateState();
+  const requested = new URLSearchParams(location.search).get('call') ||
+    (document.querySelector('#clock') && sessionStorage.getItem('operatorCall'));
+  if (requested && state.jobs.some(j => j.id === requested)) {
+    state.invoiceJobId = requested;
+    history.replaceState(null, '', location.pathname);
+  }
   selectCall(state.invoiceJobId);
+
   if (document.querySelector('#clock')) setInterval(tick, 1000);
   if (!state.activity.length) addActivity('System ready with Synaptics Systems hardening');
   renderProviderOptions();
