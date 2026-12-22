@@ -20,11 +20,40 @@
   </header>
 
   <main class="layout page">
+    <section class="card operator">
+      <div class="card-header">
+        <h2>Call clock</h2>
+        <select class="job-select" aria-label="Active call"></select>
+      </div>
+      <div id="clock"></div>
+      <details id="mail">
+        <summary>Dispatch inbox &amp; email invoices</summary>
+        <p>Review incoming dispatches before saving. This device stores call details locally.</p>
+        <label>Google OAuth web client ID <input id="client" placeholder="…apps.googleusercontent.com"></label>
+        <button id="connect">Connect Gmail</button>
+        <button id="sync" disabled>Refresh inbox</button>
+        <button id="disconnect" disabled>Disconnect</button>
+        <p id="mailStatus" role="status"></p>
+        <div id="messages"></div>
+        <label>Paste dispatch or select a message above<textarea id="raw" rows="4"></textarea></label>
+        <button id="parse">Review dispatch</button>
+        <div id="review"></div>
+        <h3>Send current call</h3>
+        <label>Recipient <input id="recipient" type="email" required></label>
+        <label>Message
+          <select id="kind">
+            <option value="update">Current status and times</option>
+            <option value="invoice">Itemized invoice from applied charges</option>
+          </select>
+        </label>
+        <button id="send" disabled>Review and send</button>
+      </details>
+    </section>
     <section class="card configure-card">
       <div class="card-header">
         <div>
           <h2>Configure ticket</h2>
-          <p class="muted">Condensed layout with quick filters so the rate sheet stays tidy alongside the rest of the page.</p>
+          <p class="muted" id="guidance"></p>
           <div class="pill-row">
             <span class="pill">Compact view</span>
             <span class="pill muted-pill">Scroll-friendly</span>
@@ -187,6 +216,9 @@
 
   <footer class="footer">Built for field use: supports offline entry, editable pricing, and transparent totals.</footer>
 
+  <script src="rates.js"></script>
+  <script src="calls.js"></script>
   <script src="main.js"></script>
+  <script src="gmail.js"></script>
 </body>
 </html>

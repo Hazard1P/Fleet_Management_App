@@ -1,85 +1,3 @@
-const defaultRates = {
-  BCAA: [
-    { key: 'tow', label: 'Tow', amount: 52.53, type: 'flat' },
-    { key: 'service', label: 'Service', amount: 47.94, type: 'flat' },
-    { key: 'dollies', label: 'Dollies', amount: 30.6, type: 'flat' },
-    { key: 'km_tow_service', label: 'Km tow / Service', amount: 2.64, type: 'per_km' },
-    { key: 'km_plus_after_5', label: 'Km Plus after 5', amount: 2.85, type: 'per_km' },
-    { key: 'km_reg_after_5', label: 'Km Reg after 5', amount: 2.85, type: 'per_km' },
-    { key: 'hwy_rush', label: 'Hwy Rush 6:30–9:30 / 3:30–6:30', amount: 14.25, type: 'flat' },
-    { key: 'tire_change_and_tow', label: 'Tire change and Tow', amount: 13.25, type: 'flat' },
-    { key: 'recovery_basic_qtr', label: 'Recovery beyond basic per 1/4 hr', amount: 19.08, type: 'per_unit' },
-    { key: 'bridge_crossing', label: 'Bridge crossing am–pm', amount: 4.25, type: 'flat' },
-    { key: 'underground', label: 'Underground', amount: 19.08, type: 'flat' },
-    { key: 'key_release', label: 'Key and Release', amount: 14.25, type: 'flat' },
-    { key: 'tow_and_recovery', label: 'Tow and Recovery', amount: 83.14, type: 'flat' },
-    { key: 'motorcycle_hookup', label: 'Motorcycle hookup (Deck only)', amount: 23.63, type: 'flat' },
-    { key: 'deck_rate', label: 'Deck rate', amount: 39.15, type: 'flat' },
-    { key: 'rv_tire_change', label: 'RV tire change surcharge', amount: 13.63, type: 'flat' },
-    { key: 'heavy_truck', label: 'Heavy truck surcharge', amount: 53.6, type: 'flat' },
-    { key: 'tc_tow', label: 'TC Tow, 1-tons, Loaded 3/4 ton', amount: 36.4, type: 'flat' },
-    { key: 'km_after_5', label: 'Km after 5', amount: 2.85, type: 'per_km' },
-    { key: 'ta_tow', label: 'TA Tow, Motorhomes 24–29 ft', amount: 89.76, type: 'flat' },
-    { key: 'km_at_9', label: 'Km at 9', amount: 3.7, type: 'per_km' },
-    { key: 'tz_motorhomes', label: 'TZ Motorhomes over 30 ft per hr', amount: 200.0, type: 'per_hour' },
-    { key: 'tandem_beyond_first_hour', label: 'Tandem beyond 1st hr (per 15 min)', amount: 50.0, type: 'per_unit' },
-    { key: 'cash_call_retention', label: 'Cash call Tow / Service Ret. –10%', amount: 0, type: 'flat' },
-    { key: 'bonus', label: 'Bonus', amount: 5.5, type: 'flat' },
-    { key: 'late_night', label: 'Late night calls 11 pm–6 am', amount: 12.5, type: 'flat' },
-    { key: 'fuel_surcharge_21', label: 'Fuel surcharge 21%', amount: 0.21, type: 'percent' },
-    { key: 'fuel_surcharge_25', label: 'Fuel surcharge 25%', amount: 0.25, type: 'percent' },
-  ],
-  PDG: [
-    { key: 'tow', label: 'Tow', amount: 65.0, type: 'flat' },
-    { key: 'service', label: 'Service', amount: 65.0, type: 'flat' },
-    { key: 'dollies_or_deck', label: 'Dollies or Deck', amount: 45.0, type: 'flat' },
-    { key: 'km_after_3', label: 'Km after 3', amount: 2.75, type: 'per_km' },
-    { key: 'recovery', label: 'Recovery', amount: 65.0, type: 'flat' },
-    { key: 'recovery_after_20', label: 'Recovery after 20 min (per min)', amount: 1.5, type: 'per_unit' },
-    { key: 'underground', label: 'Underground', amount: 25.0, type: 'flat' },
-    { key: 'second_service', label: '2nd service on 1st call', amount: 32.5, type: 'flat' },
-    { key: 'cancelled_dispatched', label: 'Cancelled after dispatched', amount: 20.0, type: 'flat' },
-    { key: 'bridge_peak', label: 'Bridge 6–9:30am / 3–6:30pm', amount: 21.0, type: 'flat' },
-    { key: 'goa', label: 'GOA (No Km)', amount: 60.0, type: 'flat' },
-    { key: 'highway_premium', label: 'Highway premium', amount: 25.0, type: 'flat' },
-    { key: 'ev_premium', label: 'Electric vehicle premium', amount: 100.0, type: 'flat' },
-    { key: 'after_hours', label: 'After hours premium', amount: 20.0, type: 'flat' },
-    { key: 'fuel_surcharge_21', label: 'Fuel surcharge 21%', amount: 0.21, type: 'percent' },
-    { key: 'fuel_surcharge_25', label: 'Fuel surcharge 25%', amount: 0.25, type: 'percent' },
-  ],
-  Sykes: [
-    { key: 'tow_recovery_15', label: 'Tow or Recovery up to 15 min', amount: 58.0, type: 'flat' },
-    { key: 'service', label: 'Service', amount: 50.0, type: 'flat' },
-    { key: 'dollies', label: 'Dollies', amount: 35.0, type: 'flat' },
-    { key: 'km_after_5', label: 'Km after 5', amount: 2.65, type: 'per_km' },
-    { key: 'deck_premium', label: 'Deck request premium', amount: 65.0, type: 'flat' },
-    { key: 'standby_winch', label: 'Standby / Winch per hr', amount: 82.0, type: 'per_hour' },
-    { key: 'driveshaft', label: 'Driveshaft', amount: 65.0, type: 'flat' },
-    { key: 'extra_service', label: 'Extra service', amount: 25.0, type: 'flat' },
-    { key: 'md_tow', label: 'MD Tow (≥ 2700 kg curb weight)', amount: 88.0, type: 'flat' },
-    { key: 'md_km_after_5', label: 'Km after 5 > 2700 kg', amount: 3.0, type: 'per_km' },
-    { key: 'hd_tow_per_hr', label: 'Heavy Tow per hr', amount: 185.0, type: 'per_hour' },
-    { key: 'cancel_under_10', label: 'Cancelled under 10 min', amount: 20.0, type: 'flat' },
-    { key: 'cancel_over_10', label: 'Cancelled over 10 min', amount: 55.0, type: 'flat' },
-    { key: 'underground', label: 'Underground', amount: 45.0, type: 'flat' },
-    { key: 'underground_peak', label: 'Underground service 6–9:30am / 2:30–6:30pm', amount: 115.0, type: 'flat' },
-    { key: 'luxury_service', label: 'Luxury service (Lexus, Porsche)', amount: 120.0, type: 'flat' },
-    { key: 'secondary_accident', label: 'Secondary accident hookup', amount: 210.0, type: 'flat' },
-    { key: 'tender', label: 'Tender', amount: 82.0, type: 'flat' },
-    { key: 'ev_premium', label: 'Electric vehicle premium', amount: 115.0, type: 'flat' },
-    { key: 'fuel_surcharge_21', label: 'Fuel surcharge 21%', amount: 0.21, type: 'percent' },
-    { key: 'fuel_surcharge_25', label: 'Fuel surcharge 25%', amount: 0.25, type: 'percent' },
-  ],
-  ParkAndFly: [
-    { key: 'lot_move', label: 'Lot move', amount: 55.0, type: 'flat' },
-    { key: 'dollies', label: 'Dollies', amount: 40.0, type: 'flat' },
-    { key: 'service', label: 'Service', amount: 45.0, type: 'flat' },
-    { key: 'lot_to_lot', label: 'Tow from one lot to another lot', amount: 65.0, type: 'flat' },
-    { key: 'fuel_surcharge_21', label: 'Fuel surcharge 21%', amount: 0.21, type: 'percent' },
-    { key: 'fuel_surcharge_25', label: 'Fuel surcharge 25%', amount: 0.25, type: 'percent' },
-  ],
-};
-
 const STORAGE_KEY = 'tonks_towing_shared_state_v1';
 
 const state = {
@@ -286,7 +204,7 @@ function renderDispatchTasks() {
     const meta = createElement('div', { className: 'task-meta' });
     meta.append(
       createElement('div', { textContent: `${job.customer} · ${job.provider}` }),
-      createElement('div', { className: 'muted', textContent: job.location }),
+      createElement('div', { className: 'muted', textContent: [job.location, callDetails(job)].filter(Boolean).join(' · ') }),
       createElement('div', { className: 'muted', textContent: `ETA ${job.eta}` }),
       createElement('div', { className: 'muted', textContent: job.notes || 'No notes' }),
     );
@@ -342,7 +260,7 @@ function persistState() {
     state.lastSavedAt = new Date().toISOString();
     const payload = {
       provider: state.provider,
-      rates: state.rates,
+      sheetVersion: 202611,
       selection: state.selection,
       rateFilter: state.rateFilter,
       showSelectedOnly: state.showSelectedOnly,
@@ -356,6 +274,10 @@ function persistState() {
     renderDataEntryMeta();
   } catch (err) {
     console.warn('Unable to persist shared state', err);
+    if (!document.querySelector('#storageError')) {
+      document.body.prepend(createElement('p', {id:'storageError', role:'alert',
+        textContent:'Storage failed. Recent changes are unsaved. Export your invoice before leaving.'}));
+    }
   }
 }
 
@@ -382,7 +304,8 @@ function formatTimestamp(timestamp) {
 }
 
 function escapeCsv(value) {
-  const stringValue = value === null || value === undefined ? '' : String(value);
+  const raw = String(value ?? '');
+  const stringValue = /^\s*[=+@-]/.test(raw) ? "'" + raw : raw;
   if (/[",\n]/.test(stringValue)) {
     return `"${stringValue.replace(/"/g, '""')}"`;
   }
@@ -397,7 +320,7 @@ function getSelection(provider, key) {
 function setSelection(provider, key, update) {
   if (!state.selection[provider]) state.selection[provider] = {};
   const current = getSelection(provider, key);
-  state.selection[provider][key] = { ...current, ...update };
+  state.selection[provider][key] = { ...current, fromClock:false, ...update };
   persistState();
 }
 
@@ -417,15 +340,25 @@ function renderProviderOptions() {
     if (provider === state.provider) opt.selected = true;
     select.appendChild(opt);
   });
-  select.addEventListener('change', (ev) => {
+  select.disabled = Boolean(getInvoiceJob());
+  select.title = select.disabled ? 'Provider follows the selected call' : '';
+  select.onchange = (ev) => {
     state.provider = ev.target.value;
     persistState();
     renderRateTable();
     renderSummary();
-  });
+  };
 }
 
 function renderRateTable() {
+  const guidance = document.querySelector('#guidance');
+  if (guidance) guidance.textContent = ({
+    BCAA: 'Schedule A · Nov 1, 2026 · Richmond incl. Sea Island. Enter only one-way km beyond 5. Cash calls use retail less 10% separately.',
+    Sykes: 'Use curb weight. Enter km beyond 5. Start at Lansdowne Mall west of 5 Rd, otherwise the yard to the east.',
+    PDG: 'Km start at Lansdowne. Enter only km beyond 3.',
+    Assistenza: 'Km start at Lansdowne. Enter km beyond 3. MD 3001–6000 kg, HD over 6001 kg.',
+    AXA: 'Km start at Lansdowne. Enter km beyond 5. MD 3001–6000 kg, HD over 6001 kg.',
+  })[state.provider] || 'Verify distance and class before applying charges.';
   const container = document.querySelector('#rateTable');
   if (!container) return;
   container.innerHTML = '';
@@ -473,7 +406,7 @@ function renderRateTable() {
     const qtyInput = createElement('input', {
       type: 'number',
       min: '0',
-      step: '0.01',
+      step: 'any',
       value: selection.qty || 0,
       className: 'qty',
     });
@@ -492,7 +425,7 @@ function renderRateTable() {
 
     includeToggle.addEventListener('change', () => {
       const include = includeToggle.checked;
-      const currentQty = Number(qtyInput.value) || 0;
+      const currentQty = Math.max(0, Number(qtyInput.value) || 0);
       const needsUnit = qtyLocked && include && currentQty === 0;
       const qty = include ? (needsUnit ? 1 : currentQty || 1) : 0;
       qtyInput.value = qty;
@@ -594,7 +527,7 @@ function renderSummary() {
       const row = createElement('div', { className: 'summary-line' });
       const lhs = line.type === 'percent'
         ? line.label
-        : `${line.label} ${line.type === 'flat' ? '' : `× ${line.qty}`}`.trim();
+        : `${line.label} ${line.type === 'flat' ? '' : `× ${Number(line.qty.toFixed(6))}`}`.trim();
       row.append(
         createElement('span', { textContent: lhs }),
         createElement('strong', { textContent: formatCurrency(line.subtotal) }),
@@ -627,7 +560,7 @@ function renderJobSelect() {
     }
     select.disabled = !hasJobs;
     select.onchange = (ev) => {
-      state.invoiceJobId = ev.target.value || state.invoiceJobId;
+      selectCall(ev.target.value || state.invoiceJobId);
       persistState();
       renderInvoice();
     };
@@ -639,12 +572,25 @@ function renderJobSelect() {
   });
 }
 
+function selectCall(id) {
+  state.invoiceJobId = id;
+  const job = getInvoiceJob();
+  if (job) {
+    state.provider = job.provider;
+    state.selection = job.draft ||= {};
+  }
+  renderProviderOptions();
+  renderRateTable();
+  renderSummary();
+}
+
 function getInvoiceJob() {
   const job = state.jobs.find((j) => j.id === state.invoiceJobId);
   return job || state.jobs[0] || null;
 }
 
 function renderInvoice() {
+  drawClock();
   const job = getInvoiceJob();
   if (job && !state.invoiceJobId) state.invoiceJobId = job.id;
 
@@ -697,7 +643,7 @@ function renderInvoice() {
     const details = createElement('div', { className: 'job-meta' });
     details.append(
       createElement('div', { textContent: `${job.customer} · ${job.provider}` }),
-      createElement('div', { className: 'muted', textContent: job.location }),
+      createElement('div', { className: 'muted', textContent: [job.location, callDetails(job)].filter(Boolean).join(' · ') }),
       createElement('div', { className: 'muted', textContent: job.assignedDriver ? `Driver: ${job.assignedDriver}` : 'No driver assigned' }),
     );
 
@@ -708,6 +654,9 @@ function renderInvoice() {
     );
 
     container.append(header, details, revenueRow);
+    for (const line of job.revenue?.lines || []) {
+      container.append(createElement('div', {textContent: line.label + ' × ' + Number(line.qty.toFixed(6)) + ' · ' + formatCurrency(line.subtotal)}));
+    }
   });
 
   const jobSelects = document.querySelectorAll('.job-select');
@@ -938,7 +887,7 @@ function renderJobs() {
       const details = createElement('div', { className: 'job-meta' });
       details.append(
         createElement('div', { textContent: `${job.customer} · ${job.provider}` }),
-        createElement('div', { className: 'muted', textContent: job.location }),
+        createElement('div', { className: 'muted', textContent: [job.location, callDetails(job)].filter(Boolean).join(' · ') }),
         createElement('div', { className: 'muted', textContent: `ETA ${job.eta}` }),
         createElement('div', { className: 'muted', textContent: job.notes || 'No notes' }),
         createElement('div', {
@@ -962,13 +911,15 @@ function renderJobs() {
   });
 }
 
-function advanceJob(jobId) {
+function advanceJob(jobId, target) {
   const job = state.jobs.find((j) => j.id === jobId);
   if (!job) return;
   const order = ['Awaiting dispatch', 'Dispatched', 'En route', 'On scene', 'Delivered'];
   const idx = order.indexOf(job.status);
-  const next = order[Math.min(idx + 1, order.length - 1)];
+  const next = target || order[Math.min(idx + 1, order.length - 1)];
   job.status = next;
+  if (next === 'On scene' || next === 'En route') recordPhase(job, next);
+  if (next === 'Delivered') recordPhase(job, 'Stop');
   if (job.assignedDriver) {
     const driver = state.fleet.find((t) => t.id === job.assignedDriver);
     if (driver) {
@@ -977,6 +928,9 @@ function advanceJob(jobId) {
       persistState();
     }
   }
+  renderInvoice();
+  renderRateTable();
+  renderSummary();
   addActivity(`${job.id} moved to ${next}`);
   renderSnapshot();
   renderJobs();
@@ -989,11 +943,16 @@ function attachChargesToJob(selectEl) {
   if (!jobId) return;
   const job = state.jobs.find((j) => j.id === jobId);
   if (!job) return;
-  const providerUsed = job.provider || state.provider;
+  if (job.id !== state.invoiceJobId || state.provider !== job.provider) return;
+  if (job.events?.length && job.events.at(-1).phase !== 'Stop')
+    return alert('Stop the call clock and review time charges in Ticketing first.');
+  const providerUsed = job.provider;
   const { total, lines } = calculateTotal(providerUsed);
+  if (!lines.length) return alert('Select charges first.');
+  if (job.revenue && !confirm('Replace attached charges for ' + job.id + ' and return to Draft?')) return;
   state.invoiceJobId = jobId;
-  job.invoiceStatus = job.invoiceStatus || 'Draft';
-  job.revenue = { total, lines, provider: providerUsed };
+  job.invoiceStatus = 'Draft';
+  job.revenue = { total, lines, provider: providerUsed, times: callRows(job) };
   addActivity(`${job.id} updated with ${formatCurrency(total)} from ${providerUsed}`);
   persistState();
   renderJobs();
@@ -1004,6 +963,7 @@ function attachChargesToJob(selectEl) {
 function updateInvoiceStatus(status) {
   const job = getInvoiceJob();
   if (!job) return;
+  if (!job.revenue) return alert('Apply charges before marking this invoice.');
   job.invoiceStatus = status;
   addActivity(`${job.id} marked ${status.toLowerCase()}`);
   persistState();
@@ -1026,6 +986,8 @@ function exportCurrentJobCSV() {
     ['Customer', job.customer],
     ['Provider', job.provider],
     ['Location', job.location],
+    ['Dispatch', callDetails(job)],
+    ...(revenue.times || callRows(job)),
     ['ETA', job.eta],
     ['Notes', job.notes || ''],
     ['Assigned driver', job.assignedDriver || 'Unassigned'],
@@ -1058,7 +1020,7 @@ function exportCurrentJobCSV() {
 function wireJobForm() {
   const form = document.querySelector('#jobForm');
   if (!form) return;
-  const providerSelect = form.provider;
+  const providerSelect = form.elements.namedItem("provider");
   Object.keys(state.rates).forEach((provider) => {
     const opt = createElement('option', { value: provider, textContent: provider });
     providerSelect.appendChild(opt);
@@ -1080,8 +1042,10 @@ function wireJobForm() {
       invoiceStatus: 'Draft',
       revenue: null,
     };
+    if (!job.id || state.jobs.some(j => j.id === job.id)) return alert('Enter a unique job ID.');
+    job.received = Date.now();
     state.jobs.unshift(job);
-    state.invoiceJobId = state.invoiceJobId || job.id;
+    selectCall(job.id);
     addActivity(`${job.id} created for ${job.customer}`);
     persistState();
     renderJobs();
@@ -1198,8 +1162,7 @@ function wireControls() {
   const attachBtns = document.querySelectorAll('.attach-to-job');
   attachBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
-      const scope = btn.closest('.card') || document;
-      const select = scope.querySelector('.job-select');
+      const select = document.querySelector('.job-select');
       attachChargesToJob(select);
     });
   });
@@ -1262,8 +1225,8 @@ function hydrateState() {
   const stored = loadState();
   if (stored) {
     state.provider = stored.provider || state.provider;
-    state.rates = stored.rates || state.rates;
-    state.selection = stored.selection || state.selection;
+    // Always load the current schedule. Attached invoices retain their original lines.
+    state.selection = stored.sheetVersion === 202611 ? stored.selection || {} : {};
     state.rateFilter = stored.rateFilter || state.rateFilter;
     state.showSelectedOnly = stored.showSelectedOnly || state.showSelectedOnly;
     state.jobs = stored.jobs || [];
@@ -1282,6 +1245,8 @@ function hydrateState() {
 
 function init() {
   hydrateState();
+  selectCall(state.invoiceJobId);
+  if (document.querySelector('#clock')) setInterval(tick, 1000);
   if (!state.activity.length) addActivity('System ready with Synaptics Systems hardening');
   renderProviderOptions();
   renderRateTable();
