@@ -78,7 +78,8 @@ function wireMail() {
   const el = id => document.getElementById(id);
   const status = text => { el('mailStatus').textContent = text; };
   let token, selected, expiry;
-  el('client').value = localStorage.getItem('gmailClient') || '';
+  el('client').parentElement.hidden = Boolean(account.user);
+  el('client').value = account.clientId || localStorage.getItem('gmailClient') || '';
 
   function disconnect() {
     clearTimeout(expiry);
@@ -203,8 +204,13 @@ function wireMail() {
     }
     google.accounts.oauth2.initTokenClient({
       client_id, scope:'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send',
-      callback: result => {
+      hint: account.user?.email,
+      callback: async result => {
         if (!result.access_token) return status('Gmail access was not granted.');
+        if (account.user) {
+          try { await checkMailbox(result.access_token); }
+          catch (error) { return status(error.message); }
+        }
         token = result.access_token;
         expiry = setTimeout(disconnect, result.expires_in * 1000);
         el('connect').disabled = true;
@@ -302,4 +308,12 @@ function wireMail() {
     finally { el('send').disabled = !token; }
   };
 }
-document.addEventListener('DOMContentLoaded', wireMail);
+
+async function checkMailbox(token) {
+  const response = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile',
+    {headers:{Authorization:'Bearer ' + token}});
+  if (!response.ok) throw Error('Gmail access failed. Check the Gmail API and permissions.');
+  const profile = await response.json();
+  if (profile.emailAddress?.toLowerCase() !== account.user.email.toLowerCase())
+    throw Error('Choose the same Gmail address as your signed-in account.');
+}

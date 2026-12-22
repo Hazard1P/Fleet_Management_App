@@ -3,6 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "google-auth-library": "^10.9.1"
+  },
+  "engines": {
+    "node": ">=22.13"
   }
 }

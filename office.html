@@ -11,7 +11,7 @@
     <div><p class="eyebrow">Tonks Towing</p><h1>Office</h1></div>
     <nav class="nav"><a href="index.html">Home</a><a href="#fleet">Fleet</a></nav>
   </header>
-  <main class="workspace">
+  <main class="workspace" hidden>
     <section class="card operator">
       <h2>Call intake</h2>
       <details id="intake"><summary>New call</summary>
@@ -34,14 +34,14 @@
           <form id="post">
             <label>Message<textarea required maxlength="4000" rows="2" placeholder="Access instructions, changes or questions"></textarea></label>
             <button>Post to call</button>
-            <small>Shared between operator and office on this browser only.</small>
+            <small>Saved with this call. Other Google accounts cannot see these messages.</small>
           </form>
         </details>
       </div>
       <div class="inbox-strip"><button id="updates" hidden></button><span id="syncInfo" role="status">Gmail disconnected</span></div>
       <details id="mail">
         <summary>Call inbox &amp; email invoices</summary>
-        <p>Review incoming calls before saving. This device stores call details locally.</p>
+        <p>Review incoming calls before saving them to your workspace.</p>
         <label>Google OAuth web client ID <input id="client" placeholder="…apps.googleusercontent.com"></label>
         <button id="connect">Connect Gmail</button>
         <button id="sync" disabled>Refresh inbox</button>
@@ -114,5 +114,6 @@
   <script src="record.js"></script>
   <script src="main.js"></script>
   <script src="gmail.js"></script>
+  <script src="account.js"></script>
 </body>
 </html>

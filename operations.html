@@ -11,8 +11,20 @@
     <div><p class="eyebrow">Tonks Towing</p><h1>My call</h1></div>
     <nav class="nav"><a href="index.html">Home</a><a href="#call">Call</a><a href="#billing">Charges</a><a href="#invoice">Invoice</a></nav>
   </header>
-  <main class="workspace">
+  <main class="workspace" hidden>
     <section class="card operator" id="call">
+      <details id="history" hidden>
+        <summary>Build calls from Gmail history</summary>
+        <p>Review received mail, including archived messages. Only selected call fields and email references are saved.</p>
+        <label>From date<input type="date" id="afterDate"></label>
+        <label>Before date<input type="date" id="beforeDate"></label>
+        <label>Sender (optional)<input type="email" id="sender"></label>
+        <button id="scan">Connect Gmail and find calls</button>
+        <button id="older" hidden>Check next 100 emails</button>
+        <p id="historyStatus" role="status"></p>
+        <div id="candidates"></div>
+        <button id="build" hidden>Import selected calls</button>
+      </details>
       <select class="job-select" aria-label="Current call"></select>
       <div id="clock"></div>
       <div id="record" hidden>
@@ -27,7 +39,7 @@
           <form id="post">
             <label>Message<textarea required maxlength="4000" rows="2" placeholder="Access instructions, changes or questions"></textarea></label>
             <button>Post to call</button>
-            <small>Shared between operator and office on this browser only.</small>
+            <small>Saved with this call. Other Google accounts cannot see these messages.</small>
           </form>
         </details>
       </div>
@@ -55,5 +67,8 @@
   <script src="calls.js"></script>
   <script src="record.js"></script>
   <script src="main.js"></script>
+  <script src="gmail.js"></script>
+  <script src="history.js"></script>
+  <script src="account.js"></script>
 </body>
 </html>

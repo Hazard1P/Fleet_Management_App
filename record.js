@@ -87,7 +87,8 @@ function invoiceDetailsFor(job) {
 function invoiceChanged(job, lines) {
   const saved = job.revenue;
   if (saved?.details && Object.entries(invoiceDetailsFor(job)).some(([key,value]) => saved.details[key] !== value)) return true;
-  if (saved?.times && JSON.stringify(saved.times) !== JSON.stringify(callRows(job))) return true;
+  // The first row is the receipt timestamp formatted in the original device's locale.
+  if (saved?.times && JSON.stringify(saved.times.slice(1)) !== JSON.stringify(callRows(job).slice(1))) return true;
   return JSON.stringify(saved?.lines || []) !== JSON.stringify(lines);
 }
 
@@ -112,7 +113,7 @@ function showBilling(job, lines) {
 
 // Keep the call being viewed local to this tab when the other workspace saves.
 window.addEventListener('storage', event => {
-  if (event.key !== STORAGE_KEY || !event.newValue) return;
+  if (account.user || event.key !== STORAGE_KEY || !event.newValue) return;
   const selected = state.invoiceJobId;
   const {rateFilter, showSelectedOnly} = state;
   hydrateState();

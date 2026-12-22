@@ -1,6 +1,6 @@
 # Towing control center
 
-Run `python3 -m http.server 8000 --bind 127.0.0.1` in this directory and open `http://localhost:8000/`. No build is required. Run `npm test` with Node 20+.
+Use Node.js 24. Run `npm ci`, `npm test`, then `npm start` and open `http://localhost:8000/`. Without a client ID the app runs in local mode. Follow [Google sign-in and deployment](GOOGLE_SETUP.md) to enable private accounts, sync and history import.
 
 ## From intake to invoice
 
@@ -16,12 +16,10 @@ Run `python3 -m http.server 8000 --bind 127.0.0.1` in this directory and open `h
 - PDG standby starts after 15 minutes on scene. PDG recovery excludes 20 minutes of recovery. Sykes assumes recovery is winching and excludes its first 15 minutes. Hourly and per-minute suggestions prorate seconds. Override quantities if contract rules differ.
 - Prices come from the supplied sheet. Blank prices, variable fuel, ICBC and ambiguous Post Garage rules are excluded. Verify the handwritten annotation on Rusty's printed $75 service before use. Cash calls, membership overages, taxes, eligibility and mileage require separate operator review. Totals sum selected lines only. Old attached invoices are retained. Unattached selections from the old shared calculator are cleared.
 
-## Google account setup
+## Accounts and Gmail
 
-Enable the Gmail API in Google Cloud, configure OAuth consent and authorized test users, and create a Web application OAuth client. Register the exact JavaScript origin (for example `http://localhost:8000` or your HTTPS production origin). Google may require verification for external distribution with restricted Gmail scopes.
+Each Google account has a private set of calls. Sign in with the same account on each device. The operator and office views share that account’s calls, messages and invoices. They do not grant access to other operators’ data. Fleet roster edits remain on the current browser. Existing browser-only records stay separate to avoid uploading customer information to the wrong account.
 
-Enter the **public client ID** in Office. Never enter a client secret. Click Connect Gmail to load Google Identity Services, then click again to authorize Gmail read-only and send access. While Office is visible, Gmail checks the latest 20 inbox matches for “Pickup at” on connection, every minute and when the tab becomes visible. Use Load older dispatches for earlier pages or a burst of more than 20 messages. The session list retains previously fetched messages until disconnect. No checks run with the page closed.
+In **Operator**, open **Build calls from Gmail history**. Choose dates or a sender, then authorize read-only Gmail access. Review the results and select calls for import. Only supported towing emails become drafts. Check historical rates and quantities before saving invoices.
 
-Use Open call on a call card. The operator page provides phone and Maps links. In Office, Review newest opens the latest matching email for the active call. Verify the sender and changes before saving. The app matches the exact second number (including zeros) and provider, rejects conflicting VINs and blocks duplicate or older imported messages. Blank fields preserve existing values. Updates keep the original receipt time, timers and charges. Review any mileage or invoice changes separately. Messages with multiple call headers require manual separation. The source mailbox remains unchanged. Reconnect after token expiry. Disconnect drops the in-memory token. Revoke consent through your Google account if needed.
-
-The browser stores the client ID and call data including personal details in local storage. Use a trusted device. Office and operator tabs on the same browser profile and origin can share updates. Avoid simultaneous edits. Workspace choices are navigation, not access controls. There is no shared backend, cross-device synchronization or app access control. Disconnecting Gmail does not erase imported jobs.
+In **Office**, Connect Gmail requests read and send access separately from app login. While the tab is visible the app checks the latest 20 inbox matches for “Pickup at” every minute. Review incoming changes before saving. Conflicting VINs and older updates are blocked. Gmail access expires and must be renewed. Disconnecting Gmail does not delete imported records.

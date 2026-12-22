@@ -147,7 +147,10 @@ function persistState() {
       activity: state.activity,
       lastSavedAt: state.lastSavedAt,
     };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    if (typeof account !== 'undefined' && account.user) {
+      queueSync();
+      localStorage.setItem('fleetRoster:' + account.user.owner, JSON.stringify(state.fleet));
+    } else localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     renderDataEntryMeta();
   } catch (err) {
     console.warn('Unable to persist shared state', err);
@@ -533,7 +536,7 @@ function renderSnapshot() {
   const containers = document.querySelectorAll('#snapshot');
   containers.forEach((container) => {
     container.innerHTML = '';
-    const active = state.jobs.filter(j => j.status !== 'Delivered').length;
+    const active = state.jobs.filter(j => !['Delivered','Historical'].includes(j.status)).length;
     const delivered = state.jobs.filter((j) => j.status === 'Delivered').length;
     const readyFleet = state.fleet.filter((f) => f.status === 'available').length;
     const revenue = state.jobs.reduce((acc, job) => acc + (job.revenue?.total || 0), 0);
@@ -1051,7 +1054,9 @@ function hydrateState() {
 }
 
 function init() {
-  hydrateState();
+  if (account.user) {
+    state.fleet = JSON.parse(localStorage.getItem('fleetRoster:' + account.user.owner) || 'null') || cloneRates(baseFleet);
+  } else hydrateState();
   const requested = new URLSearchParams(location.search).get('call') ||
     (document.querySelector('#clock') && sessionStorage.getItem('operatorCall'));
   if (requested && state.jobs.some(j => j.id === requested)) {
@@ -1075,5 +1080,3 @@ function init() {
   wireFleetForm();
   wireControls();
 }
-
-document.addEventListener('DOMContentLoaded', init);

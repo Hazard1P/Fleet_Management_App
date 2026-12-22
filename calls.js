@@ -52,6 +52,7 @@ function elapsed(ms) {
 }
 
 function callRows(job, now = Date.now()) {
+  if (job.status === 'Historical') return [['Email received', new Date(job.received).toISOString()]];
   const t = measure(job, now);
   return [
     ['Call received', job.received ? new Date(job.received).toLocaleString() : 'Unknown'],
@@ -104,6 +105,11 @@ function drawClock() {
   }
   const details = [job.customer, job.eta && 'ETA ' + job.eta, job.access, job.vehicle, job.vin, job.notes, job.reference, job.billTo && 'Bill to ' + job.billTo];
   summary.append(route, createElement('div', {textContent:details.filter(Boolean).join(' · ')}));
+  if (job.status === 'Historical') {
+    panel.append(summary,createElement('p',{textContent:'Received ' + new Date(job.received).toLocaleString() +
+      ' · Imported from Gmail. Check the original rates and enter actual quantities. No time or charges inferred.'}));
+    return;
+  }
   for (const button of buttons.children) button.setAttribute('aria-pressed', String(button.textContent === active));
   const finish = createElement('button', {textContent:'Delivered', disabled:job.status === 'Delivered'});
   finish.onclick = () => {

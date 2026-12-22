@@ -537,3 +537,10 @@ input[type="number"], input[type="text"], select {
   .workspace .card-header { flex-wrap:wrap; }
 }
 .workspace .invoice-job { margin-block:12px; }
+.account { margin:0 auto 16px; width:min(100% - 28px,940px); display:flex; flex-wrap:wrap; align-items:center; gap:12px; overflow-wrap:anywhere; }
+#accountStatus { color:var(--muted); font-size:.9rem; }
+#history { margin:0 0 12px; }
+#history label { margin:8px 0; }
+#candidates { max-height:360px; overflow:auto; }
+#candidates label { display:flex; align-items:center; padding:12px; background:var(--bg); }
+#candidates input { flex-shrink:0; }
