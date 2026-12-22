@@ -124,7 +124,9 @@ async function startWorkspace() {
   const panel = document.createElement('section');
   panel.className = 'account';
   panel.innerHTML = '<strong id="identity"></strong><span role="status" id="accountStatus"></span><div id="googleLogin"></div><button hidden id="resolve">Review conflict</button><button hidden id="logout">Sign out</button>';
-  main.before(panel);
+  const signIn = document.querySelector('#signIn');
+  if (signIn) signIn.append(panel);
+  else main.before(panel);
   main.hidden = true;
   try {
     const session = await api('session');
@@ -208,6 +210,7 @@ async function startWorkspace() {
     document.addEventListener('visibilitychange',()=>{ if (!document.hidden) syncCalls(); });
     accountStatus('Calls loaded');
   } else accountStatus('Local mode · Google sign-in is not configured.');
+  if (signIn) document.querySelector('#driverAccount').prepend(panel);
   main.hidden = false;
   init();
   if (account.user) backgroundSettings();

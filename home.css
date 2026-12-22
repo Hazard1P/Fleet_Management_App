@@ -1,0 +1,66 @@
+.index { background:#081321; color:#f3f8ff; width:min(1060px,92%); margin:0 auto; padding-bottom:32px; }
+.brand,.recent-title,.driver-links a,#recent a,#primaryAction { display:flex; align-items:center; gap:14px; }
+.brand { padding:28px 0; line-height:1.25; }
+.brand img { border-radius:12px; border:1px solid #274055; }
+.brand strong { font-size:19px; letter-spacing:.05em; font-weight:900; font-style:italic; }
+.brand em { color:#52cdff; }
+.brand span,.index small { display:block; color:#a2b8cb; font-weight:450; margin-top:4px; font-size:14px; }
+.brand time { margin-left:auto; color:#bed0df; font-size:14px; }
+.road { position:relative; isolation:isolate; overflow:hidden; border:1px solid #2b455c; border-radius:24px; background:#102638; display:grid; align-items:center; min-height:clamp(310px,35vw,390px); }
+.road::before { content:''; position:absolute; inset:0; background:linear-gradient(90deg,#102638 27%,transparent 63%),url('/roadside.svg') right center/auto 100% no-repeat; z-index:-1; }
+.intro { padding:clamp(26px,4vw,54px); width:53%; overflow-wrap:anywhere; }
+#heroLabel { color:#79ddff; font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.14em; margin:0 0 12px; }
+.road h1 { font-size:clamp(38px,4.6vw,60px); line-height:1.04; letter-spacing:-.05em; text-wrap:balance; }
+#heroText { line-height:1.55; color:#d2e1ef; max-width:34ch; margin:16px 0 22px; }
+.index a { text-decoration:none; color:inherit; }
+.index #primaryAction { display:inline-flex; background:#ffbb51; color:#192435; font-weight:780; border-radius:12px; padding:13px 20px; gap:20px; }
+#primaryAction span+span { font-size:22px; line-height:1; }
+#primaryAction:hover { background:#ffd28a; }
+.driver-links { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin:20px 0; }
+.driver-links a,.recent-panel { border:1px solid #25394f; border-radius:18px; background:#101f31; }
+.driver-links a { padding:22px; font-weight:700; font-size:18px; }
+.driver-links svg { width:48px; height:48px; padding:11px; border-radius:14px; stroke:currentColor; stroke-linejoin:round; stroke-linecap:round; stroke-width:1.8; fill:none; color:#65d5ff; background:#143951; }
+.driver-links a:nth-child(2) svg { color:#ffc571; background:#3c3329; }
+.driver-links a:last-child svg { color:#77e4c3; background:#15383c; }
+.driver-links a:hover,#recent a:hover { background:#192f45; }
+.recent-panel { padding:6px 24px 12px; }
+.recent-title { justify-content:space-between; }
+.recent-title h2 { font-size:20px; }
+.recent-title a { font-size:14px; color:#70d5ff; font-weight:600; padding:14px 0; }
+#recent { color:#a9bfd4; padding-bottom:6px; }
+#recent a { justify-content:space-between; border-top:1px solid #26394d; padding:15px 0; color:#ecf6ff; overflow-wrap:anywhere; }
+.stage { flex-shrink:0; white-space:nowrap; padding:6px 11px; font-size:12px; background:#223850; border-radius:30px; color:#c6d6e8; }
+.stage.Active { background:#164137; color:#81edc6; }
+.stage.Completed { background:#3b3324; color:#ffcc80; }
+.stage.Invoiced { background:#143951; color:#65d5ff; }
+.index :is(.account,.phone-install,.background-mail) { width:100%; margin:0; }
+.index .account > :empty:not(#googleLogin) { display:none; }
+#signIn .account { display:grid; gap:10px; }
+#driverAccount { margin-top:20px; }
+#driverAccount .account { font-size:14px; margin-bottom:8px; }
+#driverAccount #logout { margin-left:auto; background:none; color:#bad5ea; border:1px solid #344a60; }
+#driverAccount details { border-top:1px solid #25374c; font-size:14px; }
+#driverAccount summary { color:#a7bed3; }
+@media(max-width:820px) {
+  .driver-links a { padding:15px; font-size:16px; gap:10px; }
+  .road::before { background-position:center,right -55px center; }
+}
+@media(max-width:680px) {
+  .brand { padding:18px 0; gap:9px; }
+  .brand strong { font-size:16px; }
+  .brand img { width:42px; height:42px; }
+  .brand time { font-size:12px; max-width:100px; text-align:right; }
+  .road { border-radius:18px; }
+  .intro { padding:24px 20px 54%; width:100%; }
+  .road::before { background:linear-gradient(#102638 0%,transparent 40%) bottom/100% 62.5vw no-repeat,url('/roadside.svg') right bottom/125% auto no-repeat; }
+  .road h1 { font-size:36px; }
+  #heroText { margin:10px 0 16px; font-size:15px; }
+  .driver-links { gap:8px; margin:14px 0; }
+  .driver-links a { flex-direction:column; padding:14px 2px; text-align:center; font-size:14px; border-radius:14px; }
+  .driver-links small { font-size:12px; }
+  .driver-links svg { width:39px; height:39px; padding:8px; }
+  .recent-panel { padding:2px 14px 10px; }
+  .recent-title h2 { font-size:17px; }
+  .recent-title a { font-size:13px; }
+  #recent strong { font-size:15px; }
+}

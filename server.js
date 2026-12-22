@@ -8,7 +8,7 @@ function sessionDigest(value) {
   return 'sha256:' + createHash('sha256').update(value).digest('hex');
 }
 
-const assets = new Set(['app.webmanifest','install.js','sw.js','offline.html','icon-192.png','icon-512.png','icon-180.png','index.html','office.html','operations.html','dispatch.html','styles.css',
+const assets = new Set(['roadside.svg','home.js','home.css','app.webmanifest','install.js','sw.js','offline.html','icon-192.png','icon-512.png','icon-180.png','index.html','office.html','operations.html','dispatch.html','styles.css',
   'dispatch-mail.js','photos.js','main.js','rates.js','calls.js','record.js','gmail.js','account.js','history.js']);
 
 function sqliteStore(database) {
@@ -89,7 +89,7 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
       if (!path.startsWith('/api/')) {
         const name = path === '/' ? 'index.html' : path.slice(1);
         if (!assets.has(name)) return json(404);
-        const type = name.endsWith('.png') ? 'image/png' : name.endsWith('.webmanifest') ? 'application/manifest+json' : name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html';
+        const type = name.endsWith('.svg') ? 'image/svg+xml' : name.endsWith('.png') ? 'image/png' : name.endsWith('.webmanifest') ? 'application/manifest+json' : name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html';
         res.setHeader('Content-Type', type + '; charset=utf-8');
         return res.end(readFileSync(join(__dirname,name)));
       }

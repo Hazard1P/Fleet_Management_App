@@ -460,6 +460,7 @@ function renderInvoice() {
 }
 
 function renderSnapshot() {
+  if (typeof renderDriverHome === "function") renderDriverHome();
   const containers = document.querySelectorAll('#snapshot');
   containers.forEach((container) => {
     container.innerHTML = '';
@@ -752,7 +753,7 @@ function init() {
     (document.querySelector('#clock') && sessionStorage.getItem('operatorCall'));
   if (requested && state.jobs.some(j => j.id === requested)) {
     state.invoiceJobId = requested;
-    if (location.search.includes('call=')) history.replaceState(null, '', location.pathname);
+    if (location.search.includes('call=')) history.replaceState(null, '', location.pathname + location.hash);
   }
   selectCall(state.invoiceJobId);
 
@@ -767,4 +768,6 @@ function init() {
   renderSnapshot();
   renderJobs();
   wireControls();
+  if (location.hash==='#billing' || location.hash==='#calls' || location.hash==='#mail')
+    document.getElementById(location.hash.slice(1))?.scrollIntoView();
 }

@@ -6,24 +6,47 @@
   <link rel="manifest" href="/app.webmanifest">
   <meta name="theme-color" content="#0b1120">
   <script defer src="/install.js"></script>
-  <title>Fleet workspace · Towing</title>
+  <title>Fleet workspace · Tonks Towing</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="/home.css">
 </head>
 <body class="index">
-  <header class="site-header">
-    <div><p class="eyebrow">Tonks Towing</p><h1>Fleet workspace</h1></div>
-    <nav class="nav"><a href="index.html">Home</a></nav>
+  <header class="brand">
+    <img src="/icon-192.png" width="48" height="48" alt="">
+    <div><strong>TONKS <em>TOWING</em></strong><span>Fleet workspace</span></div>
+    <time id="today"></time>
   </header>
-  <main class="workspace" hidden>
-    <section class="card">
-      <h2>Choose your workspace</h2>
-      <div class="launch">
-        <a href="operations.html"><strong>Operator →</strong>Open a call, track time and prepare an invoice.</a>
-        <a href="office.html"><strong>Office →</strong>Read dispatch messages and review call history.</a>
-      </div>
+  <section class="road">
+    <div class="intro">
+      <p id="heroLabel">Driver sign-in</p>
+      <h1 id="heroTitle">Welcome back</h1>
+      <p id="heroText">Your calls, photos and invoices in one place.</p>
+      <div id="signIn"></div>
+      <a hidden id="primaryAction"><span></span> <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+  <main hidden>
+    <nav class="driver-links" aria-label="Driver shortcuts">
+      <a id="allCalls" href="operations.html">
+        <svg viewBox="0 0 24 24"><path d="M2 6h13v11H2zM15 9h4l3 4v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+        <span>My calls<small id="activeCount"></small></span>
+      </a>
+      <a id="billingLink" href="operations.html">
+        <svg viewBox="0 0 24 24"><path d="M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6M9 12h4"/></svg>
+        <span>Billing<small id="dueCount"></small></span>
+      </a>
+      <a href="office.html#mail">
+        <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/></svg>
+        <span>Messages<small>Dispatch</small></span>
+      </a>
+    </nav>
+    <section class="recent-panel">
+      <div class="recent-title"><h2>Recent calls</h2><a href="office.html#calls">View history →</a></div>
+      <div id="recent"></div>
     </section>
-    <section class="card"><h2>Call overview</h2><div id="snapshot" class="snapshot-grid"></div></section>
   </main>
+  <footer id="driverAccount"></footer>
+  <script src="home.js"></script>
   <script src="rates.js"></script>
   <script src="calls.js"></script>
   <script src="record.js"></script>

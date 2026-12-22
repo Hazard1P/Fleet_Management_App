@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 800 400">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#154265"/><stop offset=".39" stop-color="#5493ac"/><stop offset=".72" stop-color="#ffb47a"/></linearGradient>
+ <linearGradient id="paint" x2=".25" y2="1"><stop stop-color="#e9fbff"/><stop offset=".57" stop-color="#b3d9e5"/><stop offset="1" stop-color="#56869e"/></linearGradient>
+ <linearGradient id="glass" x2="1" y2=".7"><stop stop-color="#37799b"/><stop offset=".48" stop-color="#173950"/><stop offset="1" stop-color="#081928"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#ffdb80"/><stop offset="1" stop-color="#ffab40" stop-opacity="0"/></radialGradient>
+ <path id="fir" d="M0 0l-7 22 4-2-8 17 5-2-10 20 12-4v8h8v-8l12 4-10-20 5 2-8-17 4 2z"/>
+ <g id="grove"><use xlink:href="#fir" transform="translate(0 12) scale(.8)"/><use xlink:href="#fir" x="20"/><use xlink:href="#fir" transform="translate(36 21) scale(.65)"/><use xlink:href="#fir" transform="translate(51 -9) scale(1.2)"/></g>
+ <g id="wheel"><circle r="38" fill="#071420"/><circle r="32" fill="none" stroke="#152a3b" stroke-width="4"/><circle r="23" fill="#7798ab" stroke="#c6dfec" stroke-width="2"/><circle r="16" fill="#102637" stroke="#2e4a5c" stroke-width="6" stroke-dasharray="5 4"/><circle r="9" fill="url(#paint)"/><circle r="4" fill="#335063"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h800v400H0z"/>
+<circle fill="url(#glow)" cx="554" cy="145" r="192"/><circle fill="#ffe3a0" cx="554" cy="145" r="85"/>
+<path fill="#ffedd1" opacity=".4" d="M283 89l110-7 97 7zM580 110l130-10 85 10zM324 113l82-4 51 4zM230 53l61-4 64 4z"/>
+<path fill="#507891" d="M0 181L130 50l72 74 30-10 43 33 72-65 58 45 20-7 97 72 94-62 28 21 98-82 58 41v210H0z"/>
+<path fill="#bfd4db" d="M298 126l49-44 58 45-40-19 12 20-32-30-17 22 4-15zM669 130l73-61 58 41-41-15 6 15-25-22-14 30-1-19z"/>
+<path fill="#305974" d="M0 136L99 85l155 113 115-66 97 65 75 4 134-60 125 86v91H0z"/>
+<path fill="#183e57" d="M0 130l166-11 254 135 166-45 214-82v190H0z"/>
+<g fill="#183e57"><use xlink:href="#grove" x="659" y="127"/><use xlink:href="#grove" x="606" y="155"/><use xlink:href="#grove" x="730" y="96"/><use xlink:href="#grove" x="231" y="131"/></g>
+<path fill="#0b2337" d="M0 189l239 26 264 84 297-105v206H0z"/>
+<g fill="#0b2337"><use xlink:href="#grove" transform="translate(690 113) scale(2)"/><use xlink:href="#grove" transform="translate(200 137) scale(1.6)"/><use xlink:href="#grove" x="630" y="204"/></g>
+<path fill="#244357" d="M0 306h800v94H0z"/><path fill="#86a4ac" d="M0 315h800v3H0zM440 379l297-6 63 3z"/><path fill="#dc9744" d="M0 362l800-10v4L0 370z"/>
+<ellipse cx="498" cy="338" rx="263" ry="12" fill="#081a2b"/>
+<g transform="translate(0 -9)">
+<path fill="#071522" d="M283 284h428v40H282z"/>
+<path stroke="#092238" stroke-width="8" d="M497 252l140-98 60 1M687 155v71" fill="none"/>
+<path stroke="#62839b" stroke-width="6" d="M515 264l108-94"/>
+<path fill="#ffac32" d="M482 255l139-118h83v16h-73l-119 108z"/>
+<path fill="#b76830" d="M620 145h84v8h-73l-119 108h-10z"/>
+<path d="M687 211v12c0 19-24 19-24 3" fill="none" stroke="#ffb336" stroke-width="8" stroke-linecap="round"/>
+<path fill="#0c273a" stroke="#6693a6" stroke-width="4" d="M466 253v-81h17l41 81z"/>
+<path fill="url(#paint)" d="M275 310v-52l13-15 53-9 35-62q5-8 20-8h59v146z"/>
+<path fill="url(#glass)" d="M349 234l34-59h64v59z"/>
+<path d="M354 234l37-59h15l-35 59z" fill="#93c7d6" opacity=".35"/>
+<path fill="#102636" d="M376 231h-15l2-14h16v20h-3zM429 241h14v5h-14z"/>
+<path fill="#118ed0" d="M280 266l175-13v15l-175 14z"/><path fill="#ecfaff" d="M275 295h180v7H275z"/>
+<path fill="#7dc5da" d="M463 249h255v59H463z"/><path fill="#315b75" d="M463 265h255v43H463z"/>
+<path d="M463 255h255M462 303h253" stroke="#081a2b" stroke-width="6"/>
+<path fill="#143348" stroke="#92b4c2" stroke-width="2" d="M477 272h61v24h-61zM548 272h39v24h-39z"/>
+<path fill="#ffb735" d="M502 276h10v4h-10zM562 276h10v4h-10zM690 272h16v7h-16zM388 153h57v10h-57z"/>
+<ellipse cx="417" cy="156" rx="63" ry="34" fill="url(#glow)"/>
+<path fill="#fff7c4" d="M278 251h30v12h-30zM393 154h18v6h-18zM424 154h18v6h-18z"/>
+<path fill="#0b1e2d" d="M270 267h21v31h-21zM387 307h69v10h-69zM706 286h25v32h-25z"/>
+<path fill="#ff744b" d="M713 280h9v15h-9z"/>
+<path d="M271 302h44v11h-44zM392 305h57v4h-57z" fill="#83a6bb"/>
+<path stroke="#0d273c" stroke-width="13" d="M302 309a43 43 0 0 1 86 0M593 309a43 43 0 0 1 86 0" fill="none"/>
+<use xlink:href="#wheel" x="345" y="310"/><use xlink:href="#wheel" x="636" y="310"/>
+</g>
+</svg>
