@@ -12,6 +12,7 @@ async function api(path, data) {
   if (!response.ok) {
     const error = new Error('Request failed');
     error.status = response.status;
+    error.reason = (await response.json().catch(()=>null))?.error;
     throw error;
   }
   return response.json();
@@ -83,6 +84,27 @@ async function syncCalls() {
   } finally { account.busy = false; }
 }
 
+function loginFailure(error) {
+  const messages = {
+    ORIGIN_MISMATCH: 'Site address mismatch. Set APP_ORIGIN in Vercel to ' + location.origin + ' and redeploy.',
+    ACCOUNT_NOT_ALLOWED: 'This Google email is missing from FLEET_ALLOWED_EMAILS. Ask the administrator to add it and redeploy.',
+    UNVERIFIED_EMAIL: 'Choose a Google account with a verified email address.',
+    GOOGLE_TOKEN: 'Google sign-in could not be verified. Retry sign-in and check the OAuth web client ID.',
+    INVALID_REQUEST: 'Sign-in request incomplete. Reload the page and try again.',
+    DB_AUTH: 'Supabase rejected the database login. Check the fleet_app username and password in DATABASE_URL.',
+    DB_POOLER_USER: 'Check the Supabase pooler host and fleet_app.PROJECT_REF username in DATABASE_URL.',
+    DB_CAPACITY: 'Supabase is out of available connections. Check the pooler and retry.',
+    DB_UNREACHABLE: 'Supabase connection failed. Check the project status, pooler host and port.',
+    DB_HOST: 'Database host unavailable. Check the Supabase pooler address in DATABASE_URL.',
+    DB_SCHEMA: 'Supabase tables are missing. Check the project and fleet_private schema.',
+    DB_PERMISSIONS: 'Check the fleet_app permissions on the Supabase session and call tables.',
+    DB_TLS: 'Database certificate verification failed. Check the pooler host and trusted CA.',
+    SERVER_ERROR: 'Server error. Check /api/health and the Vercel Function logs.',
+  };
+  return messages[error.reason] || (error.status ? 'Sign-in failed (HTTP ' + error.status + '). Check the deployment logs.' :
+    'Unable to reach the sign-in service. Check your connection and retry.');
+}
+
 async function startWorkspace() {
   const main = document.querySelector('main');
   const panel = document.createElement('section');
@@ -112,7 +134,7 @@ async function startWorkspace() {
           try {
             await api('login',{credential});
             location.reload();
-          } catch { accountStatus('Sign-in unsuccessful. Verify your account and site configuration.'); }
+          } catch (error) { accountStatus(loginFailure(error)); }
         }});
         google.accounts.id.renderButton(document.querySelector('#googleLogin'),{theme:'outline',size:'large'});
       };

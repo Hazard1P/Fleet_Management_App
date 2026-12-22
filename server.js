@@ -88,10 +88,15 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
       if (!post && req.method !== 'GET') return json(405);
       let body;
       if (post) {
-        if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json') return json(403);
+        if (req.headers.origin !== origin) return json(403,{error:'ORIGIN_MISMATCH'});
+        if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json')
+          return json(415,{error:'INVALID_REQUEST'});
         // Vercel can provide parsed JSON. Local HTTP requests arrive as streams.
         if (req.body !== undefined) {
-          body = req.body;
+          try {
+            body = typeof req.body === 'string' || Buffer.isBuffer(req.body)
+              ? JSON.parse(req.body.toString()) : req.body;
+          } catch { return json(400,{error:'INVALID_REQUEST'}); }
           if (JSON.stringify(body).length > 4000000) return json(413);
         } else {
           let text = '';
@@ -108,11 +113,11 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
       if (user && allowed.length && !allowed.includes(user.email.toLowerCase())) user = undefined;
       if (path === '/api/session' && !post) return json(200,{clientId,user});
       if (path === '/api/login' && post) {
-        if (!clientId || typeof body?.credential !== 'string') return json(400);
+        if (!clientId || typeof body?.credential !== 'string') return json(400,{error:'INVALID_REQUEST'});
         let claims;
-        try { claims = await authenticate(body.credential); } catch { return json(401); }
-        if (!claims?.sub || !claims.email_verified || !claims.email) return json(401);
-        if (allowed.length && !allowed.includes(claims.email.toLowerCase())) return json(403);
+        try { claims = await authenticate(body.credential); } catch { return json(401,{error:'GOOGLE_TOKEN'}); }
+        if (!claims?.sub || !claims.email_verified || !claims.email) return json(401,{error:'UNVERIFIED_EMAIL'});
+        if (allowed.length && !allowed.includes(claims.email.toLowerCase())) return json(403,{error:'ACCOUNT_NOT_ALLOWED'});
         const id = randomBytes(32).toString('hex');
         await store.login(token,id,claims);
         res.setHeader('Set-Cookie',cookie(id,86400));
@@ -137,7 +142,25 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
       const result = await store.sync(owner,since,changes);
       if (result.conflict) return json(409,{id:result.conflict});
       return json(200,result);
-    } catch { json(500); }
+    } catch (error) {
+      // Never include raw database errors, email addresses or tokens in responses.
+      const poolerError = [
+        [/tenant or user not found/i, 'DB_POOLER_USER'],
+        [/password authentication failed/i, 'DB_AUTH'],
+        [/too many connections|max clients|remaining connection slots/i, 'DB_CAPACITY'],
+        [/timeout|timed out|connection terminated/i, 'DB_UNREACHABLE'],
+      ].find(([pattern]) => pattern.test(error.message));
+      const reason = {
+        '28P01':'DB_AUTH', '28000':'DB_AUTH', '42501':'DB_PERMISSIONS',
+        '42P01':'DB_SCHEMA', '3F000':'DB_SCHEMA', ENOTFOUND:'DB_HOST',
+        SELF_SIGNED_CERT_IN_CHAIN:'DB_TLS', UNABLE_TO_VERIFY_LEAF_SIGNATURE:'DB_TLS',
+        UNABLE_TO_GET_ISSUER_CERT_LOCALLY:'DB_TLS', CERT_HAS_EXPIRED:'DB_TLS',
+        ETIMEDOUT:'DB_UNREACHABLE', ECONNREFUSED:'DB_UNREACHABLE', ENETUNREACH:'DB_UNREACHABLE',
+        ERR_TLS_CERT_ALTNAME_INVALID:'DB_TLS', '53300':'DB_CAPACITY',
+      }[error.code] || poolerError?.[1] || 'SERVER_ERROR';
+      console.error('Fleet API failure', reason);
+      json(500,{error:reason});
+    }
   };
   if (handlerOnly) return handler;
   const server = http.createServer(handler);
