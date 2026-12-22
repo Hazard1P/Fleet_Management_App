@@ -67,7 +67,14 @@ async function poll(config,row) {
 function background({store,origin,allowed,clientId,secret=process.env.GOOGLE_CLIENT_SECRET,cron=process.env.CRON_SECRET}) {
   const boxes = store.mailboxes;
   const config = {boxes,allowed,clientId,secret};
-  const enabled = Boolean(boxes && secret && cron?.length>=32 && allowed.length && origin.startsWith('https://'));
+  const setup = [];
+  if (!boxes) setup.push('POSTGRES_REQUIRED');
+  if (!secret?.trim()) setup.push('GOOGLE_SECRET_REQUIRED');
+  if (!cron?.trim()) setup.push('CRON_SECRET_REQUIRED');
+  else if (cron.trim().length<32) setup.push('CRON_SECRET_SHORT');
+  if (!allowed.length) setup.push('EMAILS_REQUIRED');
+  if (!origin.startsWith('https://')) setup.push('HTTPS_REQUIRED');
+  const enabled = setup.length===0;
   const hash = value=>createHash('sha256').update(value).digest();
   return async ({req,res,url,json,user,token,body})=>{
     const path = url.pathname;
@@ -97,12 +104,12 @@ function background({store,origin,allowed,clientId,secret=process.env.GOOGLE_CLI
       return res.end();
     }
     if (req.headers['x-fleet-account']!==user.owner) return json(401);
-    if (!boxes) return json(200,{enabled:false});
+    if (!boxes) return json(200,{enabled,setup});
     if (post && body?.action==='disconnect') {
       await boxes.disconnect(user.owner);
-      return json(200,{enabled});
+      return json(200,{enabled,setup});
     }
-    if (!enabled) return json(200,{enabled:false,status:secret ? await boxes.status(user.owner).catch(()=>null) : null});
+    if (!enabled) return json(200,{enabled,setup,status:await boxes.status(user.owner).catch(()=>null)});
     if (post && body?.action==='history') {
       const grant = await boxes.forOwner(user.owner);
       if (!grant || grant.email!==user.email.toLowerCase()) return json(403,{error:'RECONNECT'});

@@ -233,6 +233,15 @@ async function backgroundSettings() {
     history.replaceState(null,'',location.pathname);
     if (outcome==='failed') note.textContent = 'Connection failed. Use the signed-in Gmail account and grant read access.';
   }
+  const defaultNote = note.textContent;
+  const guidance = {
+    POSTGRES_REQUIRED:'Connect the hosted PostgreSQL database using DATABASE_URL.',
+    GOOGLE_SECRET_REQUIRED:'Add GOOGLE_CLIENT_SECRET from the Google web OAuth client.',
+    CRON_SECRET_REQUIRED:'Add CRON_SECRET from the Supabase schedule.sql result.',
+    CRON_SECRET_SHORT:'CRON_SECRET is too short. Copy the complete Supabase fleet_cron secret.',
+    EMAILS_REQUIRED:'Set FLEET_ALLOWED_EMAILS to the approved operator addresses.',
+    HTTPS_REQUIRED:'Set APP_ORIGIN to the HTTPS production address.',
+  };
   const scan = typeof scanOnOpen === 'function' && scanOnOpen();
   let busy = false, linked = false;
   async function update(action) {
@@ -254,9 +263,14 @@ async function backgroundSettings() {
         status.issue==='reconnect' ? 'Reconnect Gmail' : status.issue ? 'Retry pending' :
         !last ? 'Waiting for first check' : 'Last checked ' + last.toLocaleString();
       title.textContent = 'Background Gmail sync · ' + label;
-      if (!enabled) note.textContent = 'Ask your administrator to complete the Supabase scheduler and Google Cloud setup.';
-    } catch {
+      const steps = (result.setup || []).map(code=>guidance[code]).filter(Boolean);
+      note.textContent = enabled ? defaultNote : steps.length ?
+        'Vercel Production • ' + steps.join(' ') + ' Save and redeploy.' :
+        'Check GOOGLE_CLIENT_SECRET and CRON_SECRET in Vercel Production and redeploy.';
+    } catch (error) {
       title.textContent = 'Background Gmail sync · Check server setup';
+      note.textContent = error.reason==='DB_SCHEMA' ? 'Run background.sql in Supabase SQL Editor to create mailbox storage.' :
+        'Unable to check mailbox storage. Refresh the page and check Vercel logs if this continues.';
       connect.hidden = stop.hidden = true;
     } finally { busy = false; connect.disabled = stop.disabled = false; }
   }

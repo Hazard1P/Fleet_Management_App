@@ -96,3 +96,18 @@ test('opening history reads archived calls without a date cutoff or exposing tok
   assert.ok(!JSON.stringify(result).includes(data));
   assert.ok(!JSON.stringify(result).includes('private-token'));
 });
+
+test('only the signed-in operator sees missing background settings, never their values',async()=>{
+  for (const [secret,key,expected] of [
+    ['','',['GOOGLE_SECRET_REQUIRED','CRON_SECRET_REQUIRED']],
+    ['private','short',['CRON_SECRET_SHORT']],
+    ['',cron,['GOOGLE_SECRET_REQUIRED']],
+  ]) {
+    const handler=background({store:{mailboxes:{status:async()=>null}},clientId:'test',
+      allowed:[user.email],origin,secret,cron:key});
+    const request=owner=>handler({user,url:new URL('/api/background',origin),
+      req:{method:'GET',headers:{'x-fleet-account':owner}},json:(code,data)=>({code,data})});
+    assert.deepEqual(await request('other'),{code:401,data:undefined});
+    assert.deepEqual(await request(user.owner),{code:200,data:{enabled:false,setup:expected,status:null}});
+  }
+});
