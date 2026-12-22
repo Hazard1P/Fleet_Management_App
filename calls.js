@@ -91,9 +91,8 @@ function drawClock() {
   const history = createElement('details');
   history.append(createElement('summary', {textContent: 'Time log'}));
   for (const e of job.events || []) history.append(createElement('p', {textContent: e.phase + ' · ' + new Date(e.at).toLocaleString()}));
-  const summary = createElement('div', {className:'dispatch-info'});
-  const truck = state.fleet.find(t => t.id === job.assignedDriver);
-  summary.append(createElement('strong', {textContent:[job.provider, truck?.operator || job.assignedDriver || 'Unassigned',
+  const summary = createElement('div', {className:'call-info'});
+  summary.append(createElement('strong', {textContent:[job.provider,
     active === 'Stop' ? 'Clock stopped' : active || job.status].join(' · ')}));
   const route = createElement('div', {className:'route'});
   if (job.phone && /^\+?[0-9 ()-]{7,22}$/.test(job.phone)) {
@@ -108,7 +107,7 @@ function drawClock() {
   for (const button of buttons.children) button.setAttribute('aria-pressed', String(button.textContent === active));
   const finish = createElement('button', {textContent:'Delivered', disabled:job.status === 'Delivered'});
   finish.onclick = () => {
-    if (confirm('Finish call ' + job.id + ' and release the truck?')) advanceJob(job.id, 'Delivered');
+    if (confirm('Finish call ' + job.id + '?')) advanceJob(job.id, 'Delivered');
   };
   buttons.append(finish);
   panel.append(summary, buttons, createElement('div', {id:'ticks'}), history,

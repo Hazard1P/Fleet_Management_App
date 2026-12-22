@@ -108,3 +108,26 @@ test('draft charges stay separate for two calls from one provider', () => {
   run("selectCall('1')");
   assert.equal(run('calculateTotal().total'),53.58);
 });
+
+test('legacy calls remain billable and finishing a call leaves the fleet unchanged', () => {
+  const run = app();
+  run(`const original = {
+    jobs:[{id:'007',status:'Dispatched',provider:'BCAA',assignedDriver:'T1',
+      revenue:{total:53.58,lines:[],details:{id:'007',provider:'BCAA',assignedDriver:'T1'}}},
+      {id:'008',status:'Awaiting dispatch'}],
+    fleet:[{id:'T1',status:'dispatched',location:'Yard'}]
+  };
+  const localStorage = {getItem:()=>JSON.stringify(original),setItem(){}};
+  document.querySelector=()=>null;
+  document.querySelectorAll=()=>[];
+  document.dispatchEvent=()=>{};
+  class Event {}
+  hydrateState();`);
+  assert.equal(run('state.jobs.every(j=>j.status==="Received")'),true);
+  assert.equal(run('getInvoiceJob().revenue.total'),53.58);
+  assert.equal(run('state.fleet[0].status'),'in_use');
+  run("advanceJob('007','En route'); advanceJob('007','Delivered')");
+  assert.equal(run('getInvoiceJob().status'),'Delivered');
+  assert.equal(run('state.fleet[0].status'),'in_use');
+  assert.equal(run('state.fleet[0].location'),'Yard');
+});

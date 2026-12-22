@@ -24,7 +24,6 @@ function buildFields(form, job) {
       persistState();
       renderInvoice();
       renderJobs();
-      renderDispatchTasks();
       document.querySelector('#saved').textContent = title + ' updated for ' + current.id;
     };
     label.append(input);
@@ -81,13 +80,13 @@ function showRecord(job) {
 }
 
 function invoiceDetailsFor(job) {
-  const keys = ['id','provider','assignedDriver',...Object.keys(callFields)];
+  const keys = ['id','provider',...Object.keys(callFields)];
   return Object.fromEntries(keys.map(key => [key,job[key] || '']));
 }
 
 function invoiceChanged(job, lines) {
   const saved = job.revenue;
-  if (saved?.details && JSON.stringify(saved.details) !== JSON.stringify(invoiceDetailsFor(job))) return true;
+  if (saved?.details && Object.entries(invoiceDetailsFor(job)).some(([key,value]) => saved.details[key] !== value)) return true;
   if (saved?.times && JSON.stringify(saved.times) !== JSON.stringify(callRows(job))) return true;
   return JSON.stringify(saved?.lines || []) !== JSON.stringify(lines);
 }
@@ -122,7 +121,6 @@ window.addEventListener('storage', event => {
   renderJobSelect();
   renderInvoice();
   renderJobs();
-  renderDispatchTasks();
   renderSnapshot();
   renderFleet();
 });

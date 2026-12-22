@@ -3,7 +3,7 @@ function parseDispatch(raw) {
   const text = raw.replace(/\s+/g, ' ').trim();
   const header = text.match(/\b(\d+)\s+(\d+)\s+([^:]+)::/);
   if ((text.match(/\b\d+\s+\d+\s+[^:]+::/g) || []).length > 1)
-    throw Error('Multiple dispatches detected. Paste only the current dispatch.');
+    throw Error('Multiple calls detected. Paste only the current call.');
   const fields = text.split(/::+|:(?=PHONE#)/i).map(s => s.trim());
   const get = pattern => fields.find(s => pattern.test(s))?.replace(pattern, '').trim() || '';
   const [vehicle, vin = ''] = get(/^Vehicle Info:\s*/i).split(/\s*\/\s*/);
@@ -59,7 +59,7 @@ function saveDispatch(jobs, data, source, now = Date.now()) {
   if (conflict) throw Error(conflict);
   let job = jobs.find(j => j.id === data.id);
   if (!job) {
-    job = {received:source?.received || now, status:'Awaiting dispatch', invoiceStatus:'Draft', eta:'Pending', notes:''};
+    job = {received:source?.received || now, status:'Received', invoiceStatus:'Draft', eta:'Pending', notes:''};
     jobs.unshift(job);
   }
   for (const [key,value] of Object.entries(data)) {
@@ -137,7 +137,7 @@ function wireMail() {
         el('raw').value = body;
         el('review').replaceChildren();
         if (data) review();
-        else status('Unable to identify this dispatch. Verify the full email before manual entry.');
+        else status('Unable to identify this call. Verify the full email before manual entry.');
         el('source').scrollIntoView({block:'start'});
       };
       if (match) { pending++; first ||= button; }
@@ -252,7 +252,7 @@ function wireMail() {
       label.append(input);
       box.append(label);
     }
-    const save = createElement('button', {textContent:existing ? 'Update call ' + existing.id : 'Save dispatch'});
+    const save = createElement('button', {textContent:existing ? 'Update call ' + existing.id : 'Save call'});
     save.onclick = () => {
       const job = state.jobs.find(j => j.id === data.id);
       if (!data.provider || !data.id || !(data.customer || job?.customer) || !data.location)
@@ -262,13 +262,11 @@ function wireMail() {
       catch (error) { return status(error.message); }
       el('source').textContent = '';
       selectCall(data.id);
-      addActivity(data.id + ' · dispatch ' + (job ? 'updated' : 'created'));
+      addActivity(data.id + ' · call ' + (job ? 'updated' : 'created'));
       renderJobSelect();
       renderInvoice();
       renderJobs();
-      renderDispatchTasks();
       renderSnapshot();
-      renderWorkflowBoard();
       box.replaceChildren();
       el('raw').value = '';
       selected = null;

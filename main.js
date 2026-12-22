@@ -19,7 +19,7 @@ const baseFleet = [
     type: 'Flatbed',
     operator: 'Sam Tonks',
     contact: '604-000-2100',
-    status: 'dispatched',
+    status: 'in_use',
     location: 'Maple Ridge yard',
     compliance: ['CVSE', 'First aid', 'PPE'],
   },
@@ -28,7 +28,7 @@ const baseFleet = [
     type: 'Wrecker',
     operator: 'Jas Dhaliwal',
     contact: '604-000-1400',
-    status: 'dispatched',
+    status: 'in_use',
     location: 'HWY 1 @ 232',
     compliance: ['CVSE', 'Fall protection'],
   },
@@ -58,29 +58,6 @@ function cloneRates(rates) {
   return JSON.parse(JSON.stringify(rates));
 }
 
-function getAvailableDrivers() {
-  return state.fleet.filter((truck) => truck.status === 'available' || truck.status === 'in_yard');
-}
-
-function dispatchJob(jobId, driverId) {
-  const job = state.jobs.find((j) => j.id === jobId);
-  const driver = state.fleet.find((t) => t.id === driverId);
-  if (!job || !driver) return;
-  job.assignedDriver = driverId;
-  job.status = job.status === 'Delivered' ? job.status : 'Dispatched';
-  driver.status = 'dispatched';
-  driver.location = job.location;
-  renderJobSelect();
-  renderInvoice();
-  addActivity(`${job.id} assigned to ${driver.id} (${driver.operator})`);
-  persistState();
-  renderSnapshot();
-  renderJobs();
-  renderFleet();
-  renderDispatchTasks();
-  renderWorkflowBoard();
-}
-
 function updateFleetStatus(truckId, status) {
   const truck = state.fleet.find((t) => t.id === truckId);
   if (!truck) return;
@@ -89,26 +66,16 @@ function updateFleetStatus(truckId, status) {
   persistState();
   renderFleet();
   renderSnapshot();
-  renderDispatchTasks();
-  renderWorkflowBoard();
 }
 
 function removeFleet(truckId) {
   const truck = state.fleet.find((t) => t.id === truckId);
   if (!truck) return;
   state.fleet = state.fleet.filter((t) => t.id !== truckId);
-  state.jobs.forEach((job) => {
-    if (job.assignedDriver === truckId) {
-      job.assignedDriver = null;
-      if (job.status !== 'Delivered') job.status = 'Awaiting dispatch';
-    }
-  });
   addActivity(`${truck.id} removed from roster`);
   persistState();
   renderFleet();
   renderSnapshot();
-  renderDispatchTasks();
-  renderWorkflowBoard();
   if (editingTruckId === truckId) resetFleetForm();
 }
 
@@ -147,103 +114,11 @@ function resetFleetForm() {
 function clearRoster() {
   if (!state.fleet.length) return;
   state.fleet = [];
-  state.jobs.forEach((job) => {
-    if (job.assignedDriver) {
-      job.assignedDriver = null;
-      if (job.status !== 'Delivered') job.status = 'Awaiting dispatch';
-    }
-  });
   addActivity('Roster cleared to start fresh');
   persistState();
   renderFleet();
   renderSnapshot();
-  renderDispatchTasks();
-  renderWorkflowBoard();
   resetFleetForm();
-}
-
-function renderDispatchTasks() {
-  const container = document.querySelector('#dispatchTasks');
-  if (!container) return;
-  container.innerHTML = '';
-
-  const outstanding = state.jobs.filter(
-    (job) => job.status !== 'Delivered' && (job.status === 'Awaiting dispatch' || !job.assignedDriver),
-  );
-  const availableDrivers = getAvailableDrivers();
-
-  const summary = createElement('div', { className: 'task-summary' });
-  summary.append(
-    createElement('div', {
-      className: 'pill',
-      textContent: `${outstanding.length} job${outstanding.length === 1 ? '' : 's'} waiting`,
-    }),
-    createElement('div', {
-      className: 'pill muted-pill',
-      textContent: `${availableDrivers.length} driver${availableDrivers.length === 1 ? '' : 's'} available`,
-    }),
-  );
-  container.appendChild(summary);
-
-  if (!outstanding.length) {
-    const empty = createElement('p', {
-      className: 'muted',
-      textContent: 'All calls have been paired with a driver. New intake will show up here automatically.',
-    });
-    container.appendChild(empty);
-    return;
-  }
-
-  const board = createElement('div', { className: 'task-board' });
-  outstanding.forEach((job) => {
-    const card = createElement('div', { className: 'task-card' });
-    const header = createElement('div', { className: 'task-card-header' });
-    header.append(
-      createElement('strong', { textContent: job.id }),
-      createElement('span', { className: 'badge', textContent: job.status }),
-    );
-
-    const meta = createElement('div', { className: 'task-meta' });
-    meta.append(
-      createElement('div', { textContent: `${job.customer} · ${job.provider}` }),
-      createElement('div', { className: 'muted', textContent: [job.location, callDetails(job)].filter(Boolean).join(' · ') }),
-      createElement('div', { className: 'muted', textContent: `ETA ${job.eta}` }),
-      createElement('div', { className: 'muted', textContent: job.notes || 'No notes' }),
-    );
-
-    const controlRow = createElement('div', { className: 'task-controls' });
-    const driverSelect = createElement('select', { className: 'driver-select' });
-    const placeholder = createElement('option', { value: '', textContent: 'Select driver' });
-    driverSelect.appendChild(placeholder);
-    availableDrivers.forEach((driver) => {
-      const opt = createElement('option', {
-        value: driver.id,
-        textContent: `${driver.id} · ${driver.operator}`,
-      });
-      driverSelect.appendChild(opt);
-    });
-    const assignBtn = createElement('button', { type: 'button', textContent: 'Dispatch to driver' });
-    assignBtn.disabled = !availableDrivers.length;
-    assignBtn.addEventListener('click', () => {
-      if (!driverSelect.value) return;
-      dispatchJob(job.id, driverSelect.value);
-    });
-
-    controlRow.append(driverSelect, assignBtn);
-    if (job.assignedDriver) {
-      controlRow.append(
-        createElement('div', {
-          className: 'muted',
-          textContent: `Current: ${job.assignedDriver}`,
-        }),
-      );
-    }
-
-    card.append(header, meta, controlRow);
-    board.appendChild(card);
-  });
-
-  container.appendChild(board);
 }
 
 function loadState() {
@@ -557,7 +432,7 @@ function renderJobSelect() {
     });
     if (!hasJobs) select.appendChild(placeholder);
     state.jobs.forEach((job) => {
-      const opt = createElement('option', { value: job.id, textContent: [job.id, job.customer, job.assignedDriver, job.status].filter(Boolean).join(' · ') });
+      const opt = createElement('option', { value: job.id, textContent: [job.id, job.customer, job.status].filter(Boolean).join(' · ') });
       select.appendChild(opt);
     });
     if (state.invoiceJobId) {
@@ -615,31 +490,6 @@ function renderInvoice() {
     renderSummary();
   }
 
-  const metaContainers = document.querySelectorAll('.invoice-card .snapshot-grid');
-  metaContainers.forEach((container) => {
-    container.innerHTML = '';
-    if (!job) {
-      container.textContent = 'No jobs available yet. Add a job to begin invoicing.';
-      return;
-    }
-
-    const rows = [
-      { label: 'Job ID', value: job.id, tag: job.status },
-      { label: 'Provider', value: job.provider, tag: 'Rate sheet' },
-      { label: 'Invoice status', value: job.invoiceStatus || 'Draft', tag: job.assignedDriver ? job.assignedDriver : 'Unassigned' },
-    ];
-
-    rows.forEach((row) => {
-      const stat = createElement('div', { className: 'snapshot-item' });
-      stat.append(
-        createElement('p', { className: 'muted', textContent: row.label }),
-        createElement('strong', { textContent: row.value }),
-        createElement('span', { className: 'pill muted-pill', textContent: row.tag }),
-      );
-      container.appendChild(stat);
-    });
-  });
-
   const invoiceDetails = document.querySelectorAll('.invoice-job');
   invoiceDetails.forEach((container) => {
     container.innerHTML = '';
@@ -659,7 +509,6 @@ function renderInvoice() {
     details.append(
       createElement('div', { textContent: `${savedCall.customer} · ${job.provider}` }),
       createElement('div', { className: 'muted', textContent: [savedCall.location, callDetails(savedCall)].filter(Boolean).join(' · ') }),
-      createElement('div', { className: 'muted', textContent: savedCall.assignedDriver ? `Driver: ${savedCall.assignedDriver}` : 'No driver assigned' }),
     );
 
     const revenueRow = createElement('div', { className: 'summary-line' });
@@ -686,17 +535,13 @@ function renderSnapshot() {
     container.innerHTML = '';
     const active = state.jobs.filter(j => j.status !== 'Delivered').length;
     const delivered = state.jobs.filter((j) => j.status === 'Delivered').length;
-    const awaitingDispatch = state.jobs.filter((j) => j.status === 'Awaiting dispatch').length;
     const readyFleet = state.fleet.filter((f) => f.status === 'available').length;
-    const dispatched = state.fleet.filter((f) => f.status === 'dispatched').length;
     const revenue = state.jobs.reduce((acc, job) => acc + (job.revenue?.total || 0), 0);
 
     const cards = [
       { label: 'Active jobs', value: active },
       { label: 'Delivered', value: delivered },
-      { label: 'Awaiting dispatch', value: awaitingDispatch },
       { label: 'Fleet ready', value: readyFleet },
-      { label: 'Out on calls', value: dispatched },
       { label: 'Projected revenue', value: formatCurrency(revenue) },
     ];
 
@@ -747,53 +592,6 @@ function renderDataEntryMeta() {
   });
 }
 
-function renderWorkflowBoard() {
-  const container = document.querySelector('#workflowBoard');
-  if (!container) return;
-  container.innerHTML = '';
-
-  const stageOrder = ['Awaiting dispatch', 'Dispatched', 'En route', 'On scene', 'Delivered'];
-  const stageDescriptions = {
-    'Awaiting dispatch': 'Pair calls with available drivers from the task board.',
-    'Dispatched': 'Confirm routing and ETA with the assigned truck.',
-    'En route': 'Monitor progress; send updates to ticketing if delays occur.',
-    'On scene': 'Confirm safety gear and compliance before hookup.',
-    'Delivered': 'Hand off paperwork and close the ticket.',
-  };
-
-  const steps = createElement('div', { className: 'workflow-steps' });
-  stageOrder.forEach((stage) => {
-    const count = state.jobs.filter((j) => j.status === stage).length;
-    const step = createElement('div', { className: 'workflow-step' });
-    step.append(
-      createElement('div', { className: 'workflow-count', textContent: count }),
-      createElement('strong', { textContent: stage }),
-      createElement('p', { className: 'muted', textContent: stageDescriptions[stage] }),
-    );
-    steps.appendChild(step);
-  });
-
-  const links = createElement('div', { className: 'workflow-links' });
-  const taskLink = createElement('a', {
-    href: '#dispatchTasks',
-    className: 'button',
-    textContent: 'View task board',
-  });
-  const ticketLink = createElement('a', {
-    href: 'operations.html',
-    className: 'button secondary',
-    textContent: 'Attach rates in ticketing',
-  });
-  const overviewLink = createElement('a', {
-    href: 'index.html',
-    className: 'button secondary',
-    textContent: 'Back to overview',
-  });
-  links.append(taskLink, ticketLink, overviewLink);
-
-  container.append(steps, links);
-}
-
 function renderFleet() {
   const containers = document.querySelectorAll('.fleet-roster, #fleet');
   containers.forEach((container) => {
@@ -817,7 +615,7 @@ function renderFleet() {
       const row = createElement('div', { className: 'fleet-row' });
       const statusMap = {
         available: 'Available',
-        dispatched: 'Dispatched',
+        in_use: 'In use',
         on_scene: 'On scene',
         in_yard: 'In yard',
       };
@@ -864,19 +662,6 @@ function renderJobs() {
   const containers = document.querySelectorAll('.job-board');
   containers.forEach((container) => {
     container.innerHTML = '';
-    const logContainer = createElement('div', { className: 'activity-log' });
-    const activityTitle = createElement('div', { className: 'activity-title', textContent: 'Activity stream' });
-    logContainer.appendChild(activityTitle);
-
-    state.activity.forEach((entry) => {
-      const line = createElement('div', { className: 'activity-line' });
-      line.append(
-        createElement('span', { className: 'muted', textContent: entry.timestamp }),
-        createElement('span', { textContent: entry.entry }),
-      );
-      logContainer.appendChild(line);
-    });
-
     const list = createElement('div', { className: 'job-list' });
 
     if (!state.jobs.length) {
@@ -905,14 +690,8 @@ function renderJobs() {
         createElement('div', { className: 'muted', textContent: [job.location, callDetails(job)].filter(Boolean).join(' · ') }),
         createElement('div', { className: 'muted', textContent: `ETA ${job.eta}` }),
         createElement('div', { className: 'muted', textContent: job.notes || 'No notes' }),
-        createElement('div', {
-          className: 'muted',
-          textContent: job.assignedDriver ? `Driver: ${job.assignedDriver}` : 'No driver assigned',
-        }),
       );
       const actions = createElement('div', { className: 'job-actions' });
-      const nextButton = createElement('button', { type: 'button', textContent: 'Advance status' });
-      nextButton.addEventListener('click', () => advanceJob(job.id));
       const revenue = createElement('div', {
         className: 'muted',
         textContent: job.revenue ? `Attached: ${formatCurrency(job.revenue.total)}` : 'No charges attached',
@@ -934,32 +713,23 @@ function renderJobs() {
         document.querySelector('#info').open = true;
         document.querySelector('.operator').scrollIntoView();
       };
-      actions.append(select, openCall, nextButton, revenue);
+      actions.append(select, openCall, revenue);
       card.append(header, details, actions);
       list.appendChild(card);
     });
 
-    container.append(list, logContainer);
+    container.append(list);
   });
 }
 
 function advanceJob(jobId, target) {
   const job = state.jobs.find((j) => j.id === jobId);
   if (!job) return;
-  const order = ['Awaiting dispatch', 'Dispatched', 'En route', 'On scene', 'Delivered'];
-  const idx = order.indexOf(job.status);
-  const next = target || order[Math.min(idx + 1, order.length - 1)];
+  if (!["En route", "On scene", "Delivered"].includes(target)) return;
+  const next = target;
   job.status = next;
   if (next === 'On scene' || next === 'En route') recordPhase(job, next);
   if (next === 'Delivered') recordPhase(job, 'Stop');
-  if (job.assignedDriver) {
-    const driver = state.fleet.find((t) => t.id === job.assignedDriver);
-    if (driver) {
-      driver.status = next === 'Delivered' ? 'available' : next === 'On scene' ? 'on_scene' : 'dispatched';
-      if (next === 'Delivered') driver.location = 'Returning to yard';
-      persistState();
-    }
-  }
   renderJobSelect();
   renderInvoice();
   renderRateTable();
@@ -967,8 +737,6 @@ function advanceJob(jobId, target) {
   addActivity(`${job.id} moved to ${next}`);
   renderSnapshot();
   renderJobs();
-  renderDispatchTasks();
-  renderWorkflowBoard();
 }
 
 function attachChargesToJob(selectEl) {
@@ -1026,7 +794,6 @@ function exportCurrentJobCSV() {
     ...(revenue.times || callRows(job)),
     ['ETA', details.eta],
     ['Notes', details.notes || ''],
-    ['Assigned driver', details.assignedDriver || 'Unassigned'],
     ['Invoice status', job.invoiceStatus || 'Draft'],
     [],
     ['Line item', 'Qty', 'Unit price', 'Subtotal'],
@@ -1075,8 +842,7 @@ function wireJobForm() {
       provider: data.provider || state.provider,
       eta: data.eta.trim(),
       notes: (data.notes || '').trim(),
-      status: 'Awaiting dispatch',
-      assignedDriver: null,
+      status: 'Received',
       invoiceStatus: 'Draft',
       revenue: null,
     };
@@ -1091,8 +857,6 @@ function wireJobForm() {
     renderSnapshot();
     renderJobSelect();
     renderInvoice();
-    renderDispatchTasks();
-    renderWorkflowBoard();
     form.reset();
     document.querySelector("#intake").open = false;
   });
@@ -1142,9 +906,7 @@ function wireFleetForm() {
     }
     persistState();
     renderFleet();
-    renderDispatchTasks();
     renderSnapshot();
-    renderWorkflowBoard();
     resetFleetForm();
   });
 }
@@ -1225,8 +987,6 @@ function wireControls() {
       persistState();
       renderFleet();
       renderSnapshot();
-      renderDispatchTasks();
-      renderWorkflowBoard();
     });
   });
 
@@ -1271,8 +1031,14 @@ function hydrateState() {
     state.rateFilter = stored.rateFilter || state.rateFilter;
     state.showSelectedOnly = stored.showSelectedOnly || state.showSelectedOnly;
     state.jobs = stored.jobs || [];
+    for (const job of state.jobs) {
+      if (["Awaiting dispatch", "Dispatched"].includes(job.status)) job.status = "Received";
+    }
     state.invoiceJobId = stored.invoiceJobId || state.jobs[0]?.id || state.invoiceJobId;
     state.fleet = stored.fleet || cloneRates({ baseFleet }).baseFleet || baseFleet;
+    for (const truck of state.fleet) {
+      if (truck.status === "dispatched") truck.status = "in_use";
+    }
     state.activity = stored.activity || [];
     state.lastSavedAt = stored.lastSavedAt || state.lastSavedAt;
     return;
@@ -1305,9 +1071,7 @@ function init() {
   renderSnapshot();
   renderFleet();
   renderJobs();
-  renderDispatchTasks();
   wireJobForm();
-  renderWorkflowBoard();
   wireFleetForm();
   wireControls();
 }

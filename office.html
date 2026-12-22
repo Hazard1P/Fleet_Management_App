@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Office · Towing</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="office">
+  <header class="site-header">
+    <div><p class="eyebrow">Tonks Towing</p><h1>Office</h1></div>
+    <nav class="nav"><a href="index.html">Home</a><a href="#fleet">Fleet</a></nav>
+  </header>
+  <main class="workspace">
+    <section class="card operator">
+      <h2>Call intake</h2>
+      <details id="intake"><summary>New call</summary>
+        <form id="jobForm" class="fields">
+          <label>Call number<input name="id" required></label>
+          <label>Provider<select name="provider" required></select></label>
+          <button type="submit">Create call</button>
+        </form>
+      </details>
+      <label>Current call<select class="job-select" aria-label="Current call"></select></label>
+      <div id="record" hidden>
+        <details id="info">
+          <summary>Call details</summary>
+          <form id="callFields" class="fields"></form>
+          <small id="saved" role="status">Changes save on leaving each field.</small>
+        </details>
+        <details id="conversation">
+          <summary id="threadTitle">Call messages</summary>
+          <div id="thread" role="log"></div>
+          <form id="post">
+            <label>Message<textarea required maxlength="4000" rows="2" placeholder="Access instructions, changes or questions"></textarea></label>
+            <button>Post to call</button>
+            <small>Shared between operator and office on this browser only.</small>
+          </form>
+        </details>
+      </div>
+      <div class="inbox-strip"><button id="updates" hidden></button><span id="syncInfo" role="status">Gmail disconnected</span></div>
+      <details id="mail">
+        <summary>Call inbox &amp; email invoices</summary>
+        <p>Review incoming calls before saving. This device stores call details locally.</p>
+        <label>Google OAuth web client ID <input id="client" placeholder="…apps.googleusercontent.com"></label>
+        <button id="connect">Connect Gmail</button>
+        <button id="sync" disabled>Refresh inbox</button>
+        <button id="disconnect" disabled>Disconnect</button>
+        <p id="mailStatus" role="status"></p>
+        <div id="messages"></div>
+        <button id="moreMail" hidden>Load older emails</button>
+        <p id="source"></p>
+        <label>Paste call details or select a message above<textarea id="raw" rows="4"></textarea></label>
+        <button id="linkNote" class="secondary">Add text to selected call messages</button>
+        <button id="parse">Review call</button>
+        <div id="review"></div>
+        <h3 id="sendingCall">Send current call</h3>
+        <label>Recipient <input id="recipient" type="email" required></label>
+        <label>Message
+          <select id="kind">
+            <option value="update">Current status and times</option>
+            <option value="invoice">Itemized invoice from applied charges</option>
+          </select>
+        </label>
+        <button id="send" disabled>Review and send</button>
+      </details>
+
+      <div class="invoice-job"></div>
+      <button class="mark-invoiced">Mark invoiced</button>
+      <button class="mark-paid secondary">Mark paid</button>
+    </section>
+    <section class="card"><h2>Calls</h2><div class="job-board"></div></section>
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>Fleet roster</h2>
+          <p class="muted">Assets, operators, compliance, and readiness.</p>
+        </div>
+        <div class="summary-actions">
+          <button class="clear-roster secondary" type="button">Clear roster</button>
+          <button class="rotate-roster" type="button" class="secondary">Rotate status</button>
+        </div>
+      </div>
+      <div id="fleet"></div>
+      <details class="custom-add">
+        <summary>Add truck and driver</summary>
+        <form id="addFleetForm" class="custom-form two-col">
+          <div class="fleet-form-mode">Add truck and driver</div>
+          <label>Truck ID<input name="id" required placeholder="TRK-45" /></label>
+          <label>Truck type<input name="type" required placeholder="Flatbed / Wrecker / Service" /></label>
+          <label>Driver name<input name="operator" required placeholder="Avery Stone" /></label>
+          <label>Driver contact<input name="contact" placeholder="604-555-1234" /></label>
+          <label>Current location<input name="location" required placeholder="Maple Ridge yard" /></label>
+          <label>Status
+            <select name="status">
+              <option value="available">Available</option>
+              <option value="in_yard">In yard</option>
+              <option value="in_use">In use</option>
+              <option value="on_scene">On scene</option>
+            </select>
+          </label>
+          <label>Compliance tags<input name="compliance" placeholder="CVSE, PPE, First aid" /></label>
+          <div class="form-actions">
+            <button type="submit">Add to roster</button>
+            <button type="button" class="secondary cancel-fleet-edit">Cancel edit</button>
+          </div>
+        </form>
+      </details>
+    </section>
+
+  </main>
+  <script src="rates.js"></script>
+  <script src="calls.js"></script>
+  <script src="record.js"></script>
+  <script src="main.js"></script>
+  <script src="gmail.js"></script>
+</body>
+</html>
