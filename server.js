@@ -186,17 +186,19 @@ function configuredApp(hosted = false) {
   const port = Number(process.env.PORT || 8000);
   const dir = process.env.FLEET_DATA_DIR || join(__dirname,'data');
   const production = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  const origin = new URL(process.env.APP_ORIGIN || (hosted && production ? 'https://' + production : 'http://localhost:' + port)).origin;
-  if (!origin.startsWith('https://') && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))
-    throw Error('Use HTTPS for hosted installations.');
+  const origin = URL.parse(process.env.APP_ORIGIN || (hosted && production ? 'https://' + production : 'http://localhost:' + port))?.origin;
+  if (!origin || (!origin.startsWith('https://') && (hosted || !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))))
+    throw Object.assign(Error('Use an HTTPS origin for hosting.'),{code:'APP_ORIGIN_INVALID'});
   // Public web client ID, also provided to Google Identity Services via /api/session.
   const clientId = process.env.GOOGLE_CLIENT_ID ??
     '10128082876-dqv1u0es8crj7o71s0842l2mp337k2dp.apps.googleusercontent.com';
-  if (origin.startsWith('https:') && !clientId)
-    throw Error('Set GOOGLE_CLIENT_ID before hosting.');
+  if (origin.startsWith('https:') && !clientId.trim())
+    throw Object.assign(Error('Set GOOGLE_CLIENT_ID before hosting.'),{code:'GOOGLE_CLIENT_ID_REQUIRED'});
   const allowed = (process.env.FLEET_ALLOWED_EMAILS || '').toLowerCase().split(',').map(s=>s.trim()).filter(Boolean);
-  if (hosted && (!process.env.DATABASE_URL || !allowed.length || !origin.startsWith('https:')))
-    throw Error('Vercel requires DATABASE_URL, FLEET_ALLOWED_EMAILS and an HTTPS origin.');
+  if (hosted && !process.env.DATABASE_URL?.trim())
+    throw Object.assign(Error('Set DATABASE_URL.'),{code:'DB_URL_REQUIRED'});
+  if (hosted && !allowed.length)
+    throw Object.assign(Error('Set FLEET_ALLOWED_EMAILS.'),{code:'ALLOWED_EMAILS_REQUIRED'});
   if (!process.env.DATABASE_URL) mkdirSync(dir,{recursive:true,mode:0o700});
   const store = process.env.DATABASE_URL ? require('./postgres').hostedDatabase(process.env.DATABASE_URL) : null;
   return createApp({origin,database:join(dir,'fleet.sqlite'),clientId,allowed,store,handlerOnly:hosted});

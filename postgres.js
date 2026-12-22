@@ -67,9 +67,9 @@ function postgresStore(config, protection = recordProtection(), trustSource = 's
 }
 
 function databaseConfig(connectionString) {
-  const url = new URL(connectionString);
-  if (!['postgres:','postgresql:'].includes(url.protocol) || url.search)
-    throw Error('Use the Postgres pooler URL without query parameters.');
+  const url = URL.parse(connectionString);
+  if (!url?.hostname || !['postgres:','postgresql:'].includes(url.protocol) || url.search || url.hash)
+    throw Object.assign(Error('Use the Postgres pooler URL without query parameters.'),{code:'DB_URL_INVALID'});
   const supabase = isSupabase(url.hostname);
   let custom = process.env.PG_CA_CERT?.trim() || '';
   let ssl;

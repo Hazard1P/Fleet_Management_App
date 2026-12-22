@@ -76,3 +76,25 @@ test('origin and operator allowlist failures have distinct codes',async () => {
   assert.equal(res.status,403);
   assert.equal(JSON.parse(res.text).error,'ORIGIN_MISMATCH');
 });
+
+test('health identifies invalid hosted settings without returning their values', async t => {
+  const handler = require('./api/[action]');
+  const original = process.env;
+  t.after(()=>{process.env = original;});
+  const valid = {...original, APP_ORIGIN:'https://example.org', GOOGLE_CLIENT_ID:'test',
+    FLEET_ALLOWED_EMAILS:'user@example.org', DATABASE_URL:'postgresql://user:private@example.org/postgres'};
+  for (const [key,value,error] of [
+    ['DATABASE_URL','','DB_URL_REQUIRED'],
+    ['DATABASE_URL','private','DB_URL_INVALID'],
+    ['DATABASE_URL',valid.DATABASE_URL+'?sslmode=require','DB_URL_INVALID'],
+    ['APP_ORIGIN','invalid','APP_ORIGIN_INVALID'],
+    ['FLEET_ALLOWED_EMAILS',' , ','ALLOWED_EMAILS_REQUIRED'],
+    ['GOOGLE_CLIENT_ID','','GOOGLE_CLIENT_ID_REQUIRED'],
+  ]) {
+    process.env = {...valid,[key]:value};
+    const res = {writeHead(code){this.code=code;},end(body){this.body=body;}};
+    await handler({method:'GET',url:'/api/health'},res);
+    assert.equal(res.code,503);
+    assert.deepEqual(JSON.parse(res.body),{error});
+  }
+});
