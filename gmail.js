@@ -133,7 +133,7 @@ function invoiceText(job) {
   const d = details || job;
   return ['Tonks Towing · Invoice ' + job.id, 'Provider · ' + d.provider,
     d.billTo && 'Bill to · '+d.billTo,d.reference,d.customer,d.vehicle,
-    d.location && 'Pickup · '+d.location,d.destination && 'Destination · '+d.destination,
+    d.location && 'Pickup · '+d.location,job.status!=='Completed' && d.destination && 'Destination · '+d.destination,
     ...(times || []).map(row=>row.join(' · ')),
     ...lines.map(l=>l.label+' · '+(l.type==='percent' ? Number((100*l.amount).toFixed(4))+'%' :
       Number(l.qty.toFixed(6))+' × '+formatCurrency(l.amount))+' = '+formatCurrency(l.subtotal)),
@@ -153,7 +153,7 @@ function recordInvoiceSend(job,invoice,reply) {
 function sendOperatorInvoice(job) {
   const result = document.querySelector('#invoiceResult');
   const status = text=>{ if (result.dataset.job===job.id) result.textContent=text; };
-  if (invoiceSending) return;
+  if (invoiceSending || job.shiftSending) return;
   const problem = invoiceProblem(job);
   if (problem) return status(problem);
   if (!window.google?.accounts?.oauth2) return status('Google is loading. Try again.');
@@ -182,7 +182,7 @@ function sendOperatorInvoice(job) {
               {headers:{Authorization:'Bearer '+token}});
             if (!res.ok) throw Error('Cannot open the original call email. Nothing sent.');
             return res.json();
-          },body);
+          },body,true);
           if (job!==getInvoiceJob() || invoice!==job.revenue || invoiceProblem(job) || invoiceRecipient(job)!==to)
             throw Error('Call changed. Review the invoice again.');
           if (!confirmReply(job,reply,body)) return finish();
@@ -200,7 +200,7 @@ function sendOperatorInvoice(job) {
 }
 
 // Gmail's message resource ID, thread ID and RFC Message-ID serve different purposes.
-async function callReply(job,read,body) {
+async function callReply(job,read,body,originalSender=false) {
   const sourceId = job.mailIds?.[0] || job.messageId;
   if (!sourceId || !/^[a-zA-Z0-9_-]+$/.test(sourceId)) throw Error('No original Gmail message linked. Nothing sent.');
   const mail = await read('messages/'+sourceId+'?format=full');
@@ -216,7 +216,7 @@ async function callReply(job,read,body) {
   let parsed;
   try { parsed = parseDispatch(decodeBody(mail.payload)); } catch { throw invalid(); }
   const from = invoiceRecipient({mailFrom:header('from')});
-  const to = invoiceRecipient({mailFrom:header('reply-to') || from});
+  const to = originalSender ? from : invoiceRecipient({mailFrom:header('reply-to') || from});
   const parent = header('message-id');
   if (parsed.id!==job.id || (parsed.provider && parsed.provider!==job.provider) ||
       !from || from.toLowerCase()!==invoiceRecipient(job).toLowerCase() || !to ||
@@ -232,4 +232,75 @@ function confirmReply(job,reply,body) {
   return confirm(['Reply to call '+job.id,'Original sender · '+reply.from,
     'Subject · '+(reply.subject || '(no subject)'), 'From '+(account.user?.email || 'connected Gmail'),
     'To '+reply.to,'',body,'','Send reply?'].join('\n'));
+}
+
+// Authorize once, verify each original message, then confirm the complete recipient list.
+async function finishShift(output) {
+  if (invoiceSending) return;
+  const rows=shiftRows(state.jobs);
+  if (!rows.length || rows.some(r=>r.problem)) return;
+  if (!window.google?.accounts?.oauth2) { output.textContent='Google is loading. Try again.'; return; }
+  const snapshot=JSON.stringify(rows);
+  const unchanged=()=>!account.blocked && snapshot===JSON.stringify(shiftRows(state.jobs));
+  const base='https://gmail.googleapis.com/gmail/v1/users/me/';
+  let count=0;
+  invoiceSending=true;
+  renderShift();
+  try {
+    output.textContent='Checking Gmail and saved invoices…';
+    const token=await new Promise((resolve,reject)=>{
+      const fail=()=>reject(Error('Gmail authorization cancelled.'));
+      google.accounts.oauth2.initTokenClient({client_id:account.clientId,hint:account.user.email,
+        include_granted_scopes:false,scope:'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send',
+        error_callback:fail,callback:r=>r.access_token ? resolve(r.access_token) : fail()}).requestAccessToken();
+    });
+    await checkMailbox(token);
+    const headers={Authorization:'Bearer '+token};
+    const read=async path=>{
+      const res=await fetch(base+path,{headers});
+      if (!res.ok) throw Error('Cannot verify original email.');
+      return res.json();
+    };
+    await syncCalls();
+    const batch=[];
+    for (const {job,total} of rows) {
+      const reply=await callReply(job,read,invoiceText(job),true);
+      batch.push({job,reply,total,original:JSON.stringify(job)});
+    }
+    if (!unchanged() || pendingCalls().length) throw Error('Calls changed or are still syncing. Review again.');
+    if (!confirm(['Send separate invoices from '+account.user.email+'?',...batch.map(({job,reply,total})=>
+      '#'+job.id+' · '+formatCurrency(total)+' → '+reply.to)].join('\n'))) {
+      output.textContent='Cancelled. No invoices sent.';
+      return;
+    }
+    for (const {job,reply,original} of batch) {
+      const invoice=job.revenue;
+      if (!state.jobs.includes(job) || JSON.stringify(job)!==original || account.blocked) throw Error('Call changed. Review again.');
+      job.shiftSending=Date.now();
+      persistState();
+      await syncCalls();
+      const {shiftSending,...rest}=job;
+      if (account.blocked || pendingCalls().length || !state.jobs.includes(job) || JSON.stringify(rest)!==original) {
+        delete job.shiftSending;
+        persistState();
+        throw Error('Wait for calls to sync and retry.');
+      }
+      output.textContent='Sending invoice '+job.id+'…';
+      const sent=await fetch(base+'messages/send',{method:'POST',headers:{...headers,'Content-Type':'application/json'},
+        body:JSON.stringify(reply.payload)});
+      delete job.shiftSending;
+      if (!sent.ok) { persistState(); throw Error('Gmail declined invoice '+job.id+'.'); }
+      recordInvoiceSend(job,invoice,reply);
+      count++;
+      await syncCalls();
+      if (pendingCalls().length || account.blocked) throw Error('Keep this screen open until the send record syncs.');
+    }
+    output.textContent='Shift complete · '+count+' invoices sent.';
+  } catch(error) {
+    output.textContent=count+' confirmed sent. '+(error instanceof TypeError ? 'Check Gmail Sent before retrying.' : error.message);
+  } finally {
+    invoiceSending=false;
+    renderInvoice();
+    renderShift();
+  }
 }

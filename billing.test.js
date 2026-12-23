@@ -287,3 +287,27 @@ test('invoice review distinguishes a saved draft, manual status, sent version an
   assert.deepEqual({...run('invoiceProgress(job,lines)')},{complete:true,saved:false,sent:false,next:'save'});
   assert.equal(run("invoiceProgress({status:'Historical'},lines).next"),'save');
 });
+
+test('pickup ends scene billing and roadside completion needs no drop-off',()=>{
+  const run=app();
+  run(`const tow={status:'On scene'};
+    recordPhase(tow,'On scene',0);
+    recordPhase(tow,'Vehicle picked up',5*minute);
+    recordPhase(tow,'Stop',35*minute);`);
+  assert.equal(run('measure(tow).scene'),300000);
+  assert.equal(run("completedCall({status:'Vehicle picked up'})"),false);
+  assert.equal(run("completedCall({status:'Completed'})"),true);
+});
+
+test('shift review uses each separate draft and excludes sent, historical and unpaid active work',()=>{
+  const run=app();
+  run(`const service={status:'Completed',id:'123',shiftPending:true,provider:'Sykes',events:[{phase:'Stop',at:10}],
+    mailFrom:'sender@example.org',messageId:'source',draft:{Sykes:{Service:{include:true,qty:1}}}};
+    service.revenue=calculateTotal('Sykes',service.draft);
+    const tow={...service,status:'Delivered',id:'124',draft:{Sykes:{[defaultRates.Sykes[0].key]:{include:true,qty:1}}}};
+    tow.revenue=calculateTotal('Sykes',tow.draft);`);
+  assert.equal(run("shiftRows([service,tow]).map(row=>row.total).join()"),'52,60');
+  assert.equal(run("shiftRows([service,tow]).every(row=>!row.problem)"),true);
+  assert.equal(run("shiftRows([{...service,invoiceSent:{}},{...service,status:'Historical',shiftPending:false},{...tow,status:'On scene'}]).length"),0);
+  assert.ok(run("shiftRows([{...service,draft:{}}])[0].problem"));
+});

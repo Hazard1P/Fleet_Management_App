@@ -96,6 +96,7 @@
       <p id="billingState" role="status"></p>
       <a id="invoiceNext" class="next-step" hidden></a>
       <button class="attach-to-job">Save invoice</button>
+      <a class="next-step" href="#shift">Review shift invoices →</a>
       <p id="invoiceRecipient"></p>
       <button id="emailInvoice">Review and email invoice</button>
       <p id="invoiceResult" role="status"></p>
@@ -104,6 +105,14 @@
         <div class="invoice-job"></div>
         <button class="export-csv secondary">Export saved CSV</button>
       </details>
+    </section>
+    <section class="card" id="shift">
+      <h2>End of shift</h2>
+      <p class="muted">Completed calls stay here until invoiced. Save each draft first. Each invoice goes separately to its original sender.</p>
+      <div class="shift-items"></div>
+      <p class="shift-total"></p>
+      <button disabled>Complete shift and review emails</button>
+      <output role="status"></output>
     </section>
   </main>
   <script src="rates.js"></script>

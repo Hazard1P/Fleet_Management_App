@@ -602,7 +602,7 @@ input[type="number"], input[type="text"], select {
 .call-info strong { color:#eff8ff; font-size:19px; }
 
 .clock-actions button[aria-pressed=false] { background:#1b3851; color:#e7f5ff; border:1px solid #396079; }
-.clock-actions button:last-child,.next-step,.workspace .attach-to-job:enabled {
+.clock-actions .milestone,.next-step,.workspace .attach-to-job:enabled {
   background:#ffbe55; color:#102339; font-weight:750; border:none;
 }
 .next-step { display:block; text-align:center; text-decoration:none; border-radius:12px; margin-top:14px; padding:14px; }
@@ -806,3 +806,17 @@ input[type="number"], input[type="text"], select {
   .contact-actions > * { flex:1; }
 }
 .linked-call { display:block; padding:12px 0; font-weight:650; }
+
+.status-email,.scene-draft { display:grid; gap:8px; margin:12px 0; }
+.scene-draft { padding:14px; background:#0b1929; border-radius:14px; }
+.scene-draft button[aria-pressed=true] { background:#164137; color:#82edc7; border-color:#65dbb1; }
+.scene-draft a { padding:10px 0; }
+.clock-actions:has(button:only-child) { grid-template-columns:1fr; }
+.clock-actions:has(button:nth-child(2):last-child) { grid-template-columns:1fr 1fr; }
+#shift { scroll-margin-top:75px; }
+#shift article { background:#081321; border-radius:14px; padding:14px; margin-bottom:10px; overflow-wrap:anywhere; }
+#shift a { color:#80dcff; font-weight:700; }
+#shift small,#shift output { display:block; margin:10px 0; }
+.shift-total { font-size:20px; color:#ffcb73; font-weight:700; }
+#shift button { width:100%; background:#ffbe55; color:#102339; }
+.index .next-step { color:#102339; margin-bottom:16px; }

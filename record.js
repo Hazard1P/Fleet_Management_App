@@ -69,7 +69,7 @@ function invoiceChanged(job, lines) {
 }
 
 function completedCall(job) {
-  return job.status==='Delivered' || job.status==='Historical';
+  return ['Completed','Delivered','Historical'].includes(job.status);
 }
 
 function invoiceProgress(job, lines) {
@@ -94,7 +94,7 @@ function showBilling(job, lines) {
     item.classList.toggle('done',done);
     item.textContent=text;
   };
-  checkpoint('#finishCheck',progress.complete,job.status==='Historical' ? 'Imported' : progress.complete ? 'Delivered' : 'Finish call');
+  checkpoint('#finishCheck',progress.complete,job.status==='Historical' ? 'Imported' : progress.complete ? (job.status==='Completed' ? 'Serviced' : 'Delivered') : 'Finish call');
   checkpoint('#saveCheck',progress.saved,progress.saved ? 'Saved' : saved ? 'Update' : 'Save');
   checkpoint('#sendCheck',progress.sent,progress.sent ? 'Sent' : 'Email');
   const next = panel.querySelector('#invoiceNext');
@@ -110,7 +110,7 @@ function showBilling(job, lines) {
   const to = invoiceRecipient(job);
   const linked = Boolean(job.mailIds?.[0] || job.messageId);
   email.hidden = !progress.saved;
-  email.disabled = !account.user || !linked || !to || !progress.saved || !progress.complete || !lines.length || invoiceSending;
+  email.disabled = !!job.shiftSending || !account.user || !linked || !to || !progress.saved || !progress.complete || !lines.length || invoiceSending;
   email.textContent = job.invoiceSent ? 'Review and resend invoice' : 'Review and email invoice';
   email.onclick = ()=>sendOperatorInvoice(job);
   panel.querySelector('#invoiceRecipient').textContent = !linked ? 'No original Gmail message linked to this call.' :

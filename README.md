@@ -48,3 +48,9 @@ Run [photos.sql](photos.sql) once in Supabase SQL Editor as the project administ
 Open a synced call in Operator or Office. Use Camera or Gallery for the front left, front right, rear left, rear right, odometer, VIN and keys. Left and right are from the driver's seat. Wait for Saved before switching calls. Tap a thumbnail for a larger view, and use Refresh to see changes from another device. Retaking or removing a photo requires confirmation. The counter shows saved photos. Photos remain optional for invoicing and are excluded from outgoing emails.
 
 Android needs an internet connection to save photos. The app converts supported images to JPEG up to 2048 pixels on the longest side and strips embedded location metadata. Supabase stores encrypted photos and thumbnails separately from call records. Monitor database storage and include photos in your backup and retention plans.
+
+## Operator shift
+
+Use **Email update** to confirm a status reply to the original call thread. On arrival choose **On scene**, select the applicable rate and review extras. For towing, **Vehicle picked up** ends scene time. Choose **Delivered** after drop-off. For roadside work use **Complete service · No tow**. Save each invoice.
+
+**Review shift invoices** groups newly completed work for the signed-in operator until invoiced, including unfinished billing across restarts. Historical imports stay separate. Confirm the itemized totals and recipient list to send one invoice per original sender and thread. If a send is uncertain, check Gmail Sent before retrying. Mark an already sent invoice invoiced in History.

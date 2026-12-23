@@ -243,7 +243,7 @@ function renderRateTable() {
   }
 }
 
-function calculateTotal(provider = state.provider) {
+function calculateTotal(provider = state.provider, selection = state.selection) {
   const providerRates = state.rates[provider] || [];
   let baseSubtotal = 0;
   let percentTotal = 0;
@@ -251,7 +251,7 @@ function calculateTotal(provider = state.provider) {
   const percentLines = [];
 
   providerRates.forEach((rate) => {
-    const sel = getSelection(provider, rate.key);
+    const sel = selection[provider]?.[rate.key] || {};
     if (!sel.include) return;
 
     if (rate.type === 'percent') {
@@ -290,6 +290,7 @@ function calculateTotal(provider = state.provider) {
 }
 
 function renderSummary() {
+  renderShift();
   const { total, lines } = calculateTotal();
   const draftTotal = document.querySelector("#draftTotal");
   if (draftTotal) {
@@ -297,6 +298,8 @@ function renderSummary() {
     document.querySelector('#stepLines').textContent = lines.length + (lines.length===1 ? ' item' : ' items');
   }
   showBilling(getInvoiceJob(), lines);
+  const quick=document.querySelector('.scene-draft');
+  if (quick && getInvoiceJob()?.status==='On scene') quick.replaceWith(sceneDraft(getInvoiceJob()));
   const containers = document.querySelectorAll('.summary-panel');
   containers.forEach((container) => {
     container.innerHTML = '';
@@ -486,6 +489,7 @@ function renderInvoice() {
 }
 
 function renderSnapshot() {
+  renderShift();
   if (typeof renderDriverHome === "function") renderDriverHome();
   const containers = document.querySelectorAll('#snapshot');
   containers.forEach((container) => {
@@ -552,11 +556,17 @@ function renderDataEntryMeta() {
 function advanceJob(jobId, target) {
   const job = state.jobs.find((j) => j.id === jobId);
   if (!job) return;
-  if (!["En route", "On scene", "Delivered"].includes(target)) return;
+  if (completedCall(job) || !['En route','On scene','Vehicle picked up','Completed','Delivered'].includes(target)) return;
+  if (['Vehicle picked up','Completed'].includes(target) && job.status!=='On scene') return;
+  if (job.status==='Vehicle picked up' && target!=='Delivered') return;
   const next = target;
   job.status = next;
   if (next === 'On scene' || next === 'En route') recordPhase(job, next);
-  if (next === 'Delivered') recordPhase(job, 'Stop');
+  if (next==='Vehicle picked up') recordPhase(job,next);
+  if (completedCall(job)) {
+    recordPhase(job,'Stop');
+    job.shiftPending=true;
+  }
   renderJobSelect();
   renderInvoice();
   renderRateTable();
@@ -583,6 +593,7 @@ function attachChargesToJob() {
   state.invoiceJobId = jobId;
   if (job.revenue) (job.previousInvoices ||= []).push({invoice:job.revenue,status:job.invoiceStatus,sent:job.invoiceSent,at:Date.now()});
   job.invoiceStatus = 'Draft';
+  if (job.status!=='Historical') job.shiftPending=true;
   delete job.invoiceSent;
   job.revenue = { timeRevision:job.timeRevision || 0, total, lines, provider: providerUsed, times: callRows(job), details: invoiceDetailsFor(job) };
   addActivity(`${job.id} updated with ${formatCurrency(total)} from ${providerUsed}`);
@@ -815,6 +826,56 @@ function init() {
   renderSnapshot();
   renderJobs();
   wireControls();
-  if (['#call','#photos','#invoice','#billing','#calls','#mail'].includes(location.hash))
+  if (['#shift','#call','#photos','#invoice','#billing','#calls','#mail'].includes(location.hash))
     document.getElementById(location.hash.slice(1))?.scrollIntoView();
+}
+
+function shiftRows(jobs) {
+  return jobs.filter(j=>j.shiftPending && completedCall(j) && !j.invoiceSent && !['Paid','Invoiced'].includes(j.invoiceStatus)).map(job=>{
+    const {lines,total}=calculateTotal(job.provider,job.draft || {});
+    const to=invoiceRecipient(job);
+    const problem=job.shiftSending ? 'Check Gmail Sent before retrying' :
+      !job.revenue || !lines.length || invoiceChanged(job,lines) || total!==job.revenue.total ? 'Review and save invoice' :
+      job.events?.at(-1)?.phase!=='Stop' ? 'Finish timing' :
+      !to || !(job.mailIds?.[0] || job.messageId) ? 'Original email missing' : '';
+    return {job,lines,total,to,problem};
+  });
+}
+
+function renderShift() {
+  const panel=document.querySelector('#shift');
+  if (!panel) return;
+  const rows=shiftRows(state.jobs);
+  const list=panel.querySelector('.shift-items');
+  list.replaceChildren();
+  for (const {job,lines,total,to,problem} of rows) {
+    const row=createElement('article');
+    row.append(createElement('a',{textContent:job.provider+' · #'+job.id+' →',href:'operations.html?call='+encodeURIComponent(job.id)+'#invoice'}),
+      createElement('small',{textContent:to || 'No verified sender'}));
+    for (const line of lines) {
+      const item=createElement('div',{className:'summary-line'});
+      item.append(createElement('span',{textContent:line.label+' × '+Number(line.qty.toFixed(6))}),
+        createElement('strong',{textContent:formatCurrency(line.subtotal)}));
+      row.append(item);
+    }
+    row.append(createElement('strong',{textContent:formatCurrency(total)+' · '+(problem || 'Saved')}));
+    if (job.shiftSending && !invoiceSending) {
+      const retry=createElement('button',{textContent:'I checked Gmail Sent · Allow retry'});
+      retry.onclick=()=>{
+        if (!confirm('Confirm invoice '+job.id+' was NOT sent. If already sent, mark it invoiced in History instead.')) return;
+        delete job.shiftSending;
+        persistState();
+        renderShift();
+        renderInvoice();
+      };
+      row.append(retry);
+    }
+    list.append(row);
+  }
+  const ready=rows.filter(r=>!r.problem);
+  panel.querySelector('.shift-total').textContent=rows.length ?
+    ready.length+' of '+rows.length+' ready · '+formatCurrency(ready.reduce((sum,r)=>sum+r.total,0))+' CAD' : 'No pending shift invoices';
+  const finish=panel.querySelector(':scope > button');
+  finish.disabled=!account.user || invoiceSending || !ready.length || ready.length!==rows.length;
+  finish.onclick=()=>finishShift(panel.querySelector('output'));
 }

@@ -7,7 +7,7 @@ function recordPhase(job, phase, at = Date.now()) {
   if (job.events.at(-1)?.phase === phase) return;
   job.events.push({ phase, at });
   // Resuming makes previously copied time stale. Leave manual quantities alone.
-  if (phase !== 'Stop') {
+  if (phase !== 'Stop' && phase !== 'Vehicle picked up') {
     for (const selection of Object.values(job.draft?.[job.provider] || {})) {
       if (selection.fromClock) Object.assign(selection, {include:false, qty:0, fromClock:false});
     }
@@ -129,6 +129,76 @@ function callCard(job) {
   return card;
 }
 
+function milestone(job) {
+  const status=job.status;
+  const phase=['Completed','Delivered'].includes(status) ? 'Stop' : status;
+  const at=job.events?.findLast(e=>e.phase===phase)?.at ?? job.received;
+  const label=status==='Completed' ? 'Service completed' : status==='Received' ? 'Call received' : status;
+  return {key:status+'-'+at,label,at};
+}
+
+const sendingUpdates=new Set();
+function updateButton(job) {
+  const {key,label,at}=milestone(job);
+  const wrap=createElement('div',{className:'status-email'});
+  const sent=job.statusEmails?.[key];
+  const output=createElement('small',{role:'status'});
+  const button=createElement('button',{className:'secondary',textContent:'Email update · '+label});
+  const linked=account.user && invoiceRecipient(job) && (job.mailIds?.length || job.messageId);
+  button.disabled=!!sent || !linked || sendingUpdates.has(job.id);
+  if (sent) output.textContent='Sent to '+sent.to+' · '+new Date(sent.at).toLocaleString();
+  else if (!linked) output.textContent='Original Gmail message required for updates.';
+  button.onclick=async()=>{
+    const current=()=>getInvoiceJob()===job && milestone(job).key===key;
+    if (!current() || sendingUpdates.has(job.id)) return;
+    const body=['Tonks Towing · Call '+job.id,label+' · '+new Date(at).toLocaleString(),
+      job.vehicle,job.location && 'Pickup · '+job.location,
+      ['Vehicle picked up','Delivered'].includes(job.status) && job.destination && 'Destination · '+job.destination].filter(Boolean).join('\n');
+    sendingUpdates.add(job.id);
+    button.disabled=true;
+    output.textContent='Checking Gmail…';
+    try {
+      const reply=await sendCallReply(job,body,current);
+      if (!reply) { output.textContent='Update cancelled.'; return; }
+      const record=state.jobs.find(j=>j.id===job.id);
+      if (record) {
+        (record.statusEmails ||= {})[key]={id:reply.id,to:reply.party,at:reply.at};
+        persistState();
+      }
+    } catch(error) { output.textContent=error.message; }
+    finally {
+      sendingUpdates.delete(job.id);
+      if (button.isConnected && !job.statusEmails?.[key]) button.disabled=false;
+      else if (getInvoiceJob()?.id===job.id) drawClock();
+    }
+  };
+  wrap.append(button,output);
+  return wrap;
+}
+
+function sceneDraft(job) {
+  const box=createElement('div',{className:'scene-draft'});
+  box.append(createElement('strong',{textContent:job.provider+' invoice draft'}));
+  const rates=state.rates[job.provider].filter(r=>r.type==='flat' && /^(T · Tow|S · Service|Tow$|Service$|Tow or recovery|Service \(|Lot move)/.test(r.label));
+  const selected=rates.filter(r=>getSelection(job.provider,r.key).include);
+  for (const rate of rates) {
+    const button=createElement('button',{className:'secondary',textContent:rate.label+' · '+formatCurrency(rate.amount)});
+    button.setAttribute('aria-pressed',String(selected.includes(rate)));
+    button.onclick=()=>{
+      if (getInvoiceJob()!==job) return;
+      if (selected.includes(rate)) return;
+      if (selected.length && !confirm('Replace the selected base charge with '+rate.label+'?')) return;
+      for (const old of selected) setSelection(job.provider,old.key,{include:false,qty:0});
+      setSelection(job.provider,rate.key,{include:true,qty:1});
+      renderRateTable();
+      renderSummary();
+    };
+    box.append(button);
+  }
+  box.append(createElement('a',{href:'#billing',textContent:'Review all rates and extras →'}));
+  return box;
+}
+
 function drawClock() {
   const panel = document.querySelector('#clock');
   if (!panel) return;
@@ -150,7 +220,7 @@ function drawClock() {
   const interval = currentInterval(job);
   const status = createElement('div',{className:'phase-strip'});
   const phaseLabel = interval?.phase || (active==='Stop' ? 'Clock stopped' : job.status);
-  const label = completedCall(job) ? callGroup(job) : phaseLabel;
+  const label = job.status==='Completed' ? 'Serviced' : completedCall(job) ? callGroup(job) : phaseLabel;
   document.querySelector('#stepPhase').textContent = label==='Clock stopped' ? 'Stopped' : label;
   status.append(createElement('strong',{textContent:label}));
   if (interval) {
@@ -163,13 +233,14 @@ function drawClock() {
     status.append(createElement('small',{textContent:received}));
   }
   const buttons = createElement('div', {className: 'clock-actions'});
-  for (const phase of phases) {
-    const button = createElement('button', {textContent: phase, disabled: active === phase || job.status === 'Delivered'});
-    button.onclick = () => {
-      if (phase === 'En route' || (phase !== 'Stop' && job.status !== 'On scene')) {
-        advanceJob(job.id, phase === 'En route' ? phase : 'On scene');
-      }
-      recordPhase(job, phase);
+  const scene=job.status==='On scene';
+  const towing=job.status==='Vehicle picked up';
+  const choices=towing ? [] : scene ? phases.slice(1) : ['En route','On scene'];
+  for (const phase of choices) {
+    const button=createElement('button',{textContent:phase,disabled:active===phase});
+    button.onclick=()=>{
+      if (phase==='En route' || phase==='On scene') return advanceJob(job.id,phase);
+      recordPhase(job,phase);
       persistState();
       renderInvoice();
       renderJobSelect();
@@ -188,15 +259,24 @@ function drawClock() {
     return;
   }
   for (const button of buttons.children) button.setAttribute('aria-pressed', String(button.textContent === active));
-  const finish = createElement('button', {textContent:'Delivered', disabled:job.status === 'Delivered'});
-  finish.onclick = () => {
-    if (!confirm('Finish call ' + job.id + ' and review charges?')) return;
-    advanceJob(job.id, 'Delivered');
-    document.querySelector('#billing').scrollIntoView();
-  };
-  buttons.append(finish);
+  function action(text,target) {
+    const button=createElement('button',{className:'milestone',textContent:text});
+    button.onclick=()=>{
+      if (!confirm(text+' for call '+job.id+'?')) return;
+      advanceJob(job.id,target);
+      if (completedCall(job)) document.querySelector('#billing').scrollIntoView();
+    };
+    buttons.append(button);
+  }
+  if (scene) {
+    action('Vehicle picked up','Vehicle picked up');
+    action('Complete service · No tow','Completed');
+  }
+  if (towing) action('Delivered','Delivered');
   panel.append(summary,status);
-  if (job.status !== 'Delivered') panel.append(buttons);
+  if (!completedCall(job)) panel.append(buttons);
+  panel.append(updateButton(job));
+  if (scene) panel.append(sceneDraft(job));
   panel.append(createElement('div', {id:'ticks'}), history, review);
   const rates = state.rates[job.provider].filter(r => r.timer);
   if (rates.length) {
