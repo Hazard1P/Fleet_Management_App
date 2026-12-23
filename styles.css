@@ -833,3 +833,7 @@ input[type="number"], input[type="text"], select {
 .payment-fields label[hidden] { display:none; }
 .payment-fields :is(input,select) { display:block; width:100%; min-width:0; font-size:16px; margin-top:5px; }
 .payment-fields small { display:block; color:#b2c7da; margin-top:10px; }
+
+.hour-controls { grid-column:1/-1; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.hour-controls small { margin-right:auto; color:#80dcff; }
+.hour-controls button { min-height:44px; padding:8px 12px; width:auto; background:#18334a; color:#eefaff; }

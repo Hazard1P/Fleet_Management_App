@@ -250,6 +250,20 @@ function renderRateTable() {
     amountCell.append(amountDisplay, unitHint);
 
     row.append(title, amountCell, qtyInput, includeToggle);
+    if (rate.type === 'per_hour') {
+      const controls=createElement('div',{className:'hour-controls'});
+      controls.append(createElement('small',{textContent:formatCurrency(rate.amount / 2)+' / 30 min'}));
+      for (const delta of [-0.5,0.5]) {
+        const button=createElement('button',{type:'button',textContent:delta<0?'− 0.5 hr':'+ 0.5 hr'});
+        button.setAttribute('aria-label',(delta<0?'Subtract':'Add')+' half an hour for '+rate.label);
+        button.onclick=()=>{
+          qtyInput.value=Math.max(0,(Number(qtyInput.value)||0)+delta);
+          qtyInput.dispatchEvent(new Event('input',{bubbles:true}));
+        };
+        controls.append(button);
+      }
+      row.append(controls);
+    }
     container.appendChild(row);
   });
 

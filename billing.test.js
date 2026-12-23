@@ -347,3 +347,10 @@ test('shift breakdown counts ready invoices once and flags repeated references a
   ]));
   assert.equal(run('[...summary.duplicates].join()'),'1,4');
 });
+
+test('hourly selections bill half hours at the provider rate',()=>{
+  const run=app();
+  for (const qty of [0.5,1.5]) {
+    assert.equal(run(`calculateTotal('Sykes',{Sykes:{sykesTime:{include:true,qty:${qty}}}}).total`),85*qty);
+  }
+});
