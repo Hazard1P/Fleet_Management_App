@@ -448,3 +448,34 @@ test('automatic service and mileage use standard sheet keys, leaving old invoice
   run("const old={provider:'BCAA',status:'Delivered',revenue:{total:77},draft:{}};refreshAutoCharges(old)");
   assert.equal(run("JSON.stringify(old.draft)"),'{}');
 });
+
+test('My calls prioritizes service in progress, then newest pickup, with recent history as fallback',()=>{
+  const run=app();
+  run(`const calls=[
+    {id:'new',received:20,status:'Received'},
+    {id:'old',received:10,status:'On scene',events:[{phase:'Stop',at:15}]},
+    {id:'history',received:30,status:'Historical'}]`);
+  assert.equal(run('preferredCall(calls).id'),'old');
+  assert.equal(run("calls[1].status='Completed';preferredCall(calls).id"),'new');
+  assert.equal(run("preferredCall([calls[2]]).id"),'history');
+  assert.equal(run('preferredCall([])'),undefined);
+});
+
+test('photo email keeps vehicle, call and exact versions together and isolates odometer',()=>{
+  const run=app();
+  run(fs.readFileSync('photos.js','utf8'));
+  run(`const call={id:'007',vehicle:'2023 BMW X1',provider:'Sykes',location:'Main St',destination:'Shop',
+    originalFrom:'external@example.org',payment:{authorization:'PRIVATE'},photosSent:{vin:{version:'a'}}};
+    const files=[{slot:'vin',image:'YWJj'},{slot:'keys',image:'ZGVm'}]`);
+  const raw=Buffer.from(run('dispatchEmail(call,files)'),'base64url').toString();
+  assert.match(raw,/^To: dispatch@rustystowingltd.com\r\nSubject: Call #007 - 2023 BMW X1 - Vehicle photos/);
+  assert.match(raw,/vin-007.jpg/);
+  assert.match(raw,/keys-007.jpg/);
+  const body=Buffer.from(raw.split('base64\r\n\r\n')[1].split('--fleet_vehicle')[0],'base64').toString();
+  assert.match(body,/Pickup: Main St/);
+  assert.match(body,/Destination: Shop/);
+  assert.doesNotMatch(body+raw,/external@example.org|PRIVATE/);
+  assert.throws(()=>run("dispatchEmail(call,[...files,{slot:'odometer',image:'YWJj'}])"));
+  assert.equal(run("photoSent(call,{slot:'vin',version:'a'})"),true);
+  assert.equal(run("photoSent(call,{slot:'vin',version:'b'})"),false);
+});

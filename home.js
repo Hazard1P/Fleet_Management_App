@@ -1,12 +1,3 @@
-function driverQueue(jobs) {
-  const ordered = [...jobs].sort((a,b)=>b.received-a.received);
-  const active = ordered.filter(j=>callGroup(j)==='Active');
-  const completed = ordered.filter(j=>callGroup(j)==='Completed');
-  const running = active.filter(j=>currentInterval(j))
-    .sort((a,b)=>currentInterval(b).at-currentInterval(a).at);
-  return {ordered, active, completed, focus:running[0] || active[0] || completed[0]};
-}
-
 function renderDriverHome() {
   const byId=id=>document.getElementById(id);
   const {ordered,active,completed,focus:job} = driverQueue(state.jobs);
@@ -33,7 +24,7 @@ function renderDriverHome() {
     interval ? 'Resume call' : job ? 'Open call' : 'View calls';
   byId('activeCount').textContent=active.length+' active';
   byId('dueCount').textContent=completed.length+' awaiting invoice';
-  byId('allCalls').href=job ? url(job) : 'operations.html';
+  byId('allCalls').href='operations.html';
   const billingJob=completed[0] || job || ordered[0];
   byId('billingLink').href=billingJob ? review(billingJob) : 'operations.html';
   const list=byId('recent');

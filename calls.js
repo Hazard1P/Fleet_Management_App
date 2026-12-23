@@ -263,6 +263,9 @@ function drawClock() {
   }
   document.querySelector('#photoContext').textContent='Photos · #'+job.id+' · '+(job.vehicle || job.provider);
   document.querySelector('#invoiceTimes').replaceChildren(timeline(job));
+  const nextStep=document.querySelector('#photoNext');
+  nextStep.href=completedCall(job)?'#billing':'#call';
+  nextStep.textContent=completedCall(job)?'Continue to charges →':'Return to active call →';
   const active = job.events?.at(-1)?.phase;
   const interval = currentInterval(job);
   const status = createElement('div',{className:'phase-strip'});
@@ -336,7 +339,7 @@ function drawClock() {
     button.onclick=()=>{
       if (!confirm(text+' for call '+job.id+'?')) return;
       advanceJob(job.id,target);
-      if (completedCall(job)) location.hash='#billing';
+      if (completedCall(job)) location.hash=account.user?'#photos':'#billing';
       else showCallScreen(true);
     };
     buttons.append(button);

@@ -70,3 +70,9 @@ Under **Paste multiple days**, enter one start date per line using Vancouver tim
 Enable **Google Calendar API** in the same Google Cloud project as the app’s OAuth web client. In **Google Auth Platform → Data Access**, add `https://www.googleapis.com/auth/calendar.events.readonly`. Include operators as test users if the app is in testing. Google may require verification for a public rollout.
 
 Select **Connect Google Calendar** using the signed-in Fleet account. The primary calendar appears for the seven days starting on the chosen date. Calendar access is read-only, separate from background Gmail access and held in this page only. Refresh manually or return to the page to refresh while authorized. Reconnect after reloading. Calendar events never change billing or saved shifts. Schedule import links contain the dates and notes in the URL fragment. Keep these links private and check the account and replacement dates before saving.
+
+### Closing a call
+
+My Calls prioritizes work in progress, then the newest active call, unfinished billing and finally the latest record. Direct links still open the requested call. After delivery or service completion, review Photos, continue to Charges, review the invoice and save to reach Shift. Open the next active call from there or review the shift before sending invoices.
+
+**Review & send** emails the saved, unsent photo versions only to dispatch@rustystowingltd.com. Vehicle photos and odometer photos use separate messages. Each subject includes the call number and vehicle. The body includes the provider, pickup and destination when available. The odometer message also includes recorded truck mileage. A saved photo is not yet emailed. A successful Gmail send records a message ID for each included version. Check Gmail Sent before retrying an uncertain delivery. Invoice replies stay separate on the original sender’s thread.

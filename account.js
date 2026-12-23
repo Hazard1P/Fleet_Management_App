@@ -32,7 +32,7 @@ function replaceCalls(records) {
   const current = new Map(state.jobs.map(call => [call.id,call]));
   for (const {call} of records) current.set(call.id,call);
   state.jobs = [...current.values()].sort((a,b) => b.received - a.received);
-  selectCall(state.invoiceJobId || state.jobs[0]?.id);
+  if (!followIncomingCall()) selectCall(state.invoiceJobId || state.jobs[0]?.id);
   renderJobSelect();
   renderInvoice();
   renderJobs();

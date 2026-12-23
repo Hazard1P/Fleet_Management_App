@@ -69,14 +69,63 @@ function showPhotos(job) {
   dialog.onclose = ()=>full.removeAttribute('src');
   dialog.append(close,full);
   const vinStatus=createElement('small',{role:'status'});
-  panel.replaceChildren(header,track,notice,vinStatus,next,grid,dialog);
+  const send=createElement('button',{type:'button',className:'next-photo',hidden:true});
+  const receipt=createElement('output',{role:'status'});
+  const feedback=createElement('small',{role:'status'});
+  panel.replaceChildren(header,track,notice,vinStatus,next,grid,receipt,send,feedback,dialog);
   const photos = new Map();
   const src = text=>'data:image/jpeg;base64,'+text;
   const request = data=>api('photos',{id,...data});
-  const active = ()=>panel.contains(grid);
+  const active = ()=>panel.contains(grid) && getInvoiceJob()?.id===id;
+  const unsent=()=>Array.from(photos.values()).filter(p=>!photoSent(getInvoiceJob(),p));
+  const onward=document.querySelector('#photoNext');
+  if (onward) onward.onclick=e=>{
+    if (send.disabled || refresh.disabled || grid.querySelector('[aria-busy]')) {
+      e.preventDefault();
+      feedback.textContent='Wait for photo processing to finish.';
+    } else if ((grid.querySelector('[data-unsaved]') || !grid.childElementCount) &&
+        !confirm('Photos are unavailable or unsaved. Continue without verifying photo delivery?')) e.preventDefault();
+    else if (completedCall(getInvoiceJob()) && unsent().length && !confirm('Continue without sending the remaining photos to dispatch?')) e.preventDefault();
+  };
+  async function deliver(items) {
+    if (!active() || !items.length || send.disabled || grid.querySelector('[aria-busy]')) return;
+    if (grid.querySelector('[data-unsaved]')) {
+      feedback.textContent='A photo did not save. Retry it or refresh to review the saved versions before sending.';
+      return;
+    }
+    const current=getInvoiceJob();
+    if (current?.id!==id) return;
+    const sending=Symbol(id);
+    photoUploads.add(sending);
+    grid.inert=true;
+    refresh.disabled=send.disabled=next.disabled=true;
+    try {
+      const success=await sendDispatchPhotos(current,items,request,active,feedback);
+      if (active() && success) {
+        for (const item of items) {
+          const cell=grid.querySelector('[data-slot="'+item.slot+'"]');
+          cell.replaceWith(tile(item.slot,photoSlots[item.slot]));
+        }
+        if (!unsent().length && completedCall(current) && location.hash==='#photos') location.hash='#billing';
+      }
+    } catch(error) { feedback.textContent=problem(error); }
+    finally {
+      photoUploads.delete(sending);
+      grid.inert=false;
+      refresh.disabled=send.disabled=next.disabled=false;
+      progress();
+    }
+  }
+  send.onclick=()=>deliver(unsent());
   function progress() {
     if (!active()) return;
     const missing = slots.find(slot=>!photos.has(slot));
+    const remaining=unsent().length;
+    if (step) step.title=remaining+' saved photos awaiting email';
+    send.hidden=!remaining;
+    send.textContent='Review & send '+remaining+' to dispatch';
+    receipt.textContent=photos.size ? (photos.size-remaining)+' of '+photos.size+' saved photos sent to dispatch.' : '';
+    if (onward && completedCall(getInvoiceJob())) onward.textContent=remaining?'Continue without sending →':'Continue to charges →';
     count.textContent = 'Vehicle photos · '+photos.size+' of '+slots.length;
     if (step) {
       step.textContent = photos.size+' / '+slots.length;
@@ -150,7 +199,7 @@ function showPhotos(job) {
       try {
         const saved=await request({action:'save',slot,version,...pending});
         if (!active()) return;
-        photos.set(slot,{thumb:pending.thumb,version:saved.version});
+        photos.set(slot,{slot,thumb:pending.thumb,version:saved.version});
         pending=null;
         item.replaceWith(tile(slot,label));
         progress();
@@ -168,6 +217,9 @@ function showPhotos(job) {
         if (!file || !active()) return;
         if (photo && !confirm('Replace '+label+' for call '+id+'?')) return;
         run(async()=>{
+          item.dataset.unsaved='true';
+          pending=null;
+          retry.hidden=true;
           info.textContent='Preparing…';
           pending=await preparePhoto(file);
           if (slot==='vin' && active()) await scanVin(file,id,vinStatus);
@@ -184,11 +236,9 @@ function showPhotos(job) {
       const {image}=await request({action:'view',slot,version});
       if (active()) await scanVin(new Blob([Uint8Array.from(atob(image),c=>c.charCodeAt(0))],{type:'image/jpeg'}),id,vinStatus);
     })));
-    if (slot==='odometer' && photo) {
-      const sent=getInvoiceJob()?.odometerSent?.version===version;
-      if (sent) info.textContent='Sent to dispatch';
-      item.append(action(sent?'Resend to dispatch':'Send to dispatch',()=>run(()=>sendOdometer(getInvoiceJob(),version,request,active,info))));
-    }
+    if (photo && photoSent(getInvoiceJob(),photo)) info.textContent='Sent to dispatch';
+    if (slot==='odometer' && photo && !photoSent(getInvoiceJob(),photo))
+      item.append(action('Send to dispatch',()=>deliver([photo])));
     if (photo) item.append(action('Remove',()=>{
       if (!confirm('Remove '+label+' from call '+id+'?')) return;
       run(async()=>{
@@ -202,7 +252,9 @@ function showPhotos(job) {
   }
   async function load() {
     refresh.disabled=true;
-    track.hidden=next.hidden=true;
+    track.hidden=next.hidden=send.hidden=true;
+    feedback.textContent=receipt.textContent='';
+    photos.clear();
     if (step) {
       step.classList.remove('complete');
       step.textContent='Loading';
@@ -271,25 +323,58 @@ function showMileage(job) {
 }
 
 const odometerAddress='dispatch@rustystowingltd.com';
-function odometerEmail(job,image) {
-  const encode=str=>btoa(Array.from(new TextEncoder().encode(str),n=>String.fromCharCode(n)).join(''));
-  const wrap=str=>str.match(/.{1,76}/g).join('\r\n');
-  const id=job.id.replace(/[^a-zA-Z0-9_-]/g,'');
-  const {start,end}=job.mileage || {};
-  const km=drivenKm(start,end);
-  const text=['Tonks Towing · Call '+job.id,job.provider,job.location,
-    start!=null && 'Start: '+start+' km',end!=null && 'End: '+end+' km',km!==null && 'Driven: '+km+' km'].filter(Boolean).join('\r\n');
-  const raw=['To: '+odometerAddress,'Subject: Call #'+id+' - Odometer','MIME-Version: 1.0',
-    'Content-Type: multipart/mixed; boundary="fleet_odo"','','--fleet_odo','Content-Type: text/plain; charset=UTF-8',
-    'Content-Transfer-Encoding: base64','',wrap(encode(text)),'--fleet_odo','Content-Type: image/jpeg',
-    'Content-Disposition: attachment; filename="odometer-'+id+'.jpg"','Content-Transfer-Encoding: base64','',
-    wrap(image),'--fleet_odo--',''].join('\r\n');
-  return btoa(raw).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+function photoSent(job,photo) {
+  return (photo.slot==='odometer'?job.odometerSent:job.photosSent?.[photo.slot])?.version===photo.version;
 }
 
-async function sendOdometer(job,version,request,active,info) {
+function dispatchSubject(job,odo) {
+  const vehicle=String(job.vehicle || 'Vehicle unspecified').replace(/[\x00-\x1f\x7f]/g,' ').trim();
+  return 'Call #'+job.id+' - '+vehicle+' - '+(odo?'Odometer':'Vehicle photos');
+}
+
+function dispatchEmail(job,files) {
+  const odo=files.length===1 && files[0].slot==='odometer';
+  if (!/^[a-zA-Z0-9_-]+$/.test(job.id) || !files.length ||
+      files.some(file=>!Object.hasOwn(photoSlots,file.slot) || (!odo && file.slot==='odometer') || !file.image))
+    throw Error('Check call number and attachments.');
+  const encode=str=>btoa(Array.from(new TextEncoder().encode(str),n=>String.fromCharCode(n)).join(''));
+  const wrap=str=>str.match(/.{1,76}/g).join('\r\n');
+  const {start,end}=job.mileage || {};
+  const km=drivenKm(start,end);
+  const text=['Tonks Towing · Call '+job.id,job.provider,job.vehicle,
+    job.location && 'Pickup: '+job.location,job.destination && 'Destination: '+job.destination,
+    odo && start!=null && 'Start: '+start+' km',odo && end!=null && 'End: '+end+' km',
+    odo && km!==null && 'Driven: '+km+' km','Attachments: '+files.map(f=>photoSlots[f.slot]).join(', ')
+  ].filter(Boolean).join('\r\n');
+  const title=dispatchSubject(job,odo);
+  const subject=/^[ -~]{1,68}$/.test(title)?title:
+    title.match(/.{1,10}/gu).map(part=>'=?UTF-8?B?'+encode(part)+'?=').join('\r\n ');
+  const boundary=odo?'fleet_odo':'fleet_vehicle';
+  const parts=['To: '+odometerAddress,'Subject: '+subject,'MIME-Version: 1.0',
+    'Content-Type: multipart/mixed; boundary="'+boundary+'"','','--'+boundary,'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: base64','',wrap(encode(text))];
+  for (const {slot,image} of files) parts.push('--'+boundary,'Content-Type: image/jpeg',
+    'Content-Disposition: attachment; filename="'+slot+'-'+job.id+'.jpg"','Content-Transfer-Encoding: base64','',wrap(image));
+  parts.push('--'+boundary+'--','');
+  return btoa(parts.join('\r\n')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+
+function odometerEmail(job,image) {
+  return dispatchEmail(job,[{slot:'odometer',image}]);
+}
+
+async function sendDispatchPhotos(job,items,request,active,info) {
   if (!window.google?.accounts?.oauth2) throw Error('Google is loading. Try again.');
-  if (!confirm('Send only the saved odometer photo and mileage for call '+job.id+' to '+odometerAddress+'?')) return;
+  const groups=[items.filter(p=>p.slot!=='odometer'),items.filter(p=>p.slot==='odometer')].filter(g=>g.length);
+  const preview=groups.map(group=>dispatchSubject(job,group[0].slot==='odometer')+'\n'+group.map(p=>photoSlots[p.slot]).join(', '));
+  if (job.photoSending && !confirm('Previous photo send unconfirmed for #'+job.id+'. Check Gmail Sent first. Retry only if missing.')) return;
+  if (!confirm(['From '+account.user.email+' to '+odometerAddress, ...preview,job.location,job.destination,'Send saved photos?'].filter(Boolean).join('\n'))) return;
+  const details=()=>JSON.stringify([job.id,job.vehicle,job.provider,job.location,job.destination,job.mileage]);
+  const original=details();
+  const check=()=>{
+    if (!active() || getInvoiceJob()!==job || account.blocked || original!==details())
+      throw Error('Call changed. Review and retry.');
+  };
   info.textContent='Verifying Gmail…';
   const token=await new Promise((resolve,reject)=>{
     const fail=()=>reject(Error('Gmail permission cancelled.'));
@@ -298,16 +383,40 @@ async function sendOdometer(job,version,request,active,info) {
       include_granted_scopes:false,error_callback:fail,callback:r=>r.access_token?resolve(r.access_token):fail()}).requestAccessToken();
   });
   await checkMailbox(token);
-  const {image}=await request({action:'view',slot:'odometer',version});
-  if (!active() || getInvoiceJob()!==job || account.blocked) throw Error('Call changed. Review and retry.');
-  const raw=odometerEmail(job,image);
-  try {
-    const response=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',
-      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({raw})});
-    const result=await response.json();
-    if (!response.ok || !result.id) throw Error();
-    job.odometerSent={version,at:Date.now(),id:result.id};
+  for (const group of groups) {
+    check();
+    info.textContent='Loading saved photos…';
+    const files=[];
+    for (const {slot,version} of group) {
+      const {image}=await request({action:'view',slot,version});
+      files.push({slot,image});
+    }
+    check();
+    const raw=group[0].slot==='odometer' ? odometerEmail(job,files[0].image) : dispatchEmail(job,files);
+    job.photoSending={at:Date.now(),slots:group.map(p=>p.slot)};
     persistState();
-    info.textContent='Sent to dispatch';
-  } catch { throw Error('Send unconfirmed. Check Gmail Sent before retrying.'); }
+    if (account.inFlight) await account.inFlight;
+    await syncCalls();
+    check();
+    if (pendingCalls().length) throw Error('Wait for call sync before retrying.');
+    info.textContent='Sending to dispatch…';
+    try {
+      const response=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',
+        headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({raw})});
+      const result=await response.json();
+      if (!response.ok || !result.id) throw Error();
+      for (const {slot,version} of group) {
+        const sent={version,at:Date.now(),id:result.id};
+        if (slot==='odometer') job.odometerSent=sent;
+        else (job.photosSent ||= {})[slot]=sent;
+      }
+      delete job.photoSending;
+      persistState();
+      if (account.inFlight) await account.inFlight;
+      await syncCalls();
+      if (account.blocked || pendingCalls().length) throw Error();
+    } catch { throw Error('Send or sync unconfirmed. Check Gmail Sent before retrying.'); }
+  }
+  info.textContent='Sent to '+odometerAddress;
+  return true;
 }

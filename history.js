@@ -100,8 +100,9 @@ function importMail(messages) {
     for (const job of state.jobs) if (changes.has(job.id)) Object.assign(job,changes.get(job.id));
     state.jobs = [...created,...state.jobs].sort((a,b)=>b.received-a.received);
     const first = !state.invoiceJobId;
-    if (first) selectCall(state.jobs[0].id);
-    if (first || changes.has(state.invoiceJobId)) renderInvoice();
+    const switched=typeof followIncomingCall==='function' && followIncomingCall();
+    if (first && !switched) selectCall(state.jobs[0].id);
+    if (first || switched || changes.has(state.invoiceJobId)) renderInvoice();
     renderJobs();
     renderSnapshot();
     persistState();

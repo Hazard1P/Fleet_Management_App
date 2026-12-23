@@ -404,6 +404,32 @@ function renderSummary() {
   });
 }
 
+function driverQueue(jobs) {
+  const ordered = [...jobs].sort((a,b)=>b.received-a.received);
+  const active = ordered.filter(j=>callGroup(j)==='Active');
+  const completed = ordered.filter(j=>callGroup(j)==='Completed');
+  const running = active.filter(j=>currentInterval(j))
+    .sort((a,b)=>currentInterval(b).at-currentInterval(a).at);
+  const started=active.find(j=>['En route','On scene','Vehicle picked up'].includes(j.status));
+  return {ordered, active, completed, focus:running[0] || started || active[0] || completed[0]};
+}
+
+function preferredCall(jobs) {
+  const {focus,ordered}=driverQueue(jobs);
+  return focus || ordered[0];
+}
+
+function followIncomingCall() {
+  if (!document.querySelector('#clock') || !['','#call'].includes(location.hash) ||
+      new URLSearchParams(location.search).has('call') || (document.querySelector('#switchCall')?.open && state.invoiceJobId) ||
+      document.activeElement?.matches('input,textarea,select') || document.querySelector('#record details[open]')) return false;
+  const current=getInvoiceJob();
+  const next=preferredCall(state.jobs);
+  if (!next || next.id===state.invoiceJobId || (current && callGroup(current)==='Active' && current.events?.length)) return false;
+  selectCall(next.id);
+  return true;
+}
+
 function callGroup(job) {
   if (['Invoiced','Paid'].includes(job.invoiceStatus)) return 'Invoiced';
   if (job.status==='Delivered' || job.status==='Completed' || (job.status==='Historical' && job.revenue)) return 'Completed';
@@ -466,6 +492,7 @@ function renderJobSelect() {
       if (callFilter!=='All') callFilter = callGroup(job);
       const picker = document.querySelector('#switchCall');
       if (picker) picker.open = false;
+      if (picker) history.replaceState(null,'','?call='+encodeURIComponent(job.id)+'#call');
       selectCall(job.id);
       renderInvoice();
       persistState();
@@ -499,7 +526,8 @@ function selectCall(id) {
     if (selected) selected.checked = false;
   }
   state.invoiceJobId = id;
-  if (id && document.querySelector('#clock')) sessionStorage.setItem('operatorCall',id);
+  if (id && document.querySelector('#clock') && location.hash && location.hash!=='#call')
+    sessionStorage.setItem('operatorCall',id);
   const job = getInvoiceJob();
   if (job) {
     state.provider = job.provider;
@@ -691,6 +719,7 @@ function attachChargesToJob() {
   renderJobs();
   renderSnapshot();
   renderInvoice();
+  if (job.shiftPending && document.querySelector('#clock')) location.hash='#shift';
 }
 
 function updateInvoiceStatus(status) {
@@ -761,6 +790,7 @@ function showCallScreen(scroll=false) {
   const current=links.find(link=>link.hash===location.hash && !link.hidden &&
     (getInvoiceJob() || link.hash==='#shift')) || links[0];
   steps.parentElement.dataset.screen=current.hash.slice(1);
+  if (current.hash!=='#call' && state.invoiceJobId) sessionStorage.setItem('operatorCall',state.invoiceJobId);
   for (const link of links) {
     if (link===current) link.setAttribute('aria-current','step');
     else link.removeAttribute('aria-current');
@@ -910,12 +940,11 @@ function hydrateState() {
 
 function init() {
   if (!account.user) hydrateState();
-  const requested = new URLSearchParams(location.search).get('call') ||
-    (document.querySelector('#clock') && sessionStorage.getItem('operatorCall'));
-  if (requested && state.jobs.some(j => j.id === requested)) {
-    state.invoiceJobId = requested;
-    if (location.search.includes('call=')) history.replaceState(null, '', location.pathname + location.hash);
-  }
+  const onCalls=document.querySelector('#clock');
+  const requested=new URLSearchParams(location.search).get('call') ||
+    (onCalls && location.hash && location.hash!=='#call' && sessionStorage.getItem('operatorCall'));
+  if (requested && state.jobs.some(j=>j.id===requested)) state.invoiceJobId=requested;
+  else if (onCalls) state.invoiceJobId=preferredCall(state.jobs)?.id || null;
   selectCall(state.invoiceJobId);
 
   if (document.querySelector('#clock, #heroTime')) setInterval(tick, 1000);
@@ -973,8 +1002,20 @@ function renderShift() {
       };
       row.append(retry);
     }
+    const dispatch=createElement('a',{href:'operations.html?call='+encodeURIComponent(job.id)+'#photos',
+      textContent:job.photoSending?'Check Gmail Sent · Photo delivery uncertain →':'Review dispatch photos →'});
+    const photoLink=createElement('small');
+    photoLink.append(dispatch);
+    row.append(photoLink);
     row.append(paymentEditor(job));
     list.append(row);
+  }
+  const next=driverQueue(state.jobs).active[0];
+  const link=panel.querySelector('#nextCall');
+  link.hidden=!next;
+  if (next) {
+    link.textContent='Next active call · #'+next.id+' →';
+    link.href='operations.html?call='+encodeURIComponent(next.id)+'#call';
   }
   const ready=rows.filter(r=>!r.problem);
   renderPaymentSummary(rows);

@@ -845,7 +845,8 @@ input[type="number"], input[type="text"], select {
 .workspace[data-screen]:not([data-screen="shift"]) #shift,
 .workspace[data-screen]:not([data-screen="photos"]) :is(#photos,#photoContext),
 .workspace[data-screen="photos"] :is(#clock,#switchCall),
-.workspace[data-screen="photos"] #record > :not(#photos) { display:none; }
+.workspace[data-screen="photos"] #record > :not(#photos,#photoNext),
+.workspace:not([data-screen="photos"]) #photoNext { display:none; }
 .stage-title,#photoContext { font-size:1.2rem; margin:12px 0; font-weight:700; }
 .event-times { display:grid; grid-template-columns:1fr auto; gap:10px; background:#081621; padding:14px; border-radius:12px; font-size:14px; }
 .event-times dt { color:#a3bed1; }
@@ -872,3 +873,5 @@ input[type="number"], input[type="text"], select {
 .call-path li { flex:1; border-top:4px solid #37516a; padding-top:6px; font-size:clamp(10px,2.8vw,14px); color:#b8cadd; text-align:center; }
 .call-path .done { border-color:#70e8c6; }
 .call-path [aria-current] { border-color:#ffbe55; color:#ffce81; font-weight:700; }
+#photos > output,#photos > small { display:block; margin:10px 0; overflow-wrap:anywhere; }
+#photos > output { color:#82edc7; }
