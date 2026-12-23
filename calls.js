@@ -36,6 +36,14 @@ function measure(job, now = Date.now()) {
   return { travel, scene, standby, recovery, eligibleSB, eligibleRE };
 }
 
+function timerChoice(rate,times,upper) {
+  const hours=timedQuantity(rate.timer,times);
+  if (rate.type!=='per_hour') return hours;
+  const lower=Math.floor(hours*2)/2;
+  if (!upper) return lower;
+  return hours===lower ? 0 : lower+0.5;
+}
+
 function timedQuantity(key, times) {
   const { standby, recovery, eligibleSB, eligibleRE } = times;
   if (key === 'bcRecovery') return Math.floor(eligibleRE / (15 * minute));
@@ -290,23 +298,26 @@ function drawClock() {
         ' Select eligible time to add it to the draft.' : ' Stop the clock to add time.')}));
     charges.append(createElement('div', {id:'copyStatus', role:'status'}));
     for (const rate of rates) {
-      const button = createElement('button', {disabled: active !== 'Stop'});
-      button.dataset.timer = rate.timer;
-      button.onclick = () => {
-        const qty = timedQuantity(rate.timer, measure(job));
-        if (!qty) return;
-        if (job.provider === 'AXA') {
-          for (const other of rates) {
-            if (/standby/i.test(other.timer) === /standby/i.test(rate.timer))
-              setSelection(job.provider, other.key, {include:false, qty:0});
+      for (const upper of rate.type==='per_hour' ? [false,true] : [false]) {
+        const button = createElement('button', {disabled: active !== 'Stop'});
+        button.dataset.timer = rate.timer;
+        if (upper) button.dataset.upper='true';
+        button.onclick = () => {
+          const qty = timerChoice(rate,measure(job),upper);
+          if (!qty) return;
+          if (job.provider === 'AXA') {
+            for (const other of rates) {
+              if (/standby/i.test(other.timer) === /standby/i.test(rate.timer))
+                setSelection(job.provider, other.key, {include:false, qty:0});
+            }
           }
-        }
-        setSelection(job.provider, rate.key, {include:true, qty, fromClock:true});
-        renderRateTable();
-        renderSummary();
-        document.querySelector('#copyStatus').textContent = rate.label + ' copied to draft. Review the summary below.';
-      };
-      charges.append(button);
+          setSelection(job.provider, rate.key, {include:true, qty, fromClock:true});
+          renderRateTable();
+          renderSummary();
+          document.querySelector('#copyStatus').textContent = rate.label + ' copied to draft. Review the summary below.';
+        };
+        charges.append(button);
+      }
     }
   }
   tick();
@@ -340,8 +351,9 @@ function tick() {
   }
   for (const button of document.querySelectorAll('[data-timer]')) {
     const rate = state.rates[job.provider].find(r => r.timer === button.dataset.timer);
-    const qty = timedQuantity(rate.timer, t);
+    const qty = timerChoice(rate,t,button.dataset.upper==='true');
+    button.hidden=rate.type==='per_hour' && !qty;
     button.disabled = !qty || job.events?.at(-1)?.phase !== 'Stop';
-    button.textContent = 'Use ' + rate.label + ' × ' + Number(qty.toFixed(5)) + ' · ' + formatCurrency(roundCurrency(qty * rate.amount));
+    button.textContent = 'Use ' + rate.label + ' × ' + Number(qty.toFixed(5)) + (rate.type==='per_hour'?' hr':'') + ' · ' + formatCurrency(roundCurrency(qty * rate.amount));
   }
 }

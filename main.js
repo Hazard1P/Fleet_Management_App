@@ -132,6 +132,13 @@ function rateGroup(rate) {
   return 'Extras';
 }
 
+function nextHourlyQuantity(hours,delta) {
+  // Move old fractional drafts to the next boundary in the selected direction.
+  const units=hours*2;
+  if (!Number.isInteger(units)) return (delta<0 ? Math.floor(units) : Math.ceil(units))/2;
+  return Math.max(0,hours+delta);
+}
+
 function renderRateTable() {
   const guidance = document.querySelector('#guidance');
   if (guidance) guidance.textContent = ({
@@ -205,7 +212,8 @@ function renderRateTable() {
     const qtyInput = createElement('input', {
       type: 'number',
       min: '0',
-      step: 'any',
+      step: rate.type==='per_hour' ? '0.5' : 'any',
+      readOnly: rate.type==='per_hour',
       value: selection.qty || 0,
       className: 'qty',
     });
@@ -253,11 +261,11 @@ function renderRateTable() {
     if (rate.type === 'per_hour') {
       const controls=createElement('div',{className:'hour-controls'});
       controls.append(createElement('small',{textContent:formatCurrency(rate.amount / 2)+' / 30 min'}));
-      for (const delta of [-0.5,0.5]) {
-        const button=createElement('button',{type:'button',textContent:delta<0?'− 0.5 hr':'+ 0.5 hr'});
-        button.setAttribute('aria-label',(delta<0?'Subtract':'Add')+' half an hour for '+rate.label);
+      for (const delta of [-0.5,0.5,1]) {
+        const button=createElement('button',{type:'button',textContent:(delta<0?'− ':'+ ')+Math.abs(delta)+' hr'});
+        button.setAttribute('aria-label',(delta<0?'Subtract':'Add')+' '+Math.abs(delta)+' hr for '+rate.label);
         button.onclick=()=>{
-          qtyInput.value=Math.max(0,(Number(qtyInput.value)||0)+delta);
+          qtyInput.value=nextHourlyQuantity(Number(qtyInput.value),delta);
           qtyInput.dispatchEvent(new Event('input',{bubbles:true}));
         };
         controls.append(button);
@@ -628,6 +636,8 @@ function attachChargesToJob() {
   const providerUsed = job.provider;
   const { total, lines } = calculateTotal(providerUsed);
   if (!lines.length) return alert('Select charges first.');
+  const invalid=lines.find(line=>line.type==='per_hour' && !Number.isInteger(line.qty*2));
+  if (invalid) return alert('Adjust '+invalid.label+' in half-hour or whole-hour steps before saving.');
   if (job.revenue && !confirm('Replace attached charges for ' + job.id + ' and return to Draft?')) return;
   state.invoiceJobId = jobId;
   if (job.revenue) (job.previousInvoices ||= []).push({invoice:job.revenue,status:job.invoiceStatus,sent:job.invoiceSent,at:Date.now()});

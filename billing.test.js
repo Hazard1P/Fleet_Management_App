@@ -354,3 +354,20 @@ test('hourly selections bill half hours at the provider rate',()=>{
     assert.equal(run(`calculateTotal('Sykes',{Sykes:{sykesTime:{include:true,qty:${qty}}}}).total`),85*qty);
   }
 });
+
+test('hour controls support half and whole hours and correct older fractional drafts',()=>{
+  const run=app();
+  assert.equal(run('nextHourlyQuantity(0,-0.5)'),0);
+  assert.equal(run('nextHourlyQuantity(0.5,1)'),1.5);
+  assert.equal(run('nextHourlyQuantity(35/60,-0.5)'),0.5);
+  assert.equal(run('nextHourlyQuantity(35/60,0.5)'),1);
+});
+
+test('hourly timer offers adjacent billing choices without altering measured time',()=>{
+  const run=app();
+  run("const choices=m=>[false,true].map(up=>timerChoice({timer:'sykesTime',type:'per_hour'},{standby:m*minute,recovery:0},up)).filter(Boolean).join()");
+  assert.equal(run('choices(35)'),'0.5,1');
+  assert.equal(run('choices(30)'),'0.5');
+  assert.equal(run('choices(1)'),'0.5');
+  assert.equal(run('choices(90)'),'1.5');
+});
