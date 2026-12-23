@@ -170,7 +170,7 @@ function correctTimes(job,values,now=Date.now()) {
     throw Error('Enter valid times in chronological order, up to the present.');
   const old=[job.received,...events.map(e=>e.at)];
   if (old.every((at,i)=>values[i]===at)) return false;
-  const labels=['Call received',...events.map(e=>e.phase)];
+  const labels=['Call received',...events.map(e=>eventLabel(job,e))];
   for (const [i,at] of values.entries()) {
     if (old[i]===at) continue;
     (job.corrections ||= []).push({at:now,label:labels[i],before:new Date(old[i]).toISOString(),after:new Date(at).toISOString()});
@@ -204,7 +204,7 @@ function showTimeEditor(job) {
   feedback.textContent='Local device time. Corrections clear copied time charges for review.';
   form.replaceChildren();
   const inputs=events.map(event=>{
-    const label=createElement('label',{textContent:event.phase});
+    const label=createElement('label',{textContent:eventLabel(job,event)});
     const input=createElement('input',{type:'datetime-local',step:'1',required:true});
     if (Number.isFinite(event.at)) input.value=localInputTime(event.at);
     input.defaultValue=input.value;

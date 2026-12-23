@@ -28,6 +28,7 @@
       <a href="#photos">Photos<span id="stepPhotos"></span></a>
       <a href="#billing">Charges<span id="stepLines"></span></a>
       <a href="#invoice">Invoice<span id="draftTotal"></span></a>
+      <a href="#shift">Shift</a>
     </nav>
     <section class="card operator" id="call">
       <details id="switchCall" open>
@@ -42,6 +43,7 @@
       <div id="callFeed" aria-label="Calls"></div>
       </details>
       <div id="clock"></div>
+      <div id="photoContext"></div>
       <div id="record" hidden>
         <details id="callMail" hidden>
           <summary>Call emails · Received and sent</summary>
@@ -89,6 +91,7 @@
     </section>
     <section class="card" id="invoice" hidden>
       <h2 id="invoiceTitle">Invoice</h2>
+      <div id="invoiceTimes"></div>
       <ol class="checkpoints" aria-label="Invoice progress">
         <li id="finishCheck"></li>
         <li id="saveCheck"></li>

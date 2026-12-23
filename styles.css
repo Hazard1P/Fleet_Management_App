@@ -837,3 +837,21 @@ input[type="number"], input[type="text"], select {
 .hour-controls { grid-column:1/-1; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .hour-controls small { margin-right:auto; color:#80dcff; }
 .hour-controls button { min-height:44px; padding:8px 12px; width:auto; background:#18334a; color:#eefaff; }
+
+/* Keep the selected call mounted while navigating between work screens. */
+.workspace[data-screen]:not([data-screen="call"]):not([data-screen="photos"]) #call,
+.workspace[data-screen]:not([data-screen="invoice"]) #invoice,
+.workspace[data-screen]:not([data-screen="billing"]) #billing,
+.workspace[data-screen]:not([data-screen="shift"]) #shift,
+.workspace[data-screen]:not([data-screen="photos"]) :is(#photos,#photoContext),
+.workspace[data-screen="photos"] :is(#clock,#switchCall),
+.workspace[data-screen="photos"] #record > :not(#photos) { display:none; }
+.stage-title,#photoContext { font-size:1.2rem; margin:12px 0; font-weight:700; }
+.event-times { display:grid; grid-template-columns:1fr auto; gap:10px; background:#081621; padding:14px; border-radius:12px; font-size:14px; }
+.event-times dt { color:#a3bed1; }
+.event-times dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
+.event-times dd:last-child { color:#82edc7; }
+@media(max-width:480px) {
+  .steps a { min-width:0; font-size:12px; }
+  .event-times { grid-template-columns:1fr 1.2fr; }
+}

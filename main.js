@@ -622,7 +622,9 @@ function advanceJob(jobId, target) {
   if (next === 'On scene' || next === 'En route') recordPhase(job, next);
   if (next==='Vehicle picked up') recordPhase(job,next);
   if (completedCall(job)) {
-    recordPhase(job,'Stop');
+    // A stopped service clock can precede final closeout.
+    if (job.events?.at(-1)?.phase==='Stop') job.events.push({phase:'Stop',at:Math.floor(Date.now()/1000)*1000});
+    else recordPhase(job,'Stop');
     job.shiftPending=true;
   }
   renderJobSelect();
@@ -655,7 +657,7 @@ function attachChargesToJob() {
   job.invoiceStatus = 'Draft';
   if (job.status!=='Historical') job.shiftPending=true;
   delete job.invoiceSent;
-  job.revenue = { timeRevision:job.timeRevision || 0, total, lines, provider: providerUsed, times: callRows(job), details: invoiceDetailsFor(job) };
+  job.revenue = { timeRevision:job.timeRevision || 0, total, lines, provider: providerUsed, times: callRows(job), milestones: serviceMilestones(job), details: invoiceDetailsFor(job) };
   addActivity(`${job.id} updated with ${formatCurrency(total)} from ${providerUsed}`);
   persistState();
   renderJobs();
@@ -695,6 +697,7 @@ function exportCurrentJobCSV() {
     ['Location', details.location],
     ...Object.entries(callFields).filter(([key]) => !['customer','location','eta','notes'].includes(key)).map(([key,label]) => [label, details[key] || '']),
     ...(revenue.times || callRows(job)),
+    ...(revenue.milestones || []),
     ['ETA', details.eta],
     ['Notes', details.notes || ''],
     ['Invoice status', job.invoiceStatus || 'Draft'],
@@ -723,27 +726,32 @@ function exportCurrentJobCSV() {
   addActivity(`${job.id} exported to CSV`);
 }
 
+function showCallScreen(scroll=false) {
+  const steps=document.querySelector('.steps');
+  if (!steps) return;
+  const links=[...steps.querySelectorAll('a')];
+  const current=links.find(link=>link.hash===location.hash && !link.hidden &&
+    (getInvoiceJob() || link.hash==='#shift')) || links[0];
+  steps.parentElement.dataset.screen=current.hash.slice(1);
+  for (const link of links) {
+    if (link===current) link.setAttribute('aria-current','step');
+    else link.removeAttribute('aria-current');
+  }
+  if (scroll) {
+    steps.scrollIntoView({block:'start'});
+    if (current.hash==='#photos' && sessionStorage.getItem('focusOdometer')) {
+      sessionStorage.removeItem('focusOdometer');
+      document.querySelector('[data-slot="odometer"]')?.scrollIntoView({block:'center'});
+    }
+  }
+}
+
 function wireControls() {
   document.querySelector('#findCall')?.addEventListener('input', renderJobSelect);
   const steps = document.querySelector('.steps');
   if (steps) {
-    const links = [...steps.querySelectorAll('a')];
-    const updateStep = () => {
-      const edge = steps.getBoundingClientRect().bottom + 30;
-      const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
-      const current = links.filter(link => {
-        const section = document.querySelector(link.hash);
-        return section.getClientRects().length && (atBottom || section.getBoundingClientRect().top <= edge);
-      }).at(-1) || links[0];
-      for (const link of links) {
-        if (link === current) link.setAttribute('aria-current','step');
-        else link.removeAttribute('aria-current');
-      }
-    };
-    window.addEventListener('scroll', updateStep, {passive:true});
-    window.addEventListener('resize', updateStep);
-    new ResizeObserver(updateStep).observe(steps.parentElement);
-    updateStep();
+    window.addEventListener('hashchange',()=>showCallScreen(true));
+    showCallScreen(true);
   }
   const resetRatesBtn = document.querySelector('#resetRates');
   if (resetRatesBtn) {

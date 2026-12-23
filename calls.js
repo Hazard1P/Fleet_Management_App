@@ -207,6 +207,42 @@ function sceneDraft(job) {
   return box;
 }
 
+function eventLabel(job,event) {
+  if (event.phase!=='Stop') return event.phase;
+  return completedCall(job) && event===job.events.at(-1) ? 'Call completed' : 'Service ended';
+}
+
+function serviceMilestones(job) {
+  const rows=[];
+  let servicing=false;
+  const events=job.events || [];
+  for (const [i,{phase,at}] of events.entries()) {
+    const time=new Date(at).toLocaleString();
+    if (phase==='En route') rows.push(['En route',time]);
+    if (phase==='On scene' && !servicing) {
+      rows.push(['On location · Service started',time]);
+      servicing=true;
+    }
+    if (phase==='Vehicle picked up' || phase==='Stop') {
+      if (servicing) rows.push(['Service ended',time]);
+      servicing=false;
+      if (phase==='Vehicle picked up') rows.push([phase,time]);
+      if (phase==='Stop' && i===events.length-1 && ['Completed','Delivered'].includes(job.status))
+        rows.push(['Call completed',time]);
+    }
+  }
+  return rows;
+}
+
+function timeline(job) {
+  const list=createElement('dl',{className:'event-times'});
+  const received=job.received ? new Date(job.received).toLocaleString() : 'Unknown';
+  for (const [label,time] of [['Call received',received],...serviceMilestones(job)]) {
+    list.append(createElement('dt',{textContent:label}),createElement('dd',{textContent:time}));
+  }
+  return list;
+}
+
 function drawClock() {
   const panel = document.querySelector('#clock');
   if (!panel) return;
@@ -216,6 +252,7 @@ function drawClock() {
   const picker = document.querySelector('#switchCall');
   document.querySelector('.steps').hidden = !job;
   document.querySelector('.steps a[href="#photos"]').hidden = !account.user;
+  showCallScreen();
   if (!picker.dataset.ready || !job) picker.open = !job;
   picker.dataset.ready = job ? 'yes' : '';
   picker.querySelector('summary').textContent = job ? 'Switch call' : 'Find a call';
@@ -224,6 +261,8 @@ function drawClock() {
     panel.textContent = 'Connect Gmail to load your calls.';
     return;
   }
+  document.querySelector('#photoContext').textContent='Photos · #'+job.id+' · '+(job.vehicle || job.provider);
+  document.querySelector('#invoiceTimes').replaceChildren(timeline(job));
   const active = job.events?.at(-1)?.phase;
   const interval = currentInterval(job);
   const status = createElement('div',{className:'phase-strip'});
@@ -243,11 +282,20 @@ function drawClock() {
   const buttons = createElement('div', {className: 'clock-actions'});
   const scene=job.status==='On scene';
   const towing=job.status==='Vehicle picked up';
-  const choices=towing ? [] : scene ? phases.slice(1) : ['En route','On scene'];
+  const ended=scene && active==='Stop';
+  const stage=completedCall(job) ? 'Review completed call' : towing ? 'Drive to drop-off' :
+    ended ? 'Finish the call' : scene ? 'Service on location' : job.status==='En route' ? 'Travel to pickup' : 'Review pickup';
+  panel.append(createElement('h2',{className:'stage-title',textContent:stage}));
+  const choices=towing || completedCall(job) ? [] : ended ? ['On scene'] :
+    scene ? phases.slice(1) : job.status==='En route' ? ['On scene'] : ['En route'];
+  const names={'En route':'Start · En route','On scene':ended?'Resume service':scene?'Servicing':'On location · Start service',Stop:'End service'};
   for (const phase of choices) {
-    const button=createElement('button',{textContent:phase,disabled:active===phase});
+    const button=createElement('button',{textContent:names[phase] || phase,disabled:active===phase});
     button.onclick=()=>{
-      if (phase==='En route' || phase==='On scene') return advanceJob(job.id,phase);
+      if (phase==='En route' || phase==='On scene') {
+        advanceJob(job.id,phase);
+        return showCallScreen(true);
+      }
       recordPhase(job,phase);
       persistState();
       renderInvoice();
@@ -257,7 +305,7 @@ function drawClock() {
   }
   const history = createElement('details');
   history.append(createElement('summary', {textContent: 'Time log'}));
-  for (const e of job.events || []) history.append(createElement('p', {textContent: e.phase + ' · ' + new Date(e.at).toLocaleString()}));
+  for (const e of job.events || []) history.append(createElement('p', {textContent: eventLabel(job,e) + ' · ' + new Date(e.at).toLocaleString()}));
   const summary = callCard(job);
   const review = createElement('a', {className:'next-step',
     href:job.revenue ? '#invoice' : '#billing', textContent:job.revenue ? 'View invoice →' : 'Review charges →'});
@@ -266,13 +314,14 @@ function drawClock() {
       ' · Imported from Gmail. Check the original rates and enter actual quantities. No time or charges inferred.'}), review);
     return;
   }
-  for (const button of buttons.children) button.setAttribute('aria-pressed', String(button.textContent === active));
+  for (const button of buttons.children) button.setAttribute('aria-pressed', String(button.disabled));
   function action(text,target) {
     const button=createElement('button',{className:'milestone',textContent:text});
     button.onclick=()=>{
       if (!confirm(text+' for call '+job.id+'?')) return;
       advanceJob(job.id,target);
-      if (completedCall(job)) document.querySelector('#billing').scrollIntoView();
+      if (completedCall(job)) location.hash='#billing';
+      else showCallScreen(true);
     };
     buttons.append(button);
   }
@@ -281,13 +330,16 @@ function drawClock() {
     action('Complete service · No tow','Completed');
   }
   if (towing) action('Delivered','Delivered');
-  panel.append(summary,status);
+  panel.append(status,summary);
   if (!completedCall(job)) panel.append(buttons);
   panel.append(updateButton(job));
-  if (scene) panel.append(sceneDraft(job));
-  panel.append(createElement('div', {id:'ticks'}), history, review);
+  if (scene && !ended) panel.append(sceneDraft(job));
+  panel.append(timeline(job));
+  if (scene || towing || completedCall(job)) panel.append(createElement('div', {id:'ticks'}));
+  panel.append(history);
+  if (scene || towing || completedCall(job)) panel.append(review);
   const rates = state.rates[job.provider].filter(r => r.timer);
-  if (rates.length) {
+  if (rates.length && (scene || towing || completedCall(job))) {
     const hint = {
       BCAA: 'Only complete 15-minute recovery blocks after 30 minutes on scene. Review any remainder.',
       PDG: 'Standby after 15 minutes on scene. Recovery after 20 minutes of recovery.',

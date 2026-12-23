@@ -378,3 +378,24 @@ test('BCAA recovery and additional tandem hours retain 15-minute invoice units',
   assert.equal(run("timed.map(r=>rateGroup(r)).join()"),'Time,Time');
   assert.equal(run("timed.map(r=>calculateTotal('BCAA',{BCAA:{[r.key]:{include:true,qty:2.5*r.unitsPerHour}}}).total).join()"),'194.6,500');
 });
+
+test('tow service ends at pickup and completion is recorded at delivery',()=>{
+  const run=app();
+  run(`const job={status:'Delivered'};
+    ['En route','On scene','Standby','Recovery','On scene','Vehicle picked up','Stop']
+      .forEach((phase,i)=>recordPhase(job,phase,(i+1)*minute));
+    const rows=serviceMilestones(job);`);
+  assert.equal(run('rows.map(r=>r[0]).join("|")'),'En route|On location · Service started|Service ended|Vehicle picked up|Call completed');
+  assert.equal(run('rows[2][1]===rows[3][1] && rows[3][1]!==rows[4][1]'),true);
+  assert.equal(run('measure(job).scene'),240000);
+});
+
+test('ending service does not complete the call or bill the closeout delay',()=>{
+  const run=app();
+  run(`const job={status:'On scene',events:[{phase:'On scene',at:minute},{phase:'Stop',at:5*minute}]}`);
+  assert.equal(run('serviceMilestones(job).at(-1)[0]'),'Service ended');
+  run("job.status='Completed'; job.events.push({phase:'Stop',at:10*minute})");
+  assert.equal(run('serviceMilestones(job).at(-1)[0]'),'Call completed');
+  assert.equal(run('measure(job).scene'),240000);
+  assert.equal(run('serviceMilestones({status:"Historical"}).length'),0);
+});

@@ -258,7 +258,8 @@ function showMileage(job) {
   panel.querySelector('a').hidden=!account.user;
   panel.querySelector('a').onclick=e=>{
     const tile=document.querySelector('[data-slot="odometer"]');
-    if (tile) { e.preventDefault(); tile.scrollIntoView({block:'center'}); }
+    if (tile && document.querySelector('.steps')) sessionStorage.setItem('focusOdometer','yes');
+    else if (tile) { e.preventDefault(); tile.scrollIntoView({block:'center'}); }
   };
   update(false);
 }

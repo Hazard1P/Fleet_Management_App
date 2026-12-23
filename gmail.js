@@ -134,7 +134,7 @@ function invoiceText(job) {
   return ['Tonks Towing · Invoice ' + job.id, 'Provider · ' + d.provider,
     d.billTo && 'Bill to · '+d.billTo,d.reference,d.customer,d.vehicle,
     d.location && 'Pickup · '+d.location,job.status!=='Completed' && d.destination && 'Destination · '+d.destination,
-    ...(times || []).map(row=>row.join(' · ')),
+    ...[...(times || []),...(job.revenue.milestones || [])].map(row=>row.join(' · ')),
     ...lines.map(l=>l.label+' · '+(l.type==='percent' ? Number((100*l.amount).toFixed(4))+'%' :
       Number(l.qty.toFixed(6))+' × '+formatCurrency(l.amount))+' = '+formatCurrency(l.subtotal)),
     'Total CAD · '+formatCurrency(total)].filter(Boolean).join('\r\n');
