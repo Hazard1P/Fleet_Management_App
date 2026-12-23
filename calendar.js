@@ -52,6 +52,10 @@ function wireAgenda() {
   const connect=document.querySelector('#calendarConnect');
   const hide=document.querySelector('#calendarHide');
   const info=document.querySelector('#calendarStatus');
+  const help=document.querySelector('#calendarHelp');
+  const project=account.clientId.match(/^(\d+)-/)?.[1];
+  if (project) for (const link of help.querySelectorAll('a')) link.search='?project='+project;
+  let retryConsent=false;
   let date,shifts=[],events=[],token='',generation=0;
   function draw() {
     const rows=shifts.filter(s=>s.date>=date && s.date<shiftDay(date,7)).map(s=>({
@@ -67,7 +71,9 @@ function wireAgenda() {
     }
     if (!list.children.length) list.textContent='No entries for this week.';
   }
-  function clear(message) {
+  function clear(message,failed=true) {
+    help.open=failed;
+    retryConsent=failed;
     generation++;
     token='';
     events=[];
@@ -103,13 +109,15 @@ function wireAgenda() {
       hide.hidden=false;
       connect.textContent='Refresh calendar';
       connect.disabled=false;
+      help.open=false;
+      retryConsent=false;
       info.textContent='Primary calendar · Vancouver time · Read only';
       draw();
     } catch(error) {
       if (current===generation) clear(error.calendarMessage || 'Could not load Google Calendar. Reconnect to retry.');
     }
   }
-  hide.onclick=()=>clear('Calendar events hidden. Shifts are unchanged.');
+  hide.onclick=()=>clear('Calendar events hidden. Shifts are unchanged.',false);
   connect.onclick=()=>{
     if (token) return load(token);
     if (!window.google?.accounts?.oauth2 || !date) return clear('Wait for Google and your schedule to load, then retry.');
@@ -123,7 +131,7 @@ function wireAgenda() {
             return clear('Calendar read access was not granted. Reconnect and allow Google Calendar event access.');
           if (!r.access_token) return failed();
           load(r.access_token,true);
-        },error_callback:failed}).requestAccessToken();
+        },error_callback:failed}).requestAccessToken(retryConsent?{prompt:'consent'}:{});
     } catch { failed(); }
   };
   document.addEventListener('visibilitychange',()=>{if (!document.hidden && token) load(token);});

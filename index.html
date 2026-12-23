@@ -84,6 +84,14 @@
         <button id="calendarConnect" class="secondary">Connect Google Calendar</button>
         <button id="calendarHide" class="secondary" hidden>Hide events</button>
         <p id="calendarStatus" role="status">Add your primary calendar to this view. Read-only access.</p>
+        <details id="calendarHelp">
+          <summary>Calendar connection help</summary>
+          <p>Sign in with the Google account shown in Fleet. If access was denied, reconnect and allow Calendar event access.</p>
+          <p>For administrators, check the Fleet OAuth project. Enable Google Calendar API, then verify the calendar.events.readonly scope and test users.</p>
+          <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener noreferrer">Google Calendar API ↗</a>
+          <a href="https://console.cloud.google.com/auth/scopes" target="_blank" rel="noopener noreferrer">Data access ↗</a>
+          <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener noreferrer">Audience ↗</a>
+        </details>
         <div id="agendaRows"></div>
       </section>
     </section>

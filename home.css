@@ -73,3 +73,5 @@
 #agendaRows div { display:grid; gap:4px; padding:12px; background:#081621; border-left:3px solid #80dcff; border-radius:8px; overflow-wrap:anywhere; }
 #agendaRows .work { border-color:#82edc7; }
 #agendaRows strong { color:#edf6ff; }
+#calendarHelp { margin-bottom:14px; }
+#calendarHelp a { display:inline-block; color:#80dcff; text-decoration:underline; padding:10px 12px 10px 0; }
