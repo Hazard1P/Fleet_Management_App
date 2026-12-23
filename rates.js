@@ -90,3 +90,91 @@ const defaultRates = {
 };
 
 if (typeof module !== 'undefined') module.exports = {defaultRates};
+
+// Explicit standard-class rules. Distance is measured from the provider's
+// specified origin, never inferred from the truck's full odometer change.
+const standardBilling = {
+  BCAA:['T · Tow incl. 5 km and 30 min on scene','S · Service incl. 30 min on scene','OM/TW · One-way km beyond 5',5],
+  Sykes:['Tow or recovery up to 15 min','Service','Km after 5',5],
+  PDG:['Tow','Service','Km after 3',3],
+  AXA:['Tow','Service','Km after 5',5],
+  Assistenza:['Tow','Service','Km after 3',3],
+  "Rusty's":['Tow',null,'Km after 3',3],
+};
+
+function isBaseRate(provider,rate) {
+  if (rate.timer || rate.type==='per_km') return false;
+  if (provider==='BCAA') return /^(T|S|S1|T1|S2|T2|TC|TA|TM|TS|TZ) ·/.test(rate.label);
+  return /^(?:(?:MD |HD |Heavy |Flatbed |Motorcycle )?(?:tow|service|flatdeck|flatbed|cancel|cancelled|GOA|tandem)\b|¾ ton F250|Truck 101|Luxury service)/i.test(rate.label);
+}
+
+function billingMode(job) {
+  return job.billingMode || (job.revenue || job.status==='Historical' ? 'manual' : 'time');
+}
+
+function billingPlan(job,t=measure(job)) {
+  const provider=job.provider;
+  const rates=state.rates[provider] || [];
+  const draft=job.draft?.[provider] || {};
+  const mode=billingMode(job);
+  const rule=standardBilling[provider];
+  const standard=rule && mode==='standard';
+  const tow=['Vehicle picked up','Delivered'].includes(job.status);
+  const plan={}, notes=[];
+  const manual=rates.filter(r=>draft[r.key]?.include && !draft[r.key].automatic);
+  function propose(key,qty,reason) {
+    const rate=rates.find(r=>r.key===key);
+    if (!rate || !(qty>0)) return;
+    const existing=draft[key];
+    if (existing && !existing.automatic) {
+      if (!existing.include || existing.qty!==qty) notes.push(rate.label+' · Manual choice kept. Calculated quantity '+Number(qty.toFixed(5))+'.');
+      return;
+    }
+    plan[key]={qty,include:true,automatic:true,reason};
+  }
+  if (job.status==='Historical') return {plan,notes:['Imported call · Verify the original rates and enter charges manually.']};
+  if (mode==='manual') return {plan,notes:['Manual billing · Check time, base charge and distance.']};
+  if (standard && (tow || job.status==='Completed')) {
+    const key=rule[tow?0:1];
+    const otherBase=manual.some(r=>r.key!==key && isBaseRate(provider,r));
+    if (otherBase || !key) notes.push('Check the base charge. Another service or special rate may apply.');
+    else propose(key,1,tow?'Standard tow':'Service without tow');
+    if (tow && !otherBase && (plan[key] || draft[key]?.include)) {
+      const km=job.billingKm;
+      if (!Number.isFinite(km)) notes.push('Enter provider distance to check extra kilometres.');
+      else if (!manual.some(r=>r.type==='per_km' && r.key!==rule[2]))
+        propose(rule[2],roundCurrency(km-rule[3]),km+' km less '+rule[3]+' included');
+    }
+  } else if (tow || job.status==='Completed') notes.push('Review base rates and distance or select standard billing.');
+  for (const rate of rates.filter(r=>r.timer)) {
+    const key=rate.timer;
+    const raw=timedQuantity(key,t);
+    if (!(raw>0)) continue;
+    if (provider==='Sykes' && !job.winchConfirmed) {
+      notes.push('Confirm winching eligibility before adding Sykes time.');
+      continue;
+    }
+    if (provider==='AXA') {
+      if (!standard || !['standby','recovery'].includes(key)) continue;
+      if (manual.some(r=>r.timer && r.timer!==key && r.timer.toLowerCase().endsWith(key))) continue;
+    }
+    const qty=timerChoice(rate,t,false);
+    if (raw>qty) notes.push(rate.label+' · Partial half hour excluded. Check the agreed interval.');
+    propose(key,qty,rate.type==='per_hour'?'Completed half hours':key==='bcRecovery'?'Full recovery blocks after 30 min on scene':'Eligible minutes from clock');
+  }
+  if (provider==='AXA' && !standard && (t.standby || t.recovery)) notes.push('Choose vehicle class for AXA time charges.');
+  if (provider==='BCAA' && t.eligibleRE%(15*minute)) notes.push('Incomplete 15-minute recovery block excluded.');
+  if (t.recovery && !rates.some(r=>r.timer && /recovery|sykesTime/i.test(r.timer))) notes.push('Review recovery rates manually.');
+  if (t.standby && !rates.some(r=>r.timer && /standby|sykesTime/i.test(r.timer))) notes.push('Check whether standby is covered.');
+  return {plan,notes};
+}
+
+function refreshAutoCharges(job) {
+  if (!job || job.status==='Historical' || (job.revenue && !job.billingMode)) return;
+  const {plan}=billingPlan(job);
+  const draft=(job.draft ||= {})[job.provider] ||= {};
+  for (const [key,line] of Object.entries(draft)) if (line.automatic) delete draft[key];
+  if (['Stop','Vehicle picked up'].includes(job.events?.at(-1)?.phase) || ['Completed','Delivered'].includes(job.status))
+    Object.assign(draft,plan);
+  job.billingMode=billingMode(job);
+}

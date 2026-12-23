@@ -182,6 +182,7 @@ function correctTimes(job,values,now=Date.now()) {
   for (const item of Object.values(job.draft?.[job.provider] || {})) {
     if (item.fromClock) Object.assign(item,{include:false,qty:0,fromClock:false});
   }
+  refreshAutoCharges(job);
   return true;
 }
 

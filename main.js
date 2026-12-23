@@ -95,7 +95,18 @@ function getSelection(provider, key) {
 function setSelection(provider, key, update) {
   if (!state.selection[provider]) state.selection[provider] = {};
   const current = getSelection(provider, key);
-  state.selection[provider][key] = { ...current, fromClock:false, ...update };
+  state.selection[provider][key] = { ...current, automatic:false, frozen:false, manual:true, reason:'', fromClock:false, ...update };
+  const job=getInvoiceJob();
+  if (job && job.draft===state.selection && job.billingMode) {
+    refreshAutoCharges(job);
+    // Refresh dependent rows without replacing the field being typed into.
+    for (const input of document.querySelectorAll('#rateTable .qty')) {
+      if (input.dataset.key===key) continue;
+      const line=getSelection(provider,input.dataset.key);
+      input.value=input.disabled?1:line.qty || 0;
+      input.closest('.rate-row').querySelector('input[type=checkbox]').checked=!!line.include;
+    }
+  }
   persistState();
 }
 
@@ -197,13 +208,19 @@ function renderRateTable() {
     visibleCount += 1;
     if (selection.include) selectedCount += 1;
 
-    const amountDisplay = createElement('div', {
+    const price=unitPrice(rate,selection);
+    const amountDisplay = createElement(rate.type==='percent'?'div':'button', {
       className: 'amount-display',
       textContent: rate.type === 'percent'
         ? `${Math.round(rate.amount * 10000) / 100}%`
-        : formatCurrency(rate.amount),
+        : formatCurrency(price),
     });
 
+    if (rate.type!=='percent') {
+      amountDisplay.type='button';
+      amountDisplay.setAttribute('aria-label','Edit price for '+rate.label+' · '+formatCurrency(price));
+      amountDisplay.onclick=()=>editUnitPrice(rate);
+    }
     const includeToggle = createElement('input', {
       type: 'checkbox',
       checked: selection.include,
@@ -217,6 +234,7 @@ function renderRateTable() {
       value: selection.qty || 0,
       className: 'qty',
     });
+    qtyInput.dataset.key=rate.key;
     qtyInput.setAttribute('aria-label',rate.label + ' quantity');
     includeToggle.setAttribute('aria-label',rate.label);
     const qtyLocked = rate.type === 'flat' || rate.type === 'percent';
@@ -224,7 +242,7 @@ function renderRateTable() {
     qtyInput.disabled = qtyLocked;
     if (qtyLocked && !selection.qty) qtyInput.value = 1;
     qtyInput.addEventListener('input', () => {
-      const qty = Number(qtyInput.value) || 0;
+      const qty = Math.max(0,Number(qtyInput.value) || 0);
       const include = qty > 0;
       includeToggle.checked = include;
       setSelection(state.provider, rate.key, { qty, include });
@@ -264,8 +282,8 @@ function renderRateTable() {
       const detail=createElement('small');
       function updateDuration() {
         const qty=Number(qtyInput.value);
-        detail.textContent=qty>0 ? (qty/units)+' hr · '+formatCurrency(roundCurrency(qty*rate.amount))
-          : formatCurrency(rate.amount*units/2)+' / 30 min';
+        detail.textContent=qty>0 ? (qty/units)+' hr · '+formatCurrency(roundCurrency(qty*price))
+          : formatCurrency(price*units/2)+' / 30 min';
       }
       controls.append(detail);
       updateDuration();
@@ -317,12 +335,13 @@ function calculateTotal(provider = state.provider, selection = state.selection) 
     }
 
     const qty = rate.type === 'flat' ? 1 : Number(sel.qty) || 0;
-    const subtotal = roundCurrency(qty * rate.amount);
+    const amount=unitPrice(rate,sel);
+    const subtotal = roundCurrency(qty * amount);
     baseSubtotal += subtotal;
     lines.push({
       label: rate.label,
       qty: rate.type === 'flat' ? 1 : qty,
-      amount: rate.amount,
+      amount,
       subtotal,
       type: rate.type,
     });
@@ -349,6 +368,7 @@ function calculateTotal(provider = state.provider, selection = state.selection) 
 function renderSummary() {
   renderShift();
   const { total, lines } = calculateTotal();
+  showDraftReview(getInvoiceJob(),lines,total);
   const draftTotal = document.querySelector("#draftTotal");
   if (draftTotal) {
     draftTotal.textContent = formatCurrency(total);
@@ -627,6 +647,7 @@ function advanceJob(jobId, target) {
     else recordPhase(job,'Stop');
     job.shiftPending=true;
   }
+  refreshAutoCharges(job);
   renderJobSelect();
   renderInvoice();
   renderRateTable();
@@ -651,6 +672,12 @@ function attachChargesToJob() {
   if (!lines.length) return alert('Select charges first.');
   const invalid=lines.find(line=>line.type==='per_hour' && !Number.isInteger(line.qty*2));
   if (invalid) return alert('Adjust '+invalid.label+' in half-hour or whole-hour steps before saving.');
+  if (lines.some(line=>!Number.isFinite(line.subtotal) || line.qty<=0 || line.subtotal<0))
+    return alert('Review the amount and quantity of each charge.');
+  if (job.provider==='BCAA' && lines.some(line=>line.type==='per_unit' && !Number.isInteger(line.qty)))
+    return alert('Enter whole 15-minute BCAA blocks.');
+  const conflicts=billingConflicts(job,lines);
+  if (conflicts.length && !confirm(conflicts.join('\n')+'\nSave these charges together?')) return;
   if (job.revenue && !confirm('Replace attached charges for ' + job.id + ' and return to Draft?')) return;
   state.invoiceJobId = jobId;
   if (job.revenue) (job.previousInvoices ||= []).push({invoice:job.revenue,status:job.invoiceStatus,sent:job.invoiceSent,at:Date.now()});
@@ -753,11 +780,14 @@ function wireControls() {
     window.addEventListener('hashchange',()=>showCallScreen(true));
     showCallScreen(true);
   }
+  if (steps) wireDraftBilling();
   const resetRatesBtn = document.querySelector('#resetRates');
   if (resetRatesBtn) {
     resetRatesBtn.addEventListener('click', () => {
       state.rates = cloneRates(defaultRates);
       state.selection[state.provider] = {};
+      const job=getInvoiceJob();
+      if (job) job.billingMode="manual";
       persistState();
       renderRateTable();
       renderSummary();
@@ -769,6 +799,8 @@ function wireControls() {
     clearSelectionBtn.addEventListener('click', () => {
       if (!confirm('Clear draft charges for ' + state.invoiceJobId + '? Saved invoices stay unchanged.')) return;
       state.selection[state.provider] = {};
+      const job=getInvoiceJob();
+      if (job) job.billingMode="manual";
       persistState();
       renderRateTable();
       renderSummary();
@@ -993,4 +1025,125 @@ function renderPaymentSummary(rows) {
   }
   if (duplicates.size) panel.append(createElement('p',{className:'shift-total',
     textContent:'Check repeated Tonks invoice numbers on calls #'+[...duplicates].join(', #')+'.'}));
+}
+
+function unitPrice(rate,selection) {
+  const value=selection?.overridePrice;
+  return Number.isFinite(value) && value>=0 ? value : rate.amount;
+}
+
+function editUnitPrice(rate) {
+  const job=getInvoiceJob();
+  if (!job) return;
+  const line=getSelection(job.provider,rate.key);
+  const price=unitPrice(rate,line);
+  const raw=prompt(rate.label+' · Unit price in CAD for call '+job.id+'. Leave blank to restore '+formatCurrency(rate.amount)+'.',price.toFixed(2));
+  if (raw===null) return;
+  if (raw.trim() && !/^\d{1,7}(\.\d{1,2})?$/.test(raw.trim())) return alert('Enter a nonnegative price with up to two decimal places.');
+  const value=raw.trim()?Number(raw):rate.amount;
+  if (value===price) return;
+  if (!line.include && !confirm('Add '+rate.label+' at '+formatCurrency(value)+' for one unit?')) return;
+  const reason=prompt('Reason for the price change (internal record)');
+  if (!reason?.trim()) return;
+  (job.corrections ||= []).push({at:Date.now(),label:rate.label+' · '+reason.trim(),before:formatCurrency(price),after:formatCurrency(value)});
+  setSelection(job.provider,rate.key,{overridePrice:value===rate.amount?null:value,include:true,qty:line.include?line.qty:1});
+  showTimeEditor(job);
+  renderRateTable();
+  renderSummary();
+}
+
+function wireDraftBilling() {
+  for (const name of ['billingMode','billingKm','winchConfirmed']) {
+    const input=document.getElementById(name);
+    input.onchange=()=>{
+      const job=getInvoiceJob();
+      if (!job || job.status==='Historical') return;
+      if (!input.checkValidity()) {
+        input.reportValidity();
+        input.value=job[name] ?? '';
+        return;
+      }
+      if (name==='billingMode' && input.value!=='manual') {
+        for (const [key,item] of Object.entries(job.draft[job.provider] || {}))
+          if (item.frozen) delete job.draft[job.provider][key];
+      }
+      if (name==='billingMode' && input.value==='manual') {
+        for (const item of Object.values(job.draft[job.provider] || {})) {
+          item.frozen=!!item.automatic;
+          item.automatic=false;
+          item.fromClock=false;
+        }
+      }
+      job[name]=input.type==='checkbox'?input.checked:input.type==='number'?(input.value===''?null:input.valueAsNumber):input.value;
+      refreshAutoCharges(job);
+      persistState();
+      renderRateTable();
+      renderSummary();
+    };
+  }
+}
+
+function showDraftReview(job,lines,total) {
+  const box=document.querySelector('#draftReview');
+  if (!box || !job) return;
+  const mode=billingMode(job);
+  const select=document.querySelector('#billingMode');
+  select.value=mode;
+  select.disabled=job.status==='Historical';
+  select.querySelector('[value="standard"]').disabled=!standardBilling[job.provider];
+  document.querySelector('#distanceLabel').hidden=mode!=='standard' || !['Delivered','Vehicle picked up'].includes(job.status);
+  document.querySelector('#winchLabel').hidden=mode==='manual' || job.provider!=='Sykes';
+  document.querySelector('#winchConfirmed').checked=!!job.winchConfirmed;
+  const km=document.querySelector('#billingKm');
+  if (document.activeElement!==km) km.value=job.billingKm ?? '';
+  const draft=job.draft?.[job.provider] || {};
+  const {notes}=billingPlan(job);
+  box.replaceChildren(createElement('strong',{textContent:'Draft · '+formatCurrency(total)}));
+  const rates=state.rates[job.provider] || [];
+  for (const rate of rates) {
+    const item=draft[rate.key];
+    if (!item || (!item.include && !(item.manual && mode!=='manual'))) continue;
+    const row=createElement('div',{className:'draft-item'});
+    const line=lines.find(l=>l.label===rate.label);
+    const note=item.automatic?item.reason:item.fromClock?'Copied from timer':'Manual';
+    row.append(createElement('span',{textContent:rate.label+' · '+(line?formatCurrency(line.subtotal):'Excluded')+' · '+note}));
+    if (!item.automatic && mode!=='manual') {
+      const reset=createElement('button',{type:'button',className:'secondary',textContent:'Reset'});
+      reset.onclick=()=>{
+        if (job!==getInvoiceJob() || !confirm('Remove the manual choice for '+rate.label+' and reapply eligible automatic charges?')) return;
+        delete draft[rate.key];
+        refreshAutoCharges(job);
+        persistState();
+        renderRateTable();
+        renderSummary();
+      };
+      row.append(reset);
+    }
+    box.append(row);
+  }
+  notes.push(...billingConflicts(job,lines));
+  const review=document.querySelector('#invoiceReview');
+  review.replaceChildren();
+  for (const text of notes) {
+    const p=createElement('p',{className:'billing-note',textContent:text});
+    box.append(p);
+    review.append(p.cloneNode(true));
+  }
+}
+
+function billingConflicts(job,lines) {
+  const draft=job.draft?.[job.provider] || {};
+  const rates=state.rates[job.provider] || [];
+  const notes=[];
+  const selected=rates.filter(rate=>draft[rate.key]?.include);
+  if (selected.filter(rate=>isBaseRate(job.provider,rate)).length>1)
+    notes.push('Multiple base services selected. Verify authorization.');
+  if (job.provider==='BCAA' && selected.some(r=>r.key.startsWith('EZ ·')) && selected.some(r=>r.key.startsWith('TZ ·') && draft[r.key].qty>1))
+    notes.push('Check tandem time beyond the first hour for overlap between TZ and EZ.');
+  if (lines.filter(l=>l.type==='per_km').length>1) notes.push('Multiple mileage rates selected. Check for duplicate distance.');
+  if (job.provider==='AXA') for (const kind of ['standby','recovery']) {
+    if (rates.filter(r=>r.timer?.toLowerCase().endsWith(kind) && draft[r.key]?.include).length>1)
+      notes.push('Multiple AXA '+kind+' classes selected. Check for duplicate time.');
+  }
+  return notes;
 }

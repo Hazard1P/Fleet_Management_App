@@ -859,3 +859,16 @@ input[type="number"], input[type="text"], select {
 #vinScan { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
 #vinScan button { flex:1 1 130px; min-height:46px; }
 #vinScan small { flex-basis:100%; color:#a7dff6; overflow-wrap:anywhere; }
+
+.billing-guide { display:grid; gap:12px; margin:12px 0; padding:14px; border-radius:14px; background:#0b252e; color:#bdf4e5; }
+.billing-guide label[hidden] { display:none; }
+.billing-guide select,.billing-guide input[type=number] { width:100%; margin-top:6px; font-size:16px; }
+.billing-guide small { line-height:1.5; }
+.draft-item { display:flex; gap:10px; justify-content:space-between; align-items:center; border-top:1px solid #37516a; padding:10px 0; margin-top:8px; font-size:14px; }
+.draft-item button { padding:8px; min-height:44px; }
+.billing-note { color:#ffd592; font-size:14px; line-height:1.45; }
+.workspace .rate-row button.amount-display { background:transparent; padding:0; color:#8bdcff; min-height:44px; text-decoration:underline dotted; }
+.call-path { display:flex; list-style:none; margin:0 0 16px; padding:0; gap:5px; }
+.call-path li { flex:1; border-top:4px solid #37516a; padding-top:6px; font-size:clamp(10px,2.8vw,14px); color:#b8cadd; text-align:center; }
+.call-path .done { border-color:#70e8c6; }
+.call-path [aria-current] { border-color:#ffbe55; color:#ffce81; font-weight:700; }

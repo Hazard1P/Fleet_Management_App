@@ -79,6 +79,21 @@
     </section>
     <section id="billing" class="card configure-card" hidden>
       <h2 id="rateTitle">Charges</h2>
+      <section id="autoBilling" class="billing-guide">
+        <label>Draft billing
+          <select id="billingMode">
+            <option value="time">Automatic time · Choose other rates</option>
+            <option value="standard">Standard vehicle · Base, time and distance</option>
+            <option value="manual">Manual · Keep current quantities</option>
+          </select>
+        </label>
+        <label id="distanceLabel">Provider distance before included km
+          <input id="billingKm" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Enter verified km">
+        </label>
+        <label id="winchLabel"><input id="winchConfirmed" type="checkbox"> Sykes winching rate confirmed</label>
+        <small>Tap a price to change it for this call. Editing a line makes it manual. Review every charge before saving.</small>
+        <div id="draftReview"></div>
+      </section>
       <div id="timeCharges"></div>
       <p class="muted" id="guidance"></p>
       <div id="rateGroups" aria-label="Charge categories"></div>
@@ -99,6 +114,8 @@
         <li id="sendCheck"></li>
       </ol>
       <div class="summary-panel"></div>
+      <div id="invoiceReview"></div>
+      <a class="next-step" href="#billing">Edit charges →</a>
       <p id="billingState" role="status"></p>
       <a id="invoiceNext" class="next-step" hidden></a>
       <button class="attach-to-job">Save invoice</button>

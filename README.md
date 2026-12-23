@@ -18,13 +18,17 @@ Invoice progress follows completion, saving and email. **Sent** reflects a recor
 1. Import supported calls from Gmail. Verify the sender, references and provider before billing.
 2. In Operator or Office, open Active, Completed, Invoiced or Imported. Paid calls stay under Invoiced. Select a call to edit its details and notes or correct the recorded timestamps. Time edits clear copied time charges. Review and update the invoice before sending again.
 3. Tap **En route**, then **On scene**. Switch between Standby, Recovery and On scene as needed. Scene time includes standby and recovery. Stop ends timing. Delivered ends timing. The time log survives reloads and uses the device clock.
-4. Copy applicable time into the draft after stopping. Resuming clears copied quantities. Choose base service, extras and billable km beyond the included allowance. Review class, coverage, premiums and quantities before saving. The call selector controls the provider, draft and invoice together.
+4. Review the draft in **Charges**. Automatic time uses eligible intervals when service stops, the vehicle is picked up or the call closes. The live estimate previews those charges. Choose **Standard vehicle** only after checking the class and coverage. Enter distance from the provider’s required origin before included kilometres. The app deducts the allowance. For special vehicles choose your own rates and enter only excess kilometres in the rate table.
 5. Mark the call **Delivered** or confirm completion and applicable rates for historical calls. **Save invoice** captures the call fields, timing and amounts. Export saved CSV uses that snapshot. Wait for account sync. Choose **Review and email invoice**, check the original sender and itemized CAD total, and authorize Gmail sending from the signed-in account. Successful sends mark the call Invoiced. Missing or ambiguous senders block invoice email. Updating a saved invoice requires confirmation and returns it to Draft.
+
+### Editing a draft
+
+Change a quantity, uncheck a charge, or tap a unit price and record a reason for the change. These choices apply to the selected call and take priority over automatic charges. **Reset** removes that manual choice and recalculates eligible charges. **Manual** keeps current quantities and pauses automatic billing. **Clear draft** switches to manual and clears selections. Imported historical calls use manual billing. Review any warnings and save an updated invoice to replace an earlier snapshot.
 
 ## Rate assumptions to confirm before issuing invoices
 
 - BCAA follows PDF page 3 Schedule A (Richmond including Sea Island, effective November 1, 2026). RE suggests complete quarter hours of recorded recovery after minute 30 on scene. Confirm partial blocks manually. No BCAA standalone standby rate is listed.
-- PDG standby starts after 15 minutes on scene. PDG recovery excludes 20 minutes of recovery. Sykes assumes recovery is winching and excludes its first 15 minutes. Hourly and per-minute suggestions prorate seconds. Override quantities if contract rules differ.
+- PDG standby starts after 15 minutes on scene. PDG recovery excludes 20 minutes of recovery. Sykes requires winching confirmation and excludes the first 15 minutes of recovery. Automatic hourly charges use completed half hours. PDG per-minute rates prorate seconds. AXA requires a class choice. Rusty’s service price requires manual review. Override quantities if contract rules differ.
 - Prices come from the supplied sheet. Blank prices, variable fuel, ICBC and ambiguous Post Garage rules are excluded. Verify the handwritten annotation on Rusty's printed $75 service before use. Cash calls, membership overages, taxes, eligibility and mileage require separate operator review. Totals sum selected lines only. Old attached invoices are retained. Unattached selections from the old shared calculator are cleared.
 
 ## Accounts and Gmail

@@ -399,3 +399,52 @@ test('ending service does not complete the call or bill the closeout delay',()=>
   assert.equal(run('measure(job).scene'),240000);
   assert.equal(run('serviceMilestones({status:"Historical"}).length'),0);
 });
+
+test('BCAA standard draft combines verified distance and eligible recovery idempotently',()=>{
+  const run=app();
+  run(`const job={provider:'BCAA',billingMode:'standard',billingKm:17,status:'Delivered',
+    events:[{phase:'On scene',at:0},{phase:'Recovery',at:30*minute},{phase:'Vehicle picked up',at:75*minute},{phase:'Stop',at:90*minute}]};
+    const total=()=>calculateTotal(job.provider,job.draft).total;
+    refreshAutoCharges(job); refreshAutoCharges(job);`);
+  assert.equal(run('total()'),146.52);
+  assert.equal(run('job.draft.BCAA.bcRecovery.qty'),3);
+  assert.equal(run("job.billingKm=4;refreshAutoCharges(job);total()"),111.96);
+  assert.equal(run("job.events[2].at-=minute;refreshAutoCharges(job);total()"),92.5);
+});
+
+test('manual price, quantity and excluded rates survive recalculation and stay call-specific',()=>{
+  const run=app();
+  run(`const job={id:'A',provider:'PDG',billingMode:'standard',billingKm:9,status:'Delivered',
+      events:[{phase:'On scene',at:0},{phase:'Standby',at:10*minute},{phase:'Stop',at:25*minute}]};
+    refreshAutoCharges(job);
+    state.jobs=[job]; state.invoiceJobId='A'; state.selection=job.draft;
+    document.querySelectorAll=()=>[]; persistState=()=>{};
+    const total=()=>calculateTotal(job.provider,job.draft).total;`);
+  assert.equal(run('total()'),97.4);
+  run(`setSelection('PDG','pdgStandby',{qty:5,overridePrice:2});
+    setSelection('PDG','Km after 3',{qty:0,include:false});
+    job.billingKm=15;job.events[2].at=30*minute;refreshAutoCharges(job)`);
+  assert.equal(run('total()'),77.5);
+  assert.equal(run('state.rates.PDG.find(r=>r.key==="pdgStandby").amount'),1.25);
+  assert.equal(run('delete job.draft.PDG.pdgStandby;refreshAutoCharges(job);total()'),86.25);
+});
+
+test('time billing respects eligibility, half hours, vehicle class and manual mode',()=>{
+  const run=app();
+  run(`const job={provider:'Sykes',status:'Completed',events:[{phase:'On scene',at:0},
+    {phase:'Recovery',at:0},{phase:'Stop',at:50*minute}]};
+    const total=()=>{refreshAutoCharges(job);return calculateTotal(job.provider,job.draft).total};`);
+  assert.equal(run('total()'),0);
+  assert.equal(run('job.winchConfirmed=true;total()'),42.5);
+  assert.equal(run("job.provider='AXA';total()"),0);
+  assert.equal(run("job.billingMode='standard';total()"),110.5);
+  assert.equal(run("job.provider='PDG';job.billingMode='manual';total()"),0);
+  assert.equal(run("job.status='Historical';job.billingMode='standard';total()"),0);
+});
+
+test('automatic service and mileage use standard sheet keys, leaving old invoices untouched',()=>{
+  const run=app();
+  assert.equal(run(`Object.entries(standardBilling).every(([provider,rule])=>rule.slice(0,3).every(key=>!key || state.rates[provider].some(r=>r.key===key)))`),true);
+  run("const old={provider:'BCAA',status:'Delivered',revenue:{total:77},draft:{}};refreshAutoCharges(old)");
+  assert.equal(run("JSON.stringify(old.draft)"),'{}');
+});
