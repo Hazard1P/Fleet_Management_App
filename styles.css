@@ -820,3 +820,9 @@ input[type="number"], input[type="text"], select {
 .shift-total { font-size:20px; color:#ffcb73; font-weight:700; }
 #shift button { width:100%; background:#ffbe55; color:#102339; }
 .index .next-step { color:#102339; margin-bottom:16px; }
+#mileage { display:grid; gap:12px; background:#0b1929; padding:14px; border-radius:14px; }
+#mileage output { color:#80dcff; }
+.photo-slot[data-slot=odometer] { border:1px solid #ffbe55; }
+.photo-slot[data-slot=odometer] button[aria-label*="dispatch"] { background:#ffbe55; color:#102339; }
+#rateGroups { display:flex; gap:6px; flex-wrap:wrap; }
+#rateGroups button[aria-pressed=true] { background:#80dcff; color:#081321; }

@@ -90,12 +90,16 @@ function showPhotos(job) {
     }
   }
   function problem(error) {
+    if (error.reason==='DB_PERMISSIONS') return 'Photo access denied. Reapply photos.sql in Supabase.';
+    if (error.status===413) return 'Photo too large. Try a smaller image.';
+    if (error.status===400) return 'Invalid photo. Choose a JPEG from Gallery.';
     if (error.status===409) return 'Changed on another device. Refresh before retrying.';
     if (error.status===404) return 'Wait for this call to sync, then refresh.';
     if (error.status===401) return 'Sign in again to access photos.';
     if (error.reason==='DB_SCHEMA') return 'Photo storage needs setup. Run photos.sql in Supabase.';
     if (error.name==='InvalidStateError') return 'Cannot read photo. Try a JPEG.';
-    return error.status || error instanceof TypeError ? 'Check connection and retry.' : error.message;
+    if (error.status) return 'Photo storage unavailable · '+(error.reason || error.status)+'. Tap Refresh.';
+    return error instanceof TypeError ? 'Check connection and retry.' : error.message;
   }
   function tile(slot,label) {
     const item = createElement('div',{className:'photo-slot'});
@@ -135,6 +139,25 @@ function showPhotos(job) {
     preview.classList.add('photo-image');
     if (photo) preview.replaceChildren(createElement('img',{src:src(photo.thumb),alt:label}));
     else preview.innerHTML=shotGuide(slot);
+    let pending;
+    const retry=action('Retry upload',()=>run(upload));
+    retry.hidden=true;
+    async function upload() {
+      const key=Symbol(slot);
+      photoUploads.add(key);
+      info.textContent='Saving…';
+      try {
+        const saved=await request({action:'save',slot,version,...pending});
+        if (!active()) return;
+        photos.set(slot,{thumb:pending.thumb,version:saved.version});
+        pending=null;
+        item.replaceWith(tile(slot,label));
+        progress();
+      } finally {
+        photoUploads.delete(key);
+        retry.hidden=!pending;
+      }
+    }
     function picker(capture) {
       const input = createElement('input',{type:'file',accept:'image/*',hidden:true});
       if (capture) input.setAttribute('capture','environment');
@@ -144,17 +167,9 @@ function showPhotos(job) {
         if (!file || !active()) return;
         if (photo && !confirm('Replace '+label+' for call '+id+'?')) return;
         run(async()=>{
-          const key=Symbol(slot);
-          photoUploads.add(key);
-          info.textContent='Saving…';
-          try {
-            const data=await preparePhoto(file);
-            const saved=await request({action:'save',slot,version,...data});
-            if (!active()) return;
-            photos.set(slot,{thumb:data.thumb,version:saved.version});
-            item.replaceWith(tile(slot,label));
-            progress();
-          } finally { photoUploads.delete(key); }
+          info.textContent='Preparing…';
+          pending=await preparePhoto(file);
+          await upload();
         });
       };
       return input;
@@ -162,7 +177,12 @@ function showPhotos(job) {
     const camera=picker(true), gallery=picker(false);
     const controls=createElement('div',{className:'photo-actions'});
     controls.append(action(photo?'Retake':'Camera',()=>camera.click()),action('Gallery',()=>gallery.click()));
-    item.append(createElement('strong',{textContent:label}),preview,camera,gallery,controls,info);
+    item.append(createElement('strong',{textContent:label}),preview,camera,gallery,controls,info,retry);
+    if (slot==='odometer' && photo) {
+      const sent=getInvoiceJob()?.odometerSent?.version===version;
+      if (sent) info.textContent='Sent to dispatch';
+      item.append(action(sent?'Resend to dispatch':'Send to dispatch',()=>run(()=>sendOdometer(getInvoiceJob(),version,request,active,info))));
+    }
     if (photo) item.append(action('Remove',()=>{
       if (!confirm('Remove '+label+' from call '+id+'?')) return;
       run(async()=>{
@@ -206,3 +226,81 @@ function showPhotos(job) {
 window.addEventListener('beforeunload',event=>{
   if (photoUploads.size) { event.preventDefault(); event.returnValue=true; }
 });
+
+function drivenKm(start,end) {
+  if ([start,end].some(n=>!Number.isFinite(n) || n<0) || end<start) return null;
+  return Math.round((end-start)*100)/100;
+}
+
+function showMileage(job) {
+  const panel=document.querySelector('#mileage');
+  if (!panel) return;
+  const key=JSON.stringify([job.id,job.mileage]);
+  if (panel.dataset.key===key) return;
+  panel.dataset.key=key;
+  panel.innerHTML='<strong>Truck mileage · km</strong><div class="fields"><label>Start odometer<input type="number" min="0" step="0.01" inputmode="decimal"></label><label>End odometer<input type="number" min="0" step="0.01" inputmode="decimal"></label></div><output></output><a href="#photos">Odometer photo ↓</a>';
+  const [start,end]=panel.querySelectorAll('input');
+  start.value=job.mileage?.start ?? '';
+  end.value=job.mileage?.end ?? '';
+  function update(save) {
+    const a=start.valueAsNumber,b=end.valueAsNumber;
+    const km=drivenKm(a,b);
+    const invalid=!start.validity.valid || !end.validity.valid || (start.value && end.value && km===null);
+    panel.querySelector('output').textContent=invalid ? 'Check readings. End must be at least start. Changes not saved.' :
+      km===null ? 'Enter both readings to calculate distance.' : km+' km driven · Review billable km separately.';
+    if (!save || invalid || getInvoiceJob()?.id!==job.id) return;
+    const current=getInvoiceJob();
+    current.mileage={start:start.value?a:null,end:end.value?b:null};
+    panel.dataset.key=JSON.stringify([current.id,current.mileage]);
+    persistState();
+  }
+  start.onchange=end.onchange=()=>update(true);
+  panel.querySelector('a').hidden=!account.user;
+  panel.querySelector('a').onclick=e=>{
+    const tile=document.querySelector('[data-slot="odometer"]');
+    if (tile) { e.preventDefault(); tile.scrollIntoView({block:'center'}); }
+  };
+  update(false);
+}
+
+const odometerAddress='dispatch@rustystowingltd.com';
+function odometerEmail(job,image) {
+  const encode=str=>btoa(Array.from(new TextEncoder().encode(str),n=>String.fromCharCode(n)).join(''));
+  const wrap=str=>str.match(/.{1,76}/g).join('\r\n');
+  const id=job.id.replace(/[^a-zA-Z0-9_-]/g,'');
+  const {start,end}=job.mileage || {};
+  const km=drivenKm(start,end);
+  const text=['Tonks Towing · Call '+job.id,job.provider,job.location,
+    start!=null && 'Start: '+start+' km',end!=null && 'End: '+end+' km',km!==null && 'Driven: '+km+' km'].filter(Boolean).join('\r\n');
+  const raw=['To: '+odometerAddress,'Subject: Call #'+id+' - Odometer','MIME-Version: 1.0',
+    'Content-Type: multipart/mixed; boundary="fleet_odo"','','--fleet_odo','Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: base64','',wrap(encode(text)),'--fleet_odo','Content-Type: image/jpeg',
+    'Content-Disposition: attachment; filename="odometer-'+id+'.jpg"','Content-Transfer-Encoding: base64','',
+    wrap(image),'--fleet_odo--',''].join('\r\n');
+  return btoa(raw).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+
+async function sendOdometer(job,version,request,active,info) {
+  if (!window.google?.accounts?.oauth2) throw Error('Google is loading. Try again.');
+  if (!confirm('Send only the saved odometer photo and mileage for call '+job.id+' to '+odometerAddress+'?')) return;
+  info.textContent='Verifying Gmail…';
+  const token=await new Promise((resolve,reject)=>{
+    const fail=()=>reject(Error('Gmail permission cancelled.'));
+    google.accounts.oauth2.initTokenClient({client_id:account.clientId,hint:account.user.email,
+      scope:'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send',
+      include_granted_scopes:false,error_callback:fail,callback:r=>r.access_token?resolve(r.access_token):fail()}).requestAccessToken();
+  });
+  await checkMailbox(token);
+  const {image}=await request({action:'view',slot:'odometer',version});
+  if (!active() || getInvoiceJob()!==job || account.blocked) throw Error('Call changed. Review and retry.');
+  const raw=odometerEmail(job,image);
+  try {
+    const response=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',
+      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({raw})});
+    const result=await response.json();
+    if (!response.ok || !result.id) throw Error();
+    job.odometerSent={version,at:Date.now(),id:result.id};
+    persistState();
+    info.textContent='Sent to dispatch';
+  } catch { throw Error('Send unconfirmed. Check Gmail Sent before retrying.'); }
+}

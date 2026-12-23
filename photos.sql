@@ -9,4 +9,6 @@ CREATE TABLE IF NOT EXISTS fleet_private.photos (
 );
 REVOKE ALL ON fleet_private.photos FROM PUBLIC;
 GRANT SELECT, INSERT, UPDATE, DELETE ON fleet_private.photos TO fleet_app;
+DROP POLICY IF EXISTS fleet_photo_service ON fleet_private.photos;
+CREATE POLICY fleet_photo_service ON fleet_private.photos FOR ALL TO fleet_app USING (true) WITH CHECK (true);
 COMMIT;

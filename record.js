@@ -38,6 +38,7 @@ function showRecord(job) {
   if (!panel) return;
   panel.hidden = !job;
   if (!job) return;
+  showMileage(job);
   showPhotos(job);
   showTimeEditor(job);
   const form = document.querySelector('#callFields');

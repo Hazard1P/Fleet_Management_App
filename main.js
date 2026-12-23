@@ -125,6 +125,13 @@ function renderProviderOptions() {
   };
 }
 
+function rateGroup(rate) {
+  if (rate.type==='per_km') return 'Distance';
+  if (rate.timer || rate.type==='per_hour') return 'Time';
+  if (/service|tow|recovery|lot move/i.test(rate.label)) return 'Tow & service';
+  return 'Extras';
+}
+
 function renderRateTable() {
   const guidance = document.querySelector('#guidance');
   if (guidance) guidance.textContent = ({
@@ -138,6 +145,22 @@ function renderRateTable() {
   if (!container) return;
   container.innerHTML = '';
 
+  const groups=document.querySelector('#rateGroups');
+  const rates=state.rates[state.provider] || [];
+  groups.replaceChildren();
+  for (const group of new Set(['All',...rates.map(rateGroup)])) {
+    const button=createElement('button',{className:'secondary',textContent:group});
+    button.setAttribute('aria-pressed',String(group===(state.rateGroup || 'All')));
+    button.onclick=()=>{
+      state.rateGroup=group;
+      state.rateFilter='';
+      state.showSelectedOnly=false;
+      document.querySelector('#rateSearch').value='';
+      document.querySelector('#filterSelected').checked=false;
+      renderRateTable();
+    };
+    groups.append(button);
+  }
   const query = (state.rateFilter || '').toLowerCase();
   const showSelectedOnly = Boolean(state.showSelectedOnly);
   const statsEl = document.querySelector('#rateMeta');
@@ -162,6 +185,7 @@ function renderRateTable() {
     const matchesQuery = !query || rate.label.toLowerCase().includes(query);
     const matchesSelected = !showSelectedOnly || selection.include;
     if (!matchesQuery || !matchesSelected) return;
+    if (!query && !showSelectedOnly && state.rateGroup && state.rateGroup!=='All' && rateGroup(rate)!==state.rateGroup) return;
 
     visibleCount += 1;
     if (selection.include) selectedCount += 1;
@@ -413,6 +437,7 @@ function renderJobs() {
 
 function selectCall(id) {
   if (state.invoiceJobId !== id) {
+    state.rateGroup='All';
     state.rateFilter = '';
     state.showSelectedOnly = false;
     const search = document.querySelector('#rateSearch');
@@ -711,6 +736,7 @@ function wireControls() {
   if (rateSearch) {
     rateSearch.value = state.rateFilter;
     rateSearch.addEventListener('input', () => {
+      state.rateGroup='All';
       state.rateFilter = rateSearch.value;
       renderRateTable();
       persistState();
@@ -721,6 +747,7 @@ function wireControls() {
   if (selectedToggle) {
     selectedToggle.checked = state.showSelectedOnly;
     selectedToggle.addEventListener('change', () => {
+      state.rateGroup='All';
       state.showSelectedOnly = selectedToggle.checked;
       renderRateTable();
       persistState();

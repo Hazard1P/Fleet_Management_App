@@ -311,3 +311,16 @@ test('shift review uses each separate draft and excludes sent, historical and un
   assert.equal(run("shiftRows([{...service,invoiceSent:{}},{...service,status:'Historical',shiftPending:false},{...tow,status:'On scene'}]).length"),0);
   assert.ok(run("shiftRows([{...service,draft:{}}])[0].problem"));
 });
+
+test('odometer readings and dispatch attachment are independent of charges',()=>{
+  const run=app();
+  run(fs.readFileSync('photos.js','utf8'));
+  assert.equal(run('drivenKm(120.4,134.7)'),14.3);
+  assert.equal(run('drivenKm(null,20)'),null);
+  assert.equal(run('drivenKm(21,20)'),null);
+  const raw=Buffer.from(run("odometerEmail({id:'0042',mileage:{start:5,end:12}},'YWJj')"),'base64url').toString();
+  assert.match(raw,/^To: dispatch@rustystowingltd.com\r\nSubject: Call #0042/);
+  assert.match(raw,/filename="odometer-0042.jpg"/);
+  assert.match(raw,/\r\nYWJj\r\n--fleet_odo--/);
+  assert.equal(run('rateGroup(defaultRates.BCAA[2])'),'Distance');
+});
