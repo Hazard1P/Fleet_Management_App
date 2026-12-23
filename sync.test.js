@@ -190,3 +190,15 @@ test('Vancouver schedule supports adjacent overnight shifts across the year boun
   for (const edit of [{start:'06:00'},{date:'2026-02-30'},{end:'24:00'}])
     assert.throws(()=>updateSchedule([],{...night,...edit}));
 });
+
+test('schedule import keeps unlisted dates, notes and open ends across midnight',()=>{
+  const {parseSchedule,updateSchedule,shiftEnd}=require('./schedule');
+  const days=parseSchedule('2026-12-30 17:00 03:00 | May finish early\n2026-12-31 off\n2027-01-01 15:00 open');
+  const result=updateSchedule([{date:'2026-12-29',off:true}],{days});
+  assert.equal(result.length,4);
+  assert.equal(result[1].note,'May finish early');
+  assert.equal(result[2].off,true);
+  assert.equal(shiftEnd(result[3]),null);
+  assert.throws(()=>updateSchedule([],{days:[...days,days[0]]}));
+  assert.throws(()=>updateSchedule([],{days:[days[0],{date:'2026-12-31',start:'02:00',end:null}]}));
+});

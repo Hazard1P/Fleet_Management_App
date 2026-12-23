@@ -53,6 +53,13 @@
           <fieldset disabled>
             <legend>Vancouver time · One shift per start date</legend>
             <div id="shiftWeek"></div>
+            <label>Shift type
+              <select name="kind">
+                <option value="fixed">Scheduled hours</option>
+                <option value="open">Until slow · End undecided</option>
+                <option value="off">Day off</option>
+              </select>
+            </label>
             <div class="shift-fields">
               <label>Start date<input type="date" name="day" min="2000-01-01" max="2099-12-31" required></label>
               <button type="button" class="secondary" id="todayShift">Today</button>
@@ -60,8 +67,14 @@
               <label>End<input name="end" type="time" required></label>
             </div>
             <p id="shiftLength">An earlier end time means the shift ends the next day.</p>
+            <label>Shift notes<input name="note" maxlength="240" placeholder="Early release instructions"></label>
             <button>Save shift</button>
             <button type="button" class="secondary" id="removeShift" hidden>Remove shift</button>
+            <details>
+              <summary>Paste multiple days</summary>
+              <textarea id="scheduleText" rows="7" aria-label="Schedule to import" placeholder="2026-12-23 17:00 03:00&#10;2026-12-24 off&#10;2026-12-25 15:00 open | Until slow"></textarea>
+              <button type="button" id="importDays">Review schedule</button>
+            </details>
           </fieldset>
         </form>
       </details>

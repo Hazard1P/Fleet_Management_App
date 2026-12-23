@@ -66,3 +66,5 @@
 .shift-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:end; }
 .shift-fields input { display:block; min-height:44px; width:100%; min-width:0; font-size:16px; }
 #schedule output { display:block; margin-top:10px; }
+#schedule :is(select,textarea,input[name="note"]) { display:block; width:100%; min-width:0; margin:6px 0 14px; padding:12px; font-size:16px; background:#081621; color:#edf6ff; border:1px solid #37516a; border-radius:10px; }
+#shiftNow { overflow-wrap:anywhere; }

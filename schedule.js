@@ -6,6 +6,7 @@ function shiftDay(date,offset) {
 }
 
 function shiftEnd(s) {
+  if (s.off || !s.end) return null;
   return (s.end<s.start ? shiftDay(s.date,1) : s.date)+'T'+s.end;
 }
 
@@ -16,17 +17,44 @@ function shiftLength(start,end) {
 }
 
 function updateSchedule(shifts,edit) {
-  const {date,start,end}=edit;
+  if (Array.isArray(edit.days)) {
+    const dates=new Set(edit.days.map(s=>s.date));
+    if (!dates.size || dates.size>62 || dates.size!==edit.days.length || edit.days.some(s=>s.days || s.remove))
+      throw Error('Use 1–62 days with one line per date.');
+    return edit.days.reduce(updateSchedule,shifts.filter(s=>!dates.has(s.date)));
+  }
+  const {date,start,end,note=''}=edit;
   if (typeof date!=='string' || !/^20\d\d-\d\d-\d\d$/.test(date) ||
       !Number.isFinite(Date.parse(date)) || shiftDay(date,0)!==date) throw Error('Choose a valid date.');
   const next=shifts.filter(s=>s.date!==date);
   if (edit.remove===true) return next;
-  if (![start,end].every(v=>typeof v==='string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)) || start===end)
+  if (typeof note!=='string' || note.length>240) throw Error('Keep notes under 241 characters.');
+  const off=edit.off===true;
+  const times=off?[]:end===null?[start]:[start,end];
+  if (!times.every(v=>typeof v==='string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)) || (!off && start===end))
     throw Error('Choose different start and end times.');
-  const shift={date,start,end};
-  if (next.some(s=>s.date+'T'+s.start<shiftEnd(shift) && shiftEnd(s)>date+'T'+start))
+  const shift=off?{date,off:true}:{date,start,end};
+  if (note.trim()) shift.note=note.trim();
+  if (!off && next.some(s=>!s.off && (s.date<date ?
+      shiftEnd(s)>date+'T'+start : shiftEnd(shift)>s.date+'T'+s.start)))
     throw Error('This overlaps another shift. Check the previous and next day.');
   return [...next,shift].sort((a,b)=>a.date.localeCompare(b.date));
+}
+
+function parseSchedule(text) {
+  return text.trim().split(/\r?\n/).filter(line=>line.trim()).map(line=>{
+    const [hours,...notes]=line.split('|');
+    const [date,start,end,...extra]=hours.trim().toLowerCase().split(/\s+/);
+    if (extra.length || (start==='off' && end)) throw Error('Check the start and end on '+date);
+    const note=notes.join('|').trim();
+    return start==='off'?{date,off:true,note}:{date,start,end:end==='open'?null:end,note};
+  });
+}
+
+function shiftLabel(s) {
+  if (s.off) return 'Day off';
+  if (!s.end) return s.start+' – until slow';
+  return s.start+' – '+s.end+(s.end<s.start?' (+1 day)':'')+' · '+shiftLength(s.start,s.end);
 }
 
 function fleetNow() {
@@ -41,7 +69,7 @@ function wireSchedule() {
   if (!panel || !account.user) return;
   panel.hidden=false;
   const form=panel.querySelector('form');
-  const {day,start,end}=form.elements;
+  const {day,start,end,kind,note}=form.elements;
   const message=panel.querySelector('output');
   const remove=panel.querySelector('#removeShift');
   const summary=panel.querySelector('#shiftNow');
@@ -49,21 +77,31 @@ function wireSchedule() {
   const fields=form.querySelector('fieldset');
   let data,busy=false,dirty=false;
   day.value=fleetNow().slice(0,10);
-  const label=s=>s.start+' – '+s.end+(s.end<s.start?' (+1 day)':'')+' · '+shiftLength(s.start,s.end);
   function preview() {
-    panel.querySelector('#shiftLength').textContent=start.value && end.value && start.value!==end.value ?
-      'Scheduled · '+label({start:start.value,end:end.value}) : 'An earlier end time means the shift ends the next day.';
+    start.disabled=start.parentElement.hidden=kind.value==='off';
+    end.disabled=end.parentElement.hidden=kind.value!=='fixed';
+    panel.querySelector('#shiftLength').textContent=kind.value==='off'?'No shift starts on this date.':
+      kind.value==='open'?'Update the end time when released.':
+      start.value && end.value && start.value!==end.value ?
+      'Scheduled · '+shiftLabel({start:start.value,end:end.value}) : 'An earlier end time means the shift ends the next day.';
   }
   function status() {
     if (!data) return;
-    const now=fleetNow();
-    const shift=data.shifts.find(s=>shiftEnd(s)>now);
-    summary.textContent=!shift?'No upcoming shifts':(shift.date+'T'+shift.start<=now?'On shift':'Next shift')+
-      ' · '+shift.date+' · '+label(shift);
+    const now=fleetNow(), today=now.slice(0,10);
+    const shift=data.shifts.find(s=>!s.off && (s.end?shiftEnd(s)>now:s.date>=today));
+    const off=data.shifts.some(s=>s.off && s.date===today);
+    const active=shift && shift.date+'T'+shift.start<=now;
+    const pending=data.shifts.find(s=>s.end===null && shiftDay(s.date,1)===today);
+    summary.textContent=(off && !active?'Day off today · ':'')+(!shift?'No upcoming shifts':
+      (active?(shift.end?'On shift':'End unconfirmed'):'Next shift')+' · '+shift.date+' · '+
+      shiftLabel(shift)+(shift.note?' · '+shift.note:''));
+    if (pending) summary.textContent+=' · Previous shift end unconfirmed ('+pending.date+')';
   }
   function choose(date) {
     day.value=date;
     const selected=data.shifts.find(s=>s.date===date);
+    kind.value=selected?.off?'off':selected?.end===null?'open':'fixed';
+    note.value=selected?.note || '';
     start.value=selected?.start || '';
     end.value=selected?.end || '';
     remove.hidden=!selected;
@@ -77,8 +115,8 @@ function wireSchedule() {
       const button=createElement('button',{type:'button',className:'secondary'});
       button.setAttribute('aria-pressed',String(date===d));
       button.append(new Date(d+'T12:00:00Z').toLocaleDateString('en-CA',{weekday:'short',day:'numeric',timeZone:'UTC'}),
-        createElement('small',{textContent:s?s.start:'—'}));
-      button.title=s?label(s):'No shift starting this day';
+        createElement('small',{textContent:s?.off?'Off':s?s.start:'—'}));
+      button.title=s?shiftLabel(s):'No shift starting this day';
       button.onclick=()=>choose(d);
       week.append(button);
     }
@@ -93,10 +131,11 @@ function wireSchedule() {
       if (!edit && dirty) return;
       if (!data || result.version!==data.version || edit) {
         data=result;
-        choose(day.value || fleetNow().slice(0,10));
+        choose(edit?.days?.[0].date || day.value || fleetNow().slice(0,10));
         status();
       }
-      if (edit) message.textContent=edit.remove?'Shift removed.':'Shift saved.';
+      if (edit?.days) panel.querySelector('#scheduleText').value='';
+      if (edit) message.textContent=edit.days?'Schedule saved.':edit.remove?'Shift removed.':'Shift saved.';
     } catch(error) {
       if (error.status===409) {
         dirty=false;
@@ -115,10 +154,20 @@ function wireSchedule() {
   form.oninput=()=>{preview();dirty=true;message.textContent='Unsaved changes';};
   form.onsubmit=e=>{
     e.preventDefault();
-    const edit={date:day.value,start:start.value,end:end.value,version:data.version};
+    const edit={date:day.value,start:start.value,end:kind.value==='open'?null:end.value,
+      off:kind.value==='off',note:note.value,version:data.version};
     try { updateSchedule(data.shifts,edit); }
     catch(error) { message.textContent=error.message; return; }
     sync(edit);
+  };
+  panel.querySelector('#importDays').onclick=()=>{
+    try {
+      const days=parseSchedule(panel.querySelector('#scheduleText').value);
+      const edit={days,version:data.version};
+      updateSchedule(data.shifts,edit);
+      const list=days.map(s=>s.date+' · '+shiftLabel(s)+(s.note?' · '+s.note:'')).join('\n');
+      if (confirm('Save to '+account.user.email+'? Only listed dates will be replaced.\n\n'+list)) sync(edit);
+    } catch(error) { message.textContent=error.message; }
   };
   remove.onclick=()=>{
     if (confirm('Remove your shift starting '+day.value+'?')) sync({date:day.value,remove:true,version:data.version});
@@ -129,4 +178,4 @@ function wireSchedule() {
   document.addEventListener('visibilitychange',()=>{if (!document.hidden) sync();});
 }
 
-if (typeof module!=='undefined') module.exports={updateSchedule,shiftEnd,shiftLength};
+if (typeof module!=='undefined') module.exports={updateSchedule,shiftEnd,shiftLength,parseSchedule};

@@ -62,3 +62,5 @@ Use **Email update** to confirm a status reply to the original call thread. On a
 ## My schedule
 
 Signed-in drivers can use **My schedule → Plan or edit a shift** on the dashboard. Choose a start date and Vancouver start and end times. An earlier end means the next day. Each account can save one shift per start date. Adjacent shifts are allowed. Shifts describe planned hours only and do not start timers, limit access to calls or trigger invoice sending. The schedule uses the existing encrypted sync store with a separate account namespace. No database migration is required.
+
+Under **Paste multiple days**, enter one start date per line using Vancouver time in 24-hour format. Use `YYYY-MM-DD 17:00 03:00` for an overnight shift, `YYYY-MM-DD off` for a day with no shift starting, or `YYYY-MM-DD 17:00 open` when the release time is unknown. Append ` | Early release possible` for notes. Review the account and dates before saving. Unlisted dates stay unchanged. To confirm an open shift’s end, select Scheduled hours and enter the end time.
