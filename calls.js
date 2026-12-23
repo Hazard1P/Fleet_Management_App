@@ -84,6 +84,11 @@ function updateInterval(timer, now=Date.now()) {
   timer.textContent = elapsed(Math.max(0, now-Number(timer.dataset.started)));
 }
 
+function routeStops(job) {
+  const stops=[['Pickup',job.location],['Tow to',job.destination]];
+  return job.status==='Vehicle picked up' ? stops.reverse() : stops;
+}
+
 function callCard(job) {
   const card = createElement('div',{className:'call-info'});
   const heading = createElement('div',{className:'call-heading'});
@@ -113,7 +118,7 @@ function callCard(job) {
   if (contact.length) card.append(createElement('span',{className:'contact-line',textContent:contact.join(' · ')}));
 
   const route = createElement('div',{className:'route'});
-  for (const [label,address] of [['Pickup',job.location],['Tow to',job.destination]]) {
+  for (const [label,address] of routeStops(job)) {
     if (!address) continue;
     const link = createElement('a',{target:'_blank',rel:'noopener noreferrer',
       href:'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(address)});
@@ -256,6 +261,8 @@ function drawClock() {
   if (!picker.dataset.ready || !job) picker.open = !job;
   picker.dataset.ready = job ? 'yes' : '';
   picker.querySelector('summary').textContent = job ? 'Switch call' : 'Find a call';
+  const timingsOpen=panel.dataset.call===job?.id && panel.querySelector('.timings')?.open;
+  panel.dataset.call=job?.id || '';
   panel.replaceChildren();
   if (!job) {
     panel.textContent = 'Connect Gmail to load your calls.';
@@ -269,7 +276,7 @@ function drawClock() {
   const active = job.events?.at(-1)?.phase;
   const interval = currentInterval(job);
   const status = createElement('div',{className:'phase-strip'});
-  const phaseLabel = interval?.phase || (active==='Stop' ? 'Clock stopped' : job.status);
+  const phaseLabel = interval?.phase || (job.status==='On scene' && active==='Stop' ? 'Clock stopped' : job.status);
   const label = job.status==='Completed' ? 'Serviced' : completedCall(job) ? callGroup(job) : phaseLabel;
   document.querySelector('#stepPhase').textContent = label==='Clock stopped' ? 'Stopped' : label;
   status.append(createElement('strong',{textContent:label}));
@@ -353,9 +360,11 @@ function drawClock() {
   if (!completedCall(job)) panel.append(buttons);
   panel.append(updateButton(job));
   if (scene && !ended) panel.append(sceneDraft(job),createElement('div',{id:'liveEstimate',className:'billing-guide'}));
-  panel.append(timeline(job));
-  if (scene || towing || completedCall(job)) panel.append(createElement('div', {id:'ticks'}));
-  panel.append(history);
+  const timings=createElement('details',{className:'timings',open:Boolean(timingsOpen)});
+  timings.append(createElement('summary',{textContent:'Call times & activity'}),timeline(job));
+  if (scene || towing || completedCall(job)) timings.append(createElement('div', {id:'ticks'}));
+  if (job.events?.length) timings.append(history);
+  panel.append(timings);
   if (scene || towing || completedCall(job)) panel.append(review);
   const rates = state.rates[job.provider].filter(r => r.timer);
   if (rates.length && (scene || towing || completedCall(job))) {

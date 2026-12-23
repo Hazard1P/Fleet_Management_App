@@ -897,3 +897,20 @@ input[type="number"], input[type="text"], select {
 #timeclock .trip-checks label { display:inline-flex; align-items:center; gap:8px; margin:6px 14px 6px 0; }
 #timeclock .trip-checks input { width:20px; height:20px; min-height:0; margin:0; }
 @media(max-width:740px) { #timeclock .trip-checks { grid-row:3; } }
+
+#clock .clock-actions button:only-child:enabled {
+  background:#ffbe55;
+  color:#102339;
+  border-color:transparent;
+}
+#clock .timings > summary, #timeclock > details > summary {
+  display:list-item;
+  min-height:44px;
+  padding:12px 0;
+  cursor:pointer;
+  color:#80dcff;
+}
+#timeclock > details { border-top:1px solid #30606a; }
+#timeclock .shift-entry { margin-top:12px; }
+#timeclock .shift-entry > summary { font-weight:700; }
+#timeclock output:empty { display:none; }

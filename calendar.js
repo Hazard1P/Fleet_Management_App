@@ -140,7 +140,7 @@ function wireAgenda() {
     date=day;
     shifts=entries;
     if (changed) events=[];
-    document.querySelector('#agenda h3').textContent='Weekly agenda · '+date;
+    document.querySelector('#agenda > summary').textContent='Weekly agenda · '+date;
     draw();
     if (changed && token) load(token);
   };

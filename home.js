@@ -14,8 +14,9 @@ function renderDriverHome() {
   byId('heroLabel').textContent = job ? job.provider+'  /  Call '+job.id : 'Driver dashboard';
   byId('heroTitle').textContent = !job ? 'Ready for the road' :
     billing ? (job.revenue ? 'Invoice review' : 'Ready to bill') :
-    interval?.phase || (job.events?.length ? 'Clock stopped' : 'Next pickup');
-  byId('heroText').textContent = job ? [job.location,job.vehicle].filter(Boolean).join(' · ') || 'Open call details' :
+    job.status==='Vehicle picked up' ? 'Drive to drop-off' :
+    interval?.phase || (job.status==='On scene' ? 'Finish service' : 'Next pickup');
+  byId('heroText').textContent = job ? [routeStops(job)[0][1] || (job.status==='Vehicle picked up' ? 'Confirm drop-off address' : ''),job.vehicle].filter(Boolean).join(' · ') || 'Open call details' :
     'No active calls. New calls will appear here.';
   const action=byId('primaryAction');
   action.hidden=false;

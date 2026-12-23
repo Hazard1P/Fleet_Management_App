@@ -229,6 +229,17 @@ test('dispatch mailbox only includes exact incoming sender and outgoing recipien
   assert.equal(mail('To',address,'INBOX'),null);
 });
 
+test('the first navigation stop follows the tow and never substitutes pickup for a missing destination',()=>{
+  const run=app();
+  run("const tow={status:'Received',location:'A',destination:'B'}");
+  assert.equal(run('routeStops(tow)[0][1]'),'A');
+  run("tow.status='Vehicle picked up'");
+  assert.equal(run('routeStops(tow)[0][1]'),'B');
+  run('delete tow.destination');
+  assert.equal(run('routeStops(tow)[0][1]'),undefined);
+  assert.equal(run('routeStops(tow)[1][1]'),'A');
+});
+
 test('driver dashboard prioritizes live work, then pickups, then unfinished billing',()=>{
   const run=app();
   run(fs.readFileSync('home.js','utf8'));

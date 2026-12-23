@@ -72,6 +72,8 @@ function wireTimeclock() {
   panel.innerHTML=`
     <div class="work-heading"><h2>Shift clock</h2><time></time></div>
     <div data-summary></div>
+    <details class="shift-entry">
+      <summary>Shift details</summary>
     <form>
       <fieldset disabled>
         <label>Truck number<input name="truck" required maxlength="40" placeholder="Truck ID"></label>
@@ -87,10 +89,11 @@ function wireTimeclock() {
         <button type="submit">Loading shift…</button>
       </fieldset>
     </form>
+    <small>Vancouver time · Calls count from the first work event or, if unavailable, the time received.</small>
+    </details>
     <output role="status"></output>
     <button type="button" data-reload hidden>Reload shift</button>
-    <details hidden><summary>Recent shifts</summary><div data-recent></div></details>
-    <small>Vancouver time · Calls count toward the shift when work started, or when received if there is no time log.</small>`;
+    <details hidden><summary>Recent shifts</summary><div data-recent></div></details>`;
   panel.hidden=false;
   const form=panel.querySelector('form');
   const {truck,reading,note}=form.elements;
@@ -159,7 +162,11 @@ function wireTimeclock() {
       reading.min=active?.opening ?? 0;
       panel.querySelector('[data-reading]').textContent=(active?'End':'Start')+' odometer (km)'+(reading.required?'':' · optional');
       form.querySelector('summary').textContent=active?'Post-trip checks · optional':'Pre-trip checks · optional';
-      if (edit) form.querySelector('details').open=false;
+      form.previousElementSibling.textContent=active?'Finish shift & post-trip checks':'Clock in & pre-trip checks';
+      if (edit) {
+        form.querySelector('details').open=false;
+        form.parentElement.open=false;
+      }
       form.querySelector('button').textContent=active?'Clock out':'Clock in';
       output.textContent=edit?(active?'Clocked in.':'Clocked out. Invoice sending remains separate.'):'';
       retry.hidden=true;
