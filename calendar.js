@@ -28,6 +28,25 @@ async function calendarWeek(first,request) {
   }
 }
 
+const calendarScope='https://www.googleapis.com/auth/calendar.events.readonly';
+
+function calendarFailure(status,body,identity=false) {
+  const error=body?.error;
+  const reasons=[...(error?.errors || []),...(error?.details || [])].map(item=>item?.reason || item?.error);
+  if (status===401) return 'Google access expired. Connect Google Calendar again.';
+  if (status===429 || reasons.some(r=>['rateLimitExceeded','userRateLimitExceeded','quotaExceeded','dailyLimitExceeded','RATE_LIMIT_EXCEEDED'].includes(r)))
+    return 'Google request limit reached. Wait and retry later.';
+  if (identity) return 'Google could not verify your account. Reconnect with the same account you use for Fleet Management.';
+  if (reasons.includes('SERVICE_DISABLED') || reasons.includes('accessNotConfigured'))
+    return 'Google Calendar API is disabled. Enable it in the Google Cloud project that owns the Fleet OAuth client. Wait a few minutes and reconnect.';
+  if (reasons.includes('ACCESS_TOKEN_SCOPE_INSUFFICIENT') || reasons.includes('insufficientPermissions'))
+    return 'Calendar read access is missing. Reconnect and allow Google Calendar event access.';
+  if (reasons.includes('domainPolicy') || reasons.includes('admin_policy_enforced'))
+    return 'Your organization restricts Calendar access. Ask your Google Workspace administrator to allow the Fleet app.';
+  if (status===403) return 'Google Calendar denied access (403). Check Calendar availability for this account and your Google Workspace app policy.';
+  return 'Could not load Google Calendar. Reconnect to retry.';
+}
+
 function wireAgenda() {
   const list=document.querySelector('#agendaRows');
   const connect=document.querySelector('#calendarConnect');
@@ -62,7 +81,11 @@ function wireAgenda() {
     const current=++generation;
     const request=async url=>{
       const response=await fetch(url,{headers:{Authorization:'Bearer '+access},cache:'no-store'});
-      if (!response.ok) throw Error(String(response.status));
+      if (!response.ok) {
+        const body=await response.json().catch(()=>null);
+        const message=calendarFailure(response.status,body,url.startsWith('https://openidconnect.googleapis.com/'));
+        throw Object.assign(Error('Google request failed'),{calendarMessage:message});
+      }
       return response.json();
     };
     info.textContent='Reading calendar…';
@@ -83,7 +106,7 @@ function wireAgenda() {
       info.textContent='Primary calendar · Vancouver time · Read only';
       draw();
     } catch(error) {
-      if (current===generation) clear(error.message==='403'?'Check Calendar API setup and grant read access.':'Could not load Google Calendar. Reconnect to retry.');
+      if (current===generation) clear(error.calendarMessage || 'Could not load Google Calendar. Reconnect to retry.');
     }
   }
   hide.onclick=()=>clear('Calendar events hidden. Shifts are unchanged.');
@@ -93,8 +116,14 @@ function wireAgenda() {
     const failed=()=>clear('Calendar connection cancelled or unavailable. Try again.');
     try {
       google.accounts.oauth2.initTokenClient({client_id:account.clientId,hint:account.user.email,
-        scope:'openid https://www.googleapis.com/auth/calendar.events.readonly',include_granted_scopes:false,
-        callback:r=>r.access_token?load(r.access_token,true):failed(),error_callback:failed}).requestAccessToken();
+        scope:'openid '+calendarScope,include_granted_scopes:false,
+        callback:r=>{
+          if (r.error==='admin_policy_enforced') return clear(calendarFailure(403,{error:{errors:[r]}}));
+          if (r.error==='access_denied' || (r.scope && !r.scope.split(' ').some(scope=>[calendarScope,'https://www.googleapis.com/auth/calendar.readonly','https://www.googleapis.com/auth/calendar.events','https://www.googleapis.com/auth/calendar'].includes(scope))))
+            return clear('Calendar read access was not granted. Reconnect and allow Google Calendar event access.');
+          if (!r.access_token) return failed();
+          load(r.access_token,true);
+        },error_callback:failed}).requestAccessToken();
     } catch { failed(); }
   };
   document.addEventListener('visibilitychange',()=>{if (!document.hidden && token) load(token);});

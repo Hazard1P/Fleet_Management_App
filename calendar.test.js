@@ -2,7 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
-const {calendarWeek}=vm.runInNewContext(['schedule.js','calendar.js'].map(f=>fs.readFileSync(f,'utf8')).join('\n')+'\n;({calendarWeek})',{URLSearchParams});
+const {calendarWeek,calendarFailure}=vm.runInNewContext(['schedule.js','calendar.js'].map(f=>fs.readFileSync(f,'utf8')).join('\n')+'\n;({calendarWeek,calendarFailure})',{URLSearchParams});
 
 test('calendar follows page tokens and respects Vancouver boundaries and exclusive all-day ends',async()=>{
   const pages=[];
@@ -23,4 +23,14 @@ test('calendar follows page tokens and respects Vancouver boundaries and exclusi
   assert.equal(rows[0].detail,'All day');
   assert.equal(rows[1].start,'2026-12-27T21:00');
   assert.equal(rows[1].title,'Busy');
+});
+
+test('Google errors separate configuration, permissions, policy and quota without exposing response data',()=>{
+  const failure=reason=>calendarFailure(403,{error:{details:[{reason}],message:'private data'}});
+  assert.match(failure('SERVICE_DISABLED'),/Enable it/);
+  assert.match(failure('ACCESS_TOKEN_SCOPE_INSUFFICIENT'),/read access/);
+  assert.match(calendarFailure(403,{error:{errors:[{reason:'domainPolicy'}]}}),/administrator/);
+  assert.match(failure('userRateLimitExceeded'),/limit reached/);
+  assert.match(calendarFailure(403,null,true),/verify your account/);
+  assert.doesNotMatch(failure('unknown'),/private data|disabled/);
 });
