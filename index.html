@@ -43,6 +43,30 @@
         <span>Messages<small>Dispatch</small></span>
       </a>
     </nav>
+    <section id="schedule" class="recent-panel" hidden>
+      <h2>My schedule</h2>
+      <strong id="shiftNow">Loading shifts…</strong>
+      <button id="retrySchedule" hidden>Reload schedule</button>
+      <details>
+        <summary>Plan or edit a shift</summary>
+        <form>
+          <fieldset disabled>
+            <legend>Vancouver time · One shift per start date</legend>
+            <div id="shiftWeek"></div>
+            <div class="shift-fields">
+              <label>Start date<input type="date" name="day" min="2000-01-01" max="2099-12-31" required></label>
+              <button type="button" class="secondary" id="todayShift">Today</button>
+              <label>Start<input name="start" type="time" required></label>
+              <label>End<input name="end" type="time" required></label>
+            </div>
+            <p id="shiftLength">An earlier end time means the shift ends the next day.</p>
+            <button>Save shift</button>
+            <button type="button" class="secondary" id="removeShift" hidden>Remove shift</button>
+          </fieldset>
+        </form>
+      </details>
+      <output role="status"></output>
+    </section>
     <a class="next-step" href="operations.html#shift">Review shift invoices →</a>
     <section class="recent-panel">
       <div class="recent-title"><h2>Recent calls</h2><a href="office.html#calls">View history →</a></div>
@@ -50,6 +74,7 @@
     </section>
   </main>
   <footer id="driverAccount"></footer>
+  <script src="schedule.js"></script>
   <script src="home.js"></script>
   <script src="rates.js"></script>
   <script src="calls.js"></script>

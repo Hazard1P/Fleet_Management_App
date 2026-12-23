@@ -12,7 +12,7 @@ const barcodeBundle='node_modules/@zxing/library/umd/index.min.js';
 function assetPath(name) {
   return join(__dirname,name==='barcode.js' ? barcodeBundle : name);
 }
-const assets = new Set(['barcode.js','vin.js','roadside.svg','home.js','home.css','app.webmanifest','install.js','sw.js','offline.html','icon-192.png','icon-512.png','icon-180.png','index.html','office.html','operations.html','dispatch.html','styles.css',
+const assets = new Set(['schedule.js','barcode.js','vin.js','roadside.svg','home.js','home.css','app.webmanifest','install.js','sw.js','offline.html','icon-192.png','icon-512.png','icon-180.png','index.html','office.html','operations.html','dispatch.html','styles.css',
   'conversation.js','call-mail.js','dispatch-mail.js','photos.js','main.js','rates.js','calls.js','record.js','gmail.js','account.js','history.js']);
 
 function sqliteStore(database) {
@@ -150,6 +150,22 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
       const {owner} = user;
       // A tab opened under a previous account must never write into a new session.
       if (req.headers['x-fleet-account'] !== owner) return json(401);
+      if (path==='/api/schedule') {
+        // Reuse encrypted, versioned storage under a separate server-only namespace.
+        const namespace='schedule:'+owner;
+        const read=async()=> {
+          const {revision,changes}=await store.sync(namespace,0,[]);
+          return {version:revision,shifts:changes[0]?.call.shifts || []};
+        };
+        const current=await read();
+        if (!post) return json(200,current);
+        if (body?.version!==current.version) return json(409);
+        let shifts;
+        try { shifts=require('./schedule').updateSchedule(current.shifts,body); }
+        catch { return json(400); }
+        const saved=await store.sync(namespace,0,[{version:current.version,call:{id:'schedule',shifts}}]);
+        return saved.conflict ? json(409) : json(200,{version:saved.revision,shifts});
+      }
       if (path==='/api/photos' && post) return await store.photos(owner,body,json);
       if (path !== '/api/calls') return json(404);
       const since = Number(url.searchParams.get('since') || 0);

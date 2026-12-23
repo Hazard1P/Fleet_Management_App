@@ -24,6 +24,16 @@ async function testSync(t,store) {
   assert.equal((await request('calls')).status,401);
   assert.equal(await login('invalid'),undefined);
   const alice=await login(aliceId), bob=await login('bob');
+  const shift={date:'2026-12-22',start:'20:00',end:'04:00'};
+  assert.equal((await request('schedule',alice,aliceId,{...shift,version:0})).status,200);
+  assert.deepEqual(await (await request('schedule',alice)).json(),{version:1,shifts:[shift]});
+  assert.deepEqual((await (await request('schedule',bob,'bob')).json()).shifts,[]);
+  assert.equal((await request('schedule',bob,aliceId)).status,401);
+  assert.equal((await request('schedule',alice,aliceId,{...shift,version:0})).status,409);
+  assert.equal((await request('schedule',alice,aliceId,{...shift,date:'2026-12-23',start:'03:00',version:1})).status,400);
+  assert.equal((await request('schedule',alice,aliceId,{...shift,start:'19:30',version:1})).status,200);
+  assert.deepEqual((await (await request('schedule',alice,aliceId,{date:shift.date,remove:true,version:2})).json()).shifts,[]);
+  assert.equal((await (await request('calls',alice)).json()).revision,0);
   const write={changes:[{call:{id:'001',provider:'Sykes'},version:0}]};
   assert.equal((await request('calls',alice,aliceId,write)).status,200);
   const otherDevice=await login(aliceId);
@@ -168,4 +178,15 @@ test('remembered login survives reopening and expires alongside its cookie',asyn
     now+=2;
     assert.equal(await session(),undefined);
   }
+});
+
+test('Vancouver schedule supports adjacent overnight shifts across the year boundary',()=>{
+  const {shiftEnd,updateSchedule,shiftLength}=require('./schedule');
+  const night={date:'2026-12-31',start:'21:30',end:'06:00'};
+  assert.equal(shiftLength(night.start,night.end),'8h 30m');
+  assert.equal(shiftEnd(night),'2027-01-01T06:00');
+  const next={date:'2027-01-01',start:'06:00',end:'14:00'};
+  assert.deepEqual(updateSchedule([next],night),[night,next]);
+  for (const edit of [{start:'06:00'},{date:'2026-02-30'},{end:'24:00'}])
+    assert.throws(()=>updateSchedule([],{...night,...edit}));
 });

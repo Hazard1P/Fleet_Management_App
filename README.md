@@ -58,3 +58,7 @@ Android needs an internet connection to save photos. The app converts supported 
 Use **Email update** to confirm a status reply to the original call thread. On arrival choose **On scene**, select the applicable rate and review extras. For towing, **Vehicle picked up** ends scene time. Choose **Delivered** after drop-off. For roadside work use **Complete service · No tow**. Save each invoice.
 
 **Review shift invoices** groups newly completed work for the signed-in operator until invoiced, including unfinished billing across restarts. Historical imports stay separate. Confirm the itemized totals and recipient list to send one invoice per original sender and thread. If a send is uncertain, check Gmail Sent before retrying. Mark an already sent invoice invoiced in History.
+
+## My schedule
+
+Signed-in drivers can use **My schedule → Plan or edit a shift** on the dashboard. Choose a start date and Vancouver start and end times. An earlier end means the next day. Each account can save one shift per start date. Adjacent shifts are allowed. Shifts describe planned hours only and do not start timers, limit access to calls or trigger invoice sending. The schedule uses the existing encrypted sync store with a separate account namespace. No database migration is required.

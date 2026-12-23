@@ -52,3 +52,17 @@
 }
 .hero-meta { display:flex; gap:8px 14px; align-items:center; flex-wrap:wrap; margin:0 0 12px; }
 .hero-meta .interval { font-size:14px; background:#143c3e; padding:5px 10px; border-radius:10px; }
+
+#schedule { margin-bottom:16px; padding:18px; }
+#schedule h2 { margin:0 0 8px; font-size:20px; }
+#shiftNow { color:#82edc7; }
+#schedule summary { color:#80dcff; padding:14px 0 4px; cursor:pointer; }
+#schedule fieldset { border:0; padding:0; min-width:0; margin:16px 0 0; }
+#schedule :is(legend,p,output) { color:#bed1e5; font-size:14px; }
+#shiftWeek { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; margin:14px 0; }
+#shiftWeek button { white-space:normal; font-size:12px; padding:9px 0; min-width:0; }
+#shiftWeek small { display:block; margin-top:5px; font-size:11px; }
+#shiftWeek [aria-pressed=true] { background:#ffbe55; color:#102339; }
+.shift-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:end; }
+.shift-fields input { display:block; min-height:44px; width:100%; min-width:0; font-size:16px; }
+#schedule output { display:block; margin-top:10px; }
