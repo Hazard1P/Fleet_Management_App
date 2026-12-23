@@ -324,3 +324,12 @@ test('odometer readings and dispatch attachment are independent of charges',()=>
   assert.match(raw,/\r\nYWJj\r\n--fleet_odo--/);
   assert.equal(run('rateGroup(defaultRates.BCAA[2])'),'Distance');
 });
+
+test('internal payment references stay out of customer invoices',()=>{
+  const run=app();
+  run(`const job={id:'42',provider:'Sykes',payment:{
+    invoiceNumber:'T00123',type:'Mastercard',slip:'00456',authorization:'AB0012'
+  }};
+  job.revenue={details:invoiceDetailsFor(job),lines:[],total:0};`);
+  assert.doesNotMatch(run('JSON.stringify(job.revenue.details)+invoiceText(job)'),/T00123|Mastercard|00456|AB0012/);
+});

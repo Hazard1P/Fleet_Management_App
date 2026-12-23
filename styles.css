@@ -826,3 +826,10 @@ input[type="number"], input[type="text"], select {
 .photo-slot[data-slot=odometer] button[aria-label*="dispatch"] { background:#ffbe55; color:#102339; }
 #rateGroups { display:flex; gap:6px; flex-wrap:wrap; }
 #rateGroups button[aria-pressed=true] { background:#80dcff; color:#081321; }
+
+.payment-fields { margin:16px 0 0; padding:12px; min-width:0; border:1px solid #37516a; border-radius:12px; }
+.payment-fields legend { color:#80dcff; font-weight:700; }
+.payment-fields > div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr)); gap:12px; }
+.payment-fields label[hidden] { display:none; }
+.payment-fields :is(input,select) { display:block; width:100%; min-width:0; font-size:16px; margin-top:5px; }
+.payment-fields small { display:block; color:#b2c7da; margin-top:10px; }

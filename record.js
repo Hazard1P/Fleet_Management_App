@@ -41,6 +41,8 @@ function showRecord(job) {
   showMileage(job);
   showPhotos(job);
   showTimeEditor(job);
+  panel.querySelector(".payment-fields")?.remove();
+  if (completedCall(job)) panel.append(paymentEditor(job));
   const form = document.querySelector('#callFields');
   if (panel.dataset.call !== job.id) {
     panel.dataset.call = job.id;
@@ -227,4 +229,58 @@ function showTimeEditor(job) {
       feedback.textContent='Times corrected. Review time charges and update the invoice if needed.';
     } catch(error) { feedback.textContent=error.message; }
   };
+}
+
+// Internal references live outside invoiceDetailsFor and customer correspondence.
+function paymentEditor(job) {
+  const box=createElement('fieldset',{className:'payment-fields'});
+  box.dataset.call=job.id;
+  box.append(createElement('legend',{textContent:'Tonks invoice & payment'}));
+  const grid=createElement('div');
+  const inputs={};
+  for (const [name,title] of Object.entries({
+    invoiceNumber:'Tonks invoice #', type:'Payment type',
+    slip:'Credit card slip #', authorization:'Authentication #'
+  })) {
+    const label=createElement('label',{textContent:title});
+    const input=createElement(name==='type'?'select':'input',{name,autocomplete:'off'});
+    if (name==='type') {
+      for (const method of ['','Cash','Visa','Mastercard']) input.add(new Option(method || 'Select payment',method));
+    } else input.maxLength=32;
+    input.value=job.payment?.[name] || '';
+    label.append(input);
+    grid.append(label);
+    inputs[name]=input;
+  }
+  box.append(grid,createElement('small',{textContent:'Optional · Saves when you leave each field. Use receipt references only. Never enter card numbers, PINs or security codes.'}));
+  function showCardFields() {
+    const card=['Visa','Mastercard'].includes(inputs.type.value);
+    for (const input of [inputs.slip,inputs.authorization]) {
+      input.parentElement.hidden=!card;
+      if (!card) input.value='';
+    }
+  }
+  showCardFields();
+  box.onchange=({target})=>{
+    const current=state.jobs.find(j=>j.id===job.id);
+    if (!current) return;
+    const previous=current.payment || {};
+    if (target.value.replace(/\D/g,'').length>=13) {
+      target.value=previous[target.name] || '';
+      alert('Reference not saved. Enter a short receipt reference only.');
+      return;
+    }
+    if (target===inputs.type && (previous.slip || previous.authorization) &&
+        !['Visa','Mastercard'].includes(target.value) && !confirm('Clear the card slip and authentication numbers for this call?')) {
+      target.value=previous.type;
+      return;
+    }
+    showCardFields();
+    current.payment=Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value.trim()]));
+    persistState();
+    for (const other of document.querySelectorAll('.payment-fields')) {
+      if (other!==box && other.dataset.call===job.id) other.replaceWith(paymentEditor(current));
+    }
+  };
+  return box;
 }

@@ -897,6 +897,7 @@ function renderShift() {
       };
       row.append(retry);
     }
+    row.append(paymentEditor(job));
     list.append(row);
   }
   const ready=rows.filter(r=>!r.problem);
