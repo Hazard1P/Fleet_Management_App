@@ -176,7 +176,10 @@ function correctTimes(job,values,now=Date.now()) {
     if (old[i]===at) continue;
     (job.corrections ||= []).push({at:now,label:labels[i],before:new Date(old[i]).toISOString(),after:new Date(at).toISOString()});
     if (i===0) job.received=at;
-    else events[i-1].at=at;
+    else {
+      events[i-1].at=at;
+      if (i===1) job.workStartedAt=at;
+    }
   }
   job.timeRevision=(job.timeRevision || 0)+1;
   for (const item of Object.values(job.draft?.[job.provider] || {})) {

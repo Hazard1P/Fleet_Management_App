@@ -243,6 +243,7 @@ async function startWorkspace() {
   if (signIn) document.querySelector('#driverAccount').prepend(panel);
   main.hidden = false;
   init();
+  if (typeof wireTimeclock==='function') wireTimeclock();
   if (typeof wireSchedule==='function') wireSchedule();
   if (typeof wireCallMail === "function") account.callInbox = wireCallMail();
   if (account.user) backgroundSettings();

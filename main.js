@@ -595,6 +595,7 @@ function renderInvoice() {
 }
 
 function renderSnapshot() {
+  if (document.querySelector('#timeclock')) document.dispatchEvent(new Event('shiftchange'));
   if (typeof renderStatistics==="function") renderStatistics();
   renderShift();
   if (typeof renderDriverHome === "function") renderDriverHome();
@@ -666,6 +667,7 @@ function advanceJob(jobId, target) {
   if (completedCall(job) || !['En route','On scene','Vehicle picked up','Completed','Delivered'].includes(target)) return;
   if (['Vehicle picked up','Completed'].includes(target) && job.status!=='On scene') return;
   if (job.status==='Vehicle picked up' && target!=='Delivered') return;
+  if (!job.events?.length) job.workStartedAt=Date.now();
   const next = target;
   job.status = next;
   if (next === 'On scene' || next === 'En route') recordPhase(job, next);

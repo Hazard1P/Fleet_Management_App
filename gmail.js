@@ -295,7 +295,7 @@ async function finishShift(output) {
       await syncCalls();
       if (pendingCalls().length || account.blocked) throw Error('Keep this screen open until the send record syncs.');
     }
-    output.textContent='Shift complete · '+count+' invoices sent.';
+    output.textContent=count+' invoice'+(count===1?'':'s')+' sent. Clock out separately when finished.';
   } catch(error) {
     output.textContent=count+' confirmed sent. '+(error instanceof TypeError ? 'Check Gmail Sent before retrying.' : error.message);
   } finally {

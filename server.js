@@ -12,7 +12,7 @@ const barcodeBundle='node_modules/@zxing/library/umd/index.min.js';
 function assetPath(name) {
   return join(__dirname,name==='barcode.js' ? barcodeBundle : name);
 }
-const assets = new Set(['statistics.html','statistics.js','statistics.css','calendar.js','schedule.js','barcode.js','vin.js','roadside.svg','home.js','home.css','app.webmanifest','install.js','sw.js','offline.html','icon-192.png','icon-512.png','icon-180.png','index.html','office.html','operations.html','dispatch.html','styles.css',
+const assets = new Set(['timeclock.js','statistics.html','statistics.js','statistics.css','calendar.js','schedule.js','barcode.js','vin.js','roadside.svg','home.js','home.css','app.webmanifest','install.js','sw.js','offline.html','icon-192.png','icon-512.png','icon-180.png','index.html','office.html','operations.html','dispatch.html','styles.css',
   'conversation.js','call-mail.js','dispatch-mail.js','photos.js','main.js','rates.js','calls.js','record.js','gmail.js','account.js','history.js']);
 
 function sqliteStore(database) {
@@ -150,6 +150,7 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
       const {owner} = user;
       // A tab opened under a previous account must never write into a new session.
       if (req.headers['x-fleet-account'] !== owner) return json(401);
+      if (path==='/api/timeclock') return await require('./timeclock').clockRequest(store,owner,post?body:null,json);
       if (path==='/api/schedule') {
         // Reuse encrypted, versioned storage under a separate server-only namespace.
         const namespace='schedule:'+owner;

@@ -104,7 +104,7 @@ function wireSchedule() {
     const active=shift && shift.date+'T'+shift.start<=now;
     const pending=data.shifts.find(s=>s.end===null && shiftDay(s.date,1)===today);
     summary.textContent=(off && !active?'Day off today · ':'')+(!shift?'No upcoming shifts':
-      (active?(shift.end?'On shift':'End unconfirmed'):'Next shift')+' · '+shift.date+' · '+
+      (active?(shift.end?'Scheduled now':'End unconfirmed'):'Next shift')+' · '+shift.date+' · '+
       shiftLabel(shift)+(shift.note?' · '+shift.note:''));
     if (pending) summary.textContent+=' · Previous shift end unconfirmed ('+pending.date+')';
   }
@@ -192,4 +192,4 @@ function wireSchedule() {
   document.addEventListener('visibilitychange',()=>{if (!document.hidden) sync();});
 }
 
-if (typeof module!=='undefined') module.exports={updateSchedule,shiftEnd,shiftLength,parseSchedule};
+if (typeof module!=='undefined') module.exports={fleetNow,updateSchedule,shiftEnd,shiftLength,parseSchedule};

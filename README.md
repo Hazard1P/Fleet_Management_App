@@ -76,3 +76,9 @@ Select **Connect Google Calendar** using the signed-in Fleet account. The primar
 My Calls prioritizes work in progress, then the newest active call, unfinished billing and finally the latest record. Direct links still open the requested call. After delivery or service completion, review Photos, continue to Charges, review the invoice and save to reach Shift. Open the next active call from there or review the shift before sending invoices.
 
 **Review & send** emails the saved, unsent photo versions only to dispatch@rustystowingltd.com. Vehicle photos and odometer photos use separate messages. Each subject includes the call number and vehicle. The body includes the provider, pickup and destination when available. The odometer message also includes recorded truck mileage. A saved photo is not yet emailed. A successful Gmail send records a message ID for each included version. Check Gmail Sent before retrying an uncertain delivery. Invoice replies stay separate on the original sender’s thread.
+
+## Actual shift clock
+
+Clock in from Home or Shift using a truck number. The server records the actual start and end. A matching planned shift is saved at clock-in, including overnight work. Use notes for early release or truck issues. Optional pre-trip and post-trip checks are reminders only. Entering an opening odometer requires a closing reading at least as high.
+
+The signed-in driver's clock and last ten shifts use separate account-scoped storage. Calls are attributed by work start, falling back to the first time log or receipt time. Imported history is excluded. Invoiced and paid totals are separate from saved drafts. Totals reflect current records, so later invoicing updates past shift totals. Sending outstanding invoices is independent of clock-out. Clock operations require connectivity.
