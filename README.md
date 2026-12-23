@@ -64,3 +64,9 @@ Use **Email update** to confirm a status reply to the original call thread. On a
 Signed-in drivers can use **My schedule → Plan or edit a shift** on the dashboard. Choose a start date and Vancouver start and end times. An earlier end means the next day. Each account can save one shift per start date. Adjacent shifts are allowed. Shifts describe planned hours only and do not start timers, limit access to calls or trigger invoice sending. The schedule uses the existing encrypted sync store with a separate account namespace. No database migration is required.
 
 Under **Paste multiple days**, enter one start date per line using Vancouver time in 24-hour format. Use `YYYY-MM-DD 17:00 03:00` for an overnight shift, `YYYY-MM-DD off` for a day with no shift starting, or `YYYY-MM-DD 17:00 open` when the release time is unknown. Append ` | Early release possible` for notes. Review the account and dates before saving. Unlisted dates stay unchanged. To confirm an open shift’s end, select Scheduled hours and enter the end time.
+
+### Google Calendar in My schedule
+
+Enable **Google Calendar API** in the same Google Cloud project as the app’s OAuth web client. In **Google Auth Platform → Data Access**, add `https://www.googleapis.com/auth/calendar.events.readonly`. Include operators as test users if the app is in testing. Google may require verification for a public rollout.
+
+Select **Connect Google Calendar** using the signed-in Fleet account. The primary calendar appears for the seven days starting on the chosen date. Calendar access is read-only, separate from background Gmail access and held in this page only. Refresh manually or return to the page to refresh while authorized. Reconnect after reloading. Calendar events never change billing or saved shifts. Schedule import links contain the dates and notes in the URL fragment. Keep these links private and check the account and replacement dates before saving.

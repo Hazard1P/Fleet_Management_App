@@ -57,9 +57,9 @@ function shiftLabel(s) {
   return s.start+' – '+s.end+(s.end<s.start?' (+1 day)':'')+' · '+shiftLength(s.start,s.end);
 }
 
-function fleetNow() {
+function fleetNow(instant=new Date()) {
   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Vancouver',year:'numeric',month:'2-digit',
-    day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+    day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(instant);
   const p=Object.fromEntries(parts.map(v=>[v.type,v.value]));
   return p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute;
 }
@@ -68,6 +68,17 @@ function wireSchedule() {
   const panel=document.querySelector('#schedule');
   if (!panel || !account.user) return;
   panel.hidden=false;
+  const agenda=wireAgenda();
+  if (location.hash.startsWith('#schedule=')) {
+    try {
+      const text=decodeURIComponent(location.hash.slice(10));
+      updateSchedule([],{days:parseSchedule(text)});
+      panel.querySelector('#scheduleText').value=text;
+      for (const section of panel.querySelectorAll('details')) section.open=true;
+      history.replaceState(null,'',location.pathname+location.search+'#schedule');
+      panel.querySelector('#scheduleText').scrollIntoView({block:'center'});
+    } catch { panel.querySelector('#scheduleText').placeholder='Invalid link. Paste your schedule here.'; }
+  }
   const form=panel.querySelector('form');
   const {day,start,end,kind,note}=form.elements;
   const message=panel.querySelector('output');
@@ -99,6 +110,7 @@ function wireSchedule() {
   }
   function choose(date) {
     day.value=date;
+    agenda(date,data.shifts);
     const selected=data.shifts.find(s=>s.date===date);
     kind.value=selected?.off?'off':selected?.end===null?'open':'fixed';
     note.value=selected?.note || '';
@@ -165,8 +177,10 @@ function wireSchedule() {
       const days=parseSchedule(panel.querySelector('#scheduleText').value);
       const edit={days,version:data.version};
       updateSchedule(data.shifts,edit);
+      const existing=days.filter(d=>data.shifts.some(s=>s.date===d.date)).map(d=>d.date);
+      const warning=existing.length?'Replacing '+existing.join(', ')+'.':'Only listed dates will change.';
       const list=days.map(s=>s.date+' · '+shiftLabel(s)+(s.note?' · '+s.note:'')).join('\n');
-      if (confirm('Save to '+account.user.email+'? Only listed dates will be replaced.\n\n'+list)) sync(edit);
+      if (confirm('Save to '+account.user.email+'? '+warning+'\n\n'+list)) sync(edit);
     } catch(error) { message.textContent=error.message; }
   };
   remove.onclick=()=>{

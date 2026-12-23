@@ -68,3 +68,8 @@
 #schedule output { display:block; margin-top:10px; }
 #schedule :is(select,textarea,input[name="note"]) { display:block; width:100%; min-width:0; margin:6px 0 14px; padding:12px; font-size:16px; background:#081621; color:#edf6ff; border:1px solid #37516a; border-radius:10px; }
 #shiftNow { overflow-wrap:anywhere; }
+#agenda { border-top:1px solid #37516a; margin-top:16px; }
+#agendaRows { display:grid; gap:8px; color:#bed1e5; }
+#agendaRows div { display:grid; gap:4px; padding:12px; background:#081621; border-left:3px solid #80dcff; border-radius:8px; overflow-wrap:anywhere; }
+#agendaRows .work { border-color:#82edc7; }
+#agendaRows strong { color:#edf6ff; }
