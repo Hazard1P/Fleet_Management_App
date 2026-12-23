@@ -34,9 +34,9 @@ function sqliteStore(database) {
     close:()=>db.close(),
     ready:()=>db.prepare('SELECT 1').get(),
     session:token=>db.prepare('SELECT owner,email FROM sessions WHERE token=? AND expires>?').get(token,Date.now()),
-    login(token,id,claims) {
+    login(token,id,claims,expires) {
       db.prepare('DELETE FROM sessions WHERE token=? OR expires<=?').run(token,Date.now());
-      db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(id,claims.sub,claims.email,Date.now()+86400000);
+      db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(id,claims.sub,claims.email,expires);
     },
     logout:token=>db.prepare('DELETE FROM sessions WHERE token=?').run(token),
     sync(owner,since,changes) {
@@ -131,8 +131,9 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
         if (!claims?.sub || !claims.email_verified || !claims.email) return json(401,{error:'UNVERIFIED_EMAIL'});
         if (allowed.length && !allowed.includes(claims.email.toLowerCase())) return json(403,{error:'ACCOUNT_NOT_ALLOWED'});
         const id = randomBytes(32).toString('hex');
-        await store.login(token,sessionDigest(id),claims);
-        res.setHeader('Set-Cookie',cookie(id,86400));
+        const age = body.remember===true ? 30*86400 : 86400;
+        await store.login(token,sessionDigest(id),claims,Date.now()+age*1000);
+        res.setHeader('Set-Cookie',cookie(id,age));
         return json(200);
       }
       if (path === '/api/logout' && post) {

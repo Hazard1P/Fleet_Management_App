@@ -20,10 +20,10 @@ function postgresStore(config, protection = recordProtection(), trustSource = 's
       if (user) user.email = protection.open(user.email,['session',user.owner,token]);
       return user;
     },
-    async login(token, id, claims) {
+    async login(token, id, claims, expires) {
       await pool.query('DELETE FROM fleet_private.sessions WHERE token=$1 OR expires<=$2',[token,Date.now()]);
       await pool.query('INSERT INTO fleet_private.sessions VALUES($1,$2,$3,$4)',
-        [id,claims.sub,protection.seal(claims.email,['session',claims.sub,id]),Date.now()+86400000]);
+        [id,claims.sub,protection.seal(claims.email,['session',claims.sub,id]),expires]);
     },
     logout: token => pool.query('DELETE FROM fleet_private.sessions WHERE token=$1',[token]),
     async sync(owner,since,changes) {

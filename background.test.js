@@ -155,3 +155,19 @@ test('scheduled checks survive stale Gmail pages and deleted messages without a 
   assert.equal(result.processed,1);
   assert.deepEqual(done,{checkpoint:380,calls:[]});
 });
+
+test('linked dispatch inbox reads both directions and excludes unrelated mail',async t=>{
+  const boxes={forOwner:async()=>({email:user.email,refresh:'secret'})};
+  const handler=background({store:{mailboxes:boxes},clientId:'test',allowed:[user.email],origin,secret:'secret',cron});
+  t.mock.method(global,'fetch',async path=>{
+    if(path.includes('oauth2')) return Response.json({access_token:'token'});
+    if(path.includes('messages?')) return Response.json({messages:['in','out','other'].map(id=>({id}))});
+    const id=path.split('/').at(-1).split('?')[0];
+    return Response.json({id,internalDate:1000,labelIds:id==='out'?['SENT']:[],payload:{headers:[
+      {name:id==='out'?'To':'From',value:id==='other'?'unknown@example.org':'dispatch@rustystowingltd.com'}]}});
+  });
+  const response=await handler({user,url:new URL('/api/background',origin),body:{action:'dispatch'},
+    req:{method:'POST',headers:{'x-fleet-account':user.owner}},json:(code,data)=>({code,data})});
+  assert.equal(response.code,200);
+  assert.deepEqual(response.data.messages.map(item=>item.direction).sort(),['Received','Sent']);
+});

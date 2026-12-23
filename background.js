@@ -1,6 +1,23 @@
 const {randomBytes,createHash,timingSafeEqual} = require('node:crypto');
 const {dispatchSource} = require('./gmail');
 const callMail = require('./conversation');
+const {dispatchAddress,dispatchMessage} = require('./dispatch-mail');
+
+async function dispatchPage(read,cursor) {
+  const params=new URLSearchParams({maxResults:'20',q:'-in:drafts {from:'+dispatchAddress+' to:'+dispatchAddress+'}'});
+  if (cursor) params.set('pageToken',cursor);
+  const list=await read('messages?'+params);
+  const messages=[];
+  const items=list.messages || [];
+  for (let i=0;i<items.length;i+=4) {
+    await Promise.all(items.slice(i,i+4).map(async ({id})=>{
+      const mail=await read('messages/'+encodeURIComponent(id)+'?format=full');
+      const item=mail && dispatchMessage(mail);
+      if (item) messages.push({...item,text:item.text.slice(0,24000)});
+    }));
+  }
+  return {messages,nextPageToken:list.nextPageToken};
+}
 const scope = 'https://www.googleapis.com/auth/gmail.readonly';
 const redirect = origin => origin+'/api/gmail-callback';
 const failure = reason => Object.assign(Error('Gmail authorization failed'),{reason});
@@ -144,7 +161,7 @@ function background({store,origin,allowed,clientId,secret=process.env.GOOGLE_CLI
       return json(200,{enabled,setup});
     }
     if (!enabled) return json(200,{enabled,setup,status:await boxes.status(user.owner).catch(()=>null)});
-    if (post && ['history','conversation'].includes(body?.action)) {
+    if (post && ['history','conversation','dispatch'].includes(body?.action)) {
       const grant = await boxes.forOwner(user.owner);
       if (!grant || grant.email!==user.email.toLowerCase()) return json(403,{error:'RECONNECT'});
       const conversation=body.action==='conversation';
@@ -157,8 +174,8 @@ function background({store,origin,allowed,clientId,secret=process.env.GOOGLE_CLI
       try {
         const {access_token} = await exchange(config,{grant_type:'refresh_token',refresh_token:grant.refresh});
         const read=path=>gmail(access_token,path);
-        const page = conversation ? await callMail.page(job,read,body.cursor) : await readPage(read,params);
-        if (conversation && !(await boxes.forOwner(user.owner))) return json(403,{error:'RECONNECT'});
+        const page = body.action==='dispatch' ? await dispatchPage(read,body.cursor) : conversation ? await callMail.page(job,read,body.cursor) : await readPage(read,params);
+        if (body.action!=='history' && !(await boxes.forOwner(user.owner))) return json(403,{error:'RECONNECT'});
         return json(200,page);
       } catch (error) {
         return error.reauth ? json(403,{error:'RECONNECT'}) : json(503,{error:'MAIL_UNAVAILABLE'});

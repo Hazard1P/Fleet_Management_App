@@ -46,7 +46,12 @@ function queueSync() {
   account.timer = setTimeout(syncCalls,350);
 }
 
-async function syncCalls() {
+function syncCalls() {
+  if (!account.inFlight) account.inFlight=syncBatch().finally(()=>{ account.inFlight=null; });
+  return account.inFlight;
+}
+
+async function syncBatch() {
   if (!account.user || account.busy || account.blocked) return;
   account.busy = true;
   const changes = pendingCalls().slice(0,50);
@@ -146,10 +151,14 @@ async function startWorkspace() {
     script.onerror = () => accountStatus('Google sign-in unavailable. Check connectivity.');
     if (!account.user) {
       accountStatus('Sign in to open your private calls.');
+      const label=document.createElement('label');
+      const remember=Object.assign(document.createElement('input'),{type:'checkbox',checked:true});
+      label.append(remember,' Stay signed in for 30 days on this device');
+      panel.append(label);
       script.onload = () => {
         google.accounts.id.initialize({client_id:account.clientId, callback:async ({credential}) => {
           try {
-            await api('login',{credential});
+            await api('login',{credential,remember:remember.checked});
             location.reload();
           } catch (error) { accountStatus(loginFailure(error)); }
         }});
@@ -167,6 +176,7 @@ async function startWorkspace() {
       if (pendingCalls().length) return accountStatus('Wait for calls to sync before signing out.');
       try {
         await api('logout',{});
+        sessionStorage.removeItem('operatorCall');
         window.google?.accounts.id?.disableAutoSelect();
         localStorage.setItem('fleetLogout',String(Date.now()));
         location.reload();
@@ -207,6 +217,25 @@ async function startWorkspace() {
       }).sort((a,b) => b.received - a.received);
       state.invoiceJobId = state.jobs[0]?.id || null;
     } catch (error) { accountStatus(error.reason ? loginFailure(error) : 'Could not load calls. Reload to retry.'); return; }
+    // Native navigation can otherwise interrupt the debounced save after editing a call.
+    document.addEventListener('click',async event=>{
+      const link=event.target.closest('a[href]');
+      if (!link || event.defaultPrevented || event.button || event.ctrlKey || event.metaKey ||
+          event.shiftKey || event.altKey || link.target || link.hasAttribute('download')) return;
+      const url=new URL(link.href);
+      if (url.origin!==location.origin || (url.pathname===location.pathname && url.search===location.search)) return;
+      if (!pendingCalls().length) return;
+      event.preventDefault();
+      const destination=link.href;
+      account.destination=destination;
+      if (account.inFlight) await account.inFlight;
+      while (account.destination===destination && !account.blocked && pendingCalls().length) {
+        const before=pendingCalls().length;
+        await syncCalls();
+        if (pendingCalls().length>=before) return;
+      }
+      if (account.destination===destination && !account.blocked && !pendingCalls().length) location.assign(destination);
+    });
     setInterval(syncCalls,10000);
     document.addEventListener('visibilitychange',()=>{ if (!document.hidden) syncCalls(); });
     accountStatus('Calls loaded');
@@ -274,7 +303,8 @@ async function backgroundSettings() {
       const {enabled,status} = result;
       const ready = enabled && status && status.issue!=='reconnect';
       account.callInbox?.background(Boolean(ready));
-      if (scan && ready && !linked) scan.start();
+      account.dispatchInbox?.(Boolean(ready));
+      if (scan && ready && !document.hidden) scan.start();
       if (scan && !ready) scan.stop();
       linked = Boolean(ready);
       stop.hidden = !status;
@@ -310,5 +340,6 @@ async function backgroundSettings() {
   document.addEventListener('visibilitychange',()=>{
     if (!document.hidden && linked && scan) scan.start();
   });
+  window.addEventListener('online',()=>{ syncCalls(); update(); });
   setInterval(()=>{ if (!document.hidden) update(); },60000);
 }

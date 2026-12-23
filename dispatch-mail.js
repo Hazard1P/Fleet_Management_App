@@ -1,22 +1,26 @@
 const dispatchAddress = 'Dispatch@rustystowingltd.com';
 
 function dispatchMessage(mail) {
+  const helpers=typeof module==='undefined' ? {invoiceRecipient,decodeBody} : require('./gmail');
   const headers = mail.payload?.headers || [];
   const field = name=>headers.filter(h=>h.name.toLowerCase()===name).map(h=>h.value).join(', ');
   const address = dispatchAddress.toLowerCase();
   const sent = mail.labelIds?.includes('SENT');
   if (mail.labelIds?.some(label=>['DRAFT','TRASH','SPAM'].includes(label))) return null;
   const parties = sent ? field('to').split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/) : [field('from')];
-  if (!parties.some(mailFrom=>invoiceRecipient({mailFrom}).toLowerCase()===address)) return null;
+  if (!parties.some(mailFrom=>helpers.invoiceRecipient({mailFrom}).toLowerCase()===address)) return null;
   const parent = field('message-id').trim();
   const refs = field('references').match(/<[^<>\s@]+@[^<>\s@]+>/g) || [];
   const replyHeaders = mail.threadId && /^<[^<>\s@]+@[^<>\s@]+>$/.test(parent) ?
     ['In-Reply-To: '+parent,'References: '+[...refs,parent].join('\r\n ')] : null;
   return {id:mail.id,threadId:mail.threadId,replyHeaders,subject:field('subject').replace(/[\r\n]+/g,' '),
-    direction:sent?'Sent':'Received',at:Number(mail.internalDate),text:decodeBody(mail.payload)};
+    direction:sent?'Sent':'Received',at:Number(mail.internalDate),text:helpers.decodeBody(mail.payload)};
 }
 
+if (typeof module!=='undefined') module.exports={dispatchAddress,dispatchMessage};
+
 function wireMail() {
+  let linked=false, generation=0;
   const el=id=>document.getElementById(id);
   const status=text=>{el('syncInfo').textContent=text;account.callInbox?.notice(text);};
   const feedback=text=>{el('mailStatus').textContent=text;};
@@ -63,7 +67,7 @@ function wireMail() {
       }
       box.append(row);
     }
-    if (!box.children.length && token) box.textContent='No matching messages loaded.';
+    if (!box.children.length && (token || linked)) box.textContent='No matching messages loaded.';
     el('olderMail').hidden=!cursor;
   }
   function disconnect() {
@@ -76,6 +80,7 @@ function wireMail() {
     render();
     el('connect').disabled=!account.user;
     el('disconnect').disabled=el('send').disabled=el('sync').disabled=true;
+    if (linked) { refresh(); return; }
     status(account.user?'Connect Gmail to read and send dispatch messages.':'Sign in with Google to view dispatch messages.');
   }
   async function gmail(path,options={}) {
@@ -92,12 +97,23 @@ function wireMail() {
     return result;
   }
   async function refresh(older=false) {
-    if (!token || busy) return;
+    if ((!token && !linked) || busy) return;
+    const run=generation;
     busy=true;
     const session=token;
     el('sync').disabled=el('olderMail').disabled=true;
     try {
       status('Checking dispatch mail…');
+      if (!token) {
+        const page=await api('background',{action:'dispatch',cursor:older ? cursor : undefined});
+        if (run!==generation || token) return;
+        if (!page.messages) throw Error('Reconnect background Gmail.');
+        for (const item of page.messages) messages.set(item.id,item);
+        if (older || !cursor) cursor=page.nextPageToken;
+        render();
+        status('Inbox synced · '+new Date().toLocaleTimeString()+' · Connect Gmail to send.');
+        return;
+      }
       const params=new URLSearchParams({maxResults:'20',q:'-in:drafts {from:'+dispatchAddress+' to:'+dispatchAddress+'}'});
       if (older && cursor) params.set('pageToken',cursor);
       const list=await gmail('messages?'+params);
@@ -113,9 +129,18 @@ function wireMail() {
       if (older || !cursor) cursor=list.nextPageToken;
       render();
       status('Checked '+new Date().toLocaleTimeString()+' · '+messages.size+' messages loaded');
-    } catch (error) { if (token===session) status(error.message); }
-    finally { busy=false; el('sync').disabled=el('olderMail').disabled=!token; }
+    } catch (error) { if (run===generation && token===session) status(error.message); }
+    finally { busy=false; el('sync').disabled=el('olderMail').disabled=!token && !linked; }
   }
+  account.dispatchInbox=ready=>{
+    if (linked===ready) return;
+    linked=ready;
+    generation++;
+    if (!token) {
+      if (ready) refresh();
+      else disconnect();
+    }
+  };
   disconnect();
   el('connect').onclick=()=>{
     if (!account.user || !window.google?.accounts?.oauth2) return status('Google is loading. Try again.');

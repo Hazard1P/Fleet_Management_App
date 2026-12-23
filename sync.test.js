@@ -147,3 +147,25 @@ for (const backend of ['SQLite',...(process.env.TEST_POSTGRES_SOCKET?['Postgres'
     assert.deepEqual(await (await photo({action:'list'})).json(),{photos:[]});
   });
 }
+
+test('remembered login survives reopening and expires alongside its cookie',async t=>{
+  const origin='https://example.org';
+  const app=createApp({origin,database:':memory:',clientId:'test',verify:async()=>({sub:'driver',email:'driver@example.org',email_verified:true})});
+  await new Promise(resolve=>app.listen(0,'127.0.0.1',resolve));
+  t.after(()=>app.close());
+  const url='http://127.0.0.1:'+app.address().port+'/api/';
+  let now=Date.now();
+  t.mock.method(Date,'now',()=>now);
+  for (const remember of [true,false]) {
+    const response=await fetch(url+'login',{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify({credential:'test',remember})});
+    const header=response.headers.get('set-cookie');
+    const days=remember?30:1;
+    assert.ok(header.includes('Max-Age='+days*86400));
+    assert.match(header,/HttpOnly.*Secure/);
+    const session=async()=> (await (await fetch(url+'session',{headers:{cookie:header.split(';')[0]}})).json()).user;
+    now+=days*86400000-1;
+    assert.equal((await session()).owner,'driver');
+    now+=2;
+    assert.equal(await session(),undefined);
+  }
+});
