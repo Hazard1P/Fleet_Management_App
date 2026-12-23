@@ -333,3 +333,17 @@ test('internal payment references stay out of customer invoices',()=>{
   job.revenue={details:invoiceDetailsFor(job),lines:[],total:0};`);
   assert.doesNotMatch(run('JSON.stringify(job.revenue.details)+invoiceText(job)'),/T00123|Mastercard|00456|AB0012/);
 });
+
+test('shift breakdown counts ready invoices once and flags repeated references across pending calls',()=>{
+  const run=app();
+  run(`const summary=paymentSummary([
+    {job:{id:'1',payment:{type:'Visa',invoiceNumber:'T01'}},total:10.10},
+    {job:{id:'2',payment:{type:'Visa'}},total:20.20},
+    {job:{id:'3'},total:32},
+    {job:{id:'4',payment:{type:'Cash',invoiceNumber:' t01 '}},total:41,problem:'Review'}
+  ])`);
+  assert.equal(run('JSON.stringify([...summary.groups])'), JSON.stringify([
+    ['Visa',{count:2,cents:3030}],['Unspecified',{count:1,cents:3200}]
+  ]));
+  assert.equal(run('[...summary.duplicates].join()'),'1,4');
+});

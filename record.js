@@ -277,6 +277,7 @@ function paymentEditor(job) {
     }
     showCardFields();
     current.payment=Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value.trim()]));
+    renderPaymentSummary();
     persistState();
     for (const other of document.querySelectorAll('.payment-fields')) {
       if (other!==box && other.dataset.call===job.id) other.replaceWith(paymentEditor(current));

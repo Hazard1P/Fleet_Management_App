@@ -901,9 +901,53 @@ function renderShift() {
     list.append(row);
   }
   const ready=rows.filter(r=>!r.problem);
+  renderPaymentSummary(rows);
   panel.querySelector('.shift-total').textContent=rows.length ?
     ready.length+' of '+rows.length+' ready · '+formatCurrency(ready.reduce((sum,r)=>sum+r.total,0))+' CAD' : 'No pending shift invoices';
   const finish=panel.querySelector(':scope > button');
   finish.disabled=!account.user || invoiceSending || !ready.length || ready.length!==rows.length;
   finish.onclick=()=>finishShift(panel.querySelector('output'));
+}
+
+function paymentSummary(rows) {
+  const groups=new Map();
+  const invoices=new Map();
+  const duplicates=new Set();
+  for (const {job,total,problem} of rows) {
+    const number=job.payment?.invoiceNumber?.trim().toUpperCase();
+    if (number) {
+      if (invoices.has(number)) {
+        duplicates.add(invoices.get(number));
+        duplicates.add(job.id);
+      }
+      invoices.set(number,job.id);
+    }
+    if (problem) continue;
+    const method=job.payment?.type;
+    const key=['Cash','Visa','Mastercard'].includes(method) ? method : 'Unspecified';
+    const group=groups.get(key) || {count:0,cents:0};
+    group.count++;
+    group.cents+=Math.round(total*100);
+    groups.set(key,group);
+  }
+  return {groups,duplicates};
+}
+
+function renderPaymentSummary(rows) {
+  const panel=document.querySelector('#payment-summary');
+  if (!panel) return;
+  const {groups,duplicates}=paymentSummary(rows || shiftRows(state.jobs));
+  panel.replaceChildren();
+  if (groups.size) {
+    panel.append(createElement('strong',{textContent:'Ready invoices by payment type'}));
+    for (const [method,{count,cents}] of groups) {
+      const line=createElement('div',{className:'summary-line'});
+      line.append(createElement('span',{textContent:method+' · '+count+(count===1?' call':' calls')}),
+        createElement('strong',{textContent:formatCurrency(cents/100)}));
+      panel.append(line);
+    }
+    panel.append(createElement('small',{textContent:'Full invoice amounts in CAD. Verify collections against your receipts.'}));
+  }
+  if (duplicates.size) panel.append(createElement('p',{className:'shift-total',
+    textContent:'Check repeated Tonks invoice numbers on calls #'+[...duplicates].join(', #')+'.'}));
 }
