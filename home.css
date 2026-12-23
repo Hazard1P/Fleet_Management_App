@@ -10,7 +10,7 @@
 .index #primaryAction { display:inline-flex; background:#ffbb51; color:#192435; font-weight:780; border-radius:12px; padding:13px 20px; gap:20px; }
 #primaryAction span+span { font-size:22px; line-height:1; }
 #primaryAction:hover { background:#ffd28a; }
-.driver-links { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin:20px 0; }
+.driver-links { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:20px 0; }
 .driver-links a,.recent-panel { border:1px solid #25394f; border-radius:18px; background:#101f31; }
 .driver-links a { padding:22px; font-weight:700; font-size:18px; }
 .driver-links svg { width:48px; height:48px; padding:11px; border-radius:14px; stroke:currentColor; stroke-linejoin:round; stroke-linecap:round; stroke-width:1.8; fill:none; color:#65d5ff; background:#143951; }
@@ -75,3 +75,5 @@
 #agendaRows strong { color:#edf6ff; }
 #calendarHelp { margin-bottom:14px; }
 #calendarHelp a { display:inline-block; color:#80dcff; text-decoration:underline; padding:10px 12px 10px 0; }
+
+@media(max-width:900px) { .driver-links { grid-template-columns:repeat(2,minmax(0,1fr)); } }

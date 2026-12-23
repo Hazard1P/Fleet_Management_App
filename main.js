@@ -567,6 +567,7 @@ function renderInvoice() {
 }
 
 function renderSnapshot() {
+  if (typeof renderStatistics==="function") renderStatistics();
   renderShift();
   if (typeof renderDriverHome === "function") renderDriverHome();
   const containers = document.querySelectorAll('#snapshot');

@@ -1,0 +1,26 @@
+.statistics main {width:min(100% - 28px,940px);margin:24px auto 60px;}
+#ranges,#customRange {display:flex;gap:8px;flex-wrap:wrap;}
+#ranges button,#moreRecords {background:#162a40;color:#bfdbef;padding:11px 15px;min-height:44px;}
+#ranges button[aria-pressed=true] {background:#ffbe55;color:#081621;}
+#customRange {margin-top:14px;}
+#customRange label {min-width:0;flex:1;}
+.statistics :is(select,input) {min-height:44px;min-width:0;width:100%;font-size:16px;}
+#report {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;font-variant-numeric:tabular-nums;}
+#report section {background:#101f31;border:1px solid #294259;border-radius:20px;padding:clamp(16px,3vw,26px);overflow-wrap:anywhere;}
+#report .money {background:linear-gradient(140deg,#123f42,#0c2234);border-color:#29605f;}
+#report h2 {font-size:18px;margin:0 0 16px;}
+#billed {font-size:clamp(30px,5vw,46px);line-height:1.1;letter-spacing:-.04em;color:#89f6d4;}
+#period,#average,#report small {color:#b5cbdd;font-size:14px;line-height:1.55;}
+#report small {display:block;margin-top:12px;}
+#report .summary-line {gap:14px;border-color:#2b4255;}
+#providers progress {display:block;accent-color:#67d6ff;width:100%;height:9px;margin:2px 0 16px;}
+.records {grid-column:1/-1;}
+#recordRows {margin-top:16px;}
+#recordRows a {display:flex;align-items:center;justify-content:space-between;gap:12px;text-decoration:none;color:#cce6ff;padding:12px 0;border-top:1px solid #2b4255;}
+#recordRows a:hover {color:#ffbe55;}
+#recordRows a small {margin:0;}
+@media(max-width:680px) {
+  #report {grid-template-columns:minmax(0,1fr);gap:12px;}
+  #ranges button {flex:1 1 auto;font-size:14px;padding:8px 10px;}
+  #customRange input {display:block;padding:6px;}
+}
