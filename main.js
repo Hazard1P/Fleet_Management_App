@@ -127,7 +127,7 @@ function renderProviderOptions() {
 
 function rateGroup(rate) {
   if (rate.type==='per_km') return 'Distance';
-  if (rate.timer || rate.type==='per_hour') return 'Time';
+  if (rate.timer || rate.unitsPerHour || rate.type==='per_hour') return 'Time';
   if (/service|tow|recovery|lot move/i.test(rate.label)) return 'Tow & service';
   return 'Extras';
 }
@@ -249,7 +249,7 @@ function renderRateTable() {
       : rate.type === 'per_hour'
         ? 'per hour'
         : rate.type === 'per_unit'
-          ? 'per unit'
+          ? (rate.unitsPerHour ? 'per 15 min' : 'per unit')
           : rate.type === 'percent'
             ? 'percent of subtotal'
             : 'flat';
@@ -258,14 +258,25 @@ function renderRateTable() {
     amountCell.append(amountDisplay, unitHint);
 
     row.append(title, amountCell, qtyInput, includeToggle);
-    if (rate.type === 'per_hour') {
+    if (rate.type === 'per_hour' || rate.unitsPerHour) {
       const controls=createElement('div',{className:'hour-controls'});
-      controls.append(createElement('small',{textContent:formatCurrency(rate.amount / 2)+' / 30 min'}));
+      const units=rate.unitsPerHour || 1;
+      const detail=createElement('small');
+      function updateDuration() {
+        const qty=Number(qtyInput.value);
+        detail.textContent=qty>0 ? (qty/units)+' hr · '+formatCurrency(roundCurrency(qty*rate.amount))
+          : formatCurrency(rate.amount*units/2)+' / 30 min';
+      }
+      controls.append(detail);
+      updateDuration();
+      qtyInput.addEventListener('input',updateDuration);
+      includeToggle.addEventListener('change',updateDuration);
       for (const delta of [-0.5,0.5,1]) {
         const button=createElement('button',{type:'button',textContent:(delta<0?'− ':'+ ')+Math.abs(delta)+' hr'});
         button.setAttribute('aria-label',(delta<0?'Subtract':'Add')+' '+Math.abs(delta)+' hr for '+rate.label);
         button.onclick=()=>{
-          qtyInput.value=nextHourlyQuantity(Number(qtyInput.value),delta);
+          const current=Number(qtyInput.value);
+          qtyInput.value=rate.unitsPerHour ? Math.max(0,current+delta*units) : nextHourlyQuantity(current,delta);
           qtyInput.dispatchEvent(new Event('input',{bubbles:true}));
         };
         controls.append(button);

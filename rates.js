@@ -1,8 +1,8 @@
-// Tonks Towing PDF. Each row is [description, CAD, optional unit, optional timer key].
+// Tonks Towing PDF. Each row is [description, CAD, optional unit, optional timer key, optional units per hour].
 // Blank prices are excluded. Only enter distance beyond the included kilometres.
 function sheet(rows) {
-  return rows.map(([label, amount, type = 'flat', timer]) => ({
-    key: timer || label, label, amount, type, timer,
+  return rows.map(([label, amount, type = 'flat', timer, unitsPerHour]) => ({
+    key: timer || label, label, amount, type, timer, unitsPerHour,
   }));
 }
 
@@ -22,10 +22,10 @@ const defaultRates = {
     ['TA · RV 24–29 ft or fifth wheel 30 ft+', 81.46],
     ['AO/AT · TA additional km', 3.26, 'per_km'],
     ['MF · ¾ ton 4x4 diesel only', 13.90],
-    ['RE · Recovery after 30 min on scene / 15 min', 19.46, 'per_unit', 'bcRecovery'],
+    ['RE · Recovery after 30 min on scene / 15 min', 19.46, 'per_unit', 'bcRecovery', 4],
     ['TM · Motorcycle hookup/transport', 84.58], ['TR · RV tire surcharge', 25.42],
     ['TS · Car carrier', 84.58], ['TZ · Tandem RV over 30 ft', 200, 'per_hour'],
-    ['EZ · Tandem beyond first hour / 15 min', 50, 'per_unit'],
+    ['EZ · Tandem beyond first hour / 15 min', 50, 'per_unit', null, 4],
     ['B1 · Bridge 6:30–9:30 am', 14.25], ['B2 · Bridge 3:30–6:30 pm', 14.25],
     ['H1 · Highway AM rush', 13.25], ['H2 · Highway PM rush', 13.25],
     ['M1 · Tow and recovery', 14.25], ['M2 · Tow and tire change', 14.22],

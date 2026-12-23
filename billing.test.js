@@ -371,3 +371,10 @@ test('hourly timer offers adjacent billing choices without altering measured tim
   assert.equal(run('choices(1)'),'0.5');
   assert.equal(run('choices(90)'),'1.5');
 });
+
+test('BCAA recovery and additional tandem hours retain 15-minute invoice units',()=>{
+  const run=app();
+  run("const timed=defaultRates.BCAA.filter(r=>r.unitsPerHour)");
+  assert.equal(run("timed.map(r=>rateGroup(r)).join()"),'Time,Time');
+  assert.equal(run("timed.map(r=>calculateTotal('BCAA',{BCAA:{[r.key]:{include:true,qty:2.5*r.unitsPerHour}}}).total).join()"),'194.6,500');
+});
