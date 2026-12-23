@@ -68,7 +68,8 @@ function showPhotos(job) {
   const full = createElement('img');
   dialog.onclose = ()=>full.removeAttribute('src');
   dialog.append(close,full);
-  panel.replaceChildren(header,track,notice,next,grid,dialog);
+  const vinStatus=createElement('small',{role:'status'});
+  panel.replaceChildren(header,track,notice,vinStatus,next,grid,dialog);
   const photos = new Map();
   const src = text=>'data:image/jpeg;base64,'+text;
   const request = data=>api('photos',{id,...data});
@@ -169,7 +170,8 @@ function showPhotos(job) {
         run(async()=>{
           info.textContent='Preparing…';
           pending=await preparePhoto(file);
-          await upload();
+          if (slot==='vin' && active()) await scanVin(file,id,vinStatus);
+          if (active()) await upload();
         });
       };
       return input;
@@ -178,6 +180,10 @@ function showPhotos(job) {
     const controls=createElement('div',{className:'photo-actions'});
     controls.append(action(photo?'Retake':'Camera',()=>camera.click()),action('Gallery',()=>gallery.click()));
     item.append(createElement('strong',{textContent:label}),preview,camera,gallery,controls,info,retry);
+    if (slot==='vin' && photo) item.append(action('Read barcode',()=>run(async()=>{
+      const {image}=await request({action:'view',slot,version});
+      if (active()) await scanVin(new Blob([Uint8Array.from(atob(image),c=>c.charCodeAt(0))],{type:'image/jpeg'}),id,vinStatus);
+    })));
     if (slot==='odometer' && photo) {
       const sent=getInvoiceJob()?.odometerSent?.version===version;
       if (sent) info.textContent='Sent to dispatch';

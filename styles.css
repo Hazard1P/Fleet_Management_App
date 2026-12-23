@@ -855,3 +855,7 @@ input[type="number"], input[type="text"], select {
   .steps a { min-width:0; font-size:12px; }
   .event-times { grid-template-columns:1fr 1.2fr; }
 }
+
+#vinScan { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+#vinScan button { flex:1 1 130px; min-height:46px; }
+#vinScan small { flex-basis:100%; color:#a7dff6; overflow-wrap:anywhere; }

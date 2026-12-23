@@ -8,7 +8,11 @@ function sessionDigest(value) {
   return 'sha256:' + createHash('sha256').update(value).digest('hex');
 }
 
-const assets = new Set(['roadside.svg','home.js','home.css','app.webmanifest','install.js','sw.js','offline.html','icon-192.png','icon-512.png','icon-180.png','index.html','office.html','operations.html','dispatch.html','styles.css',
+const barcodeBundle='node_modules/@zxing/library/umd/index.min.js';
+function assetPath(name) {
+  return join(__dirname,name==='barcode.js' ? barcodeBundle : name);
+}
+const assets = new Set(['barcode.js','vin.js','roadside.svg','home.js','home.css','app.webmanifest','install.js','sw.js','offline.html','icon-192.png','icon-512.png','icon-180.png','index.html','office.html','operations.html','dispatch.html','styles.css',
   'conversation.js','call-mail.js','dispatch-mail.js','photos.js','main.js','rates.js','calls.js','record.js','gmail.js','account.js','history.js']);
 
 function sqliteStore(database) {
@@ -91,7 +95,7 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
         if (!assets.has(name)) return json(404);
         const type = name.endsWith('.svg') ? 'image/svg+xml' : name.endsWith('.png') ? 'image/png' : name.endsWith('.webmanifest') ? 'application/manifest+json' : name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html';
         res.setHeader('Content-Type', type + '; charset=utf-8');
-        return res.end(readFileSync(join(__dirname,name)));
+        return res.end(readFileSync(assetPath(name)));
       }
       const post = req.method === 'POST';
       if (!post && req.method !== 'GET') return json(405);
@@ -218,4 +222,4 @@ if (require.main === module) {
   const port = Number(process.env.PORT || 8000);
   configuredApp().listen(port,process.env.HOST || '127.0.0.1',()=>console.log('Fleet server ready on port ' + port));
 }
-module.exports = {createApp, configuredApp, assets};
+module.exports = {createApp, configuredApp, assets, assetPath};

@@ -48,6 +48,7 @@ function showRecord(job) {
     panel.dataset.call = job.id;
     form.replaceChildren();
     buildFields(form,job);
+    setupVinScan(job.id);
     document.querySelector('#saved').textContent = 'Changes save on leaving each field.';
   }
   for (const input of form.elements) {
