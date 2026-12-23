@@ -171,3 +171,27 @@ test('linked dispatch inbox reads both directions and excludes unrelated mail',a
   assert.equal(response.code,200);
   assert.deepEqual(response.data.messages.map(item=>item.direction).sort(),['Received','Sent']);
 });
+
+test('closed app backfills old mail across runs while live imports continue',async t=>{
+  let grant={...user},checkpoint=1000;
+  const archive=[],live=[];
+  const boxes={credentials:()=>grant,fail:async()=>assert.fail('unexpected failure'),
+    finish:async(_,next,stamp,items)=>{grant=JSON.parse(JSON.stringify(next));checkpoint=stamp;live.push(items.map(i=>i.messageId));}};
+  t.mock.method(global,'fetch',async url=>{
+    if(url.includes('oauth2')) return Response.json({access_token:'test'});
+    if(url.includes('messages?')) {
+      const params=new URL(url).searchParams;
+      if(params.get('q').includes('after:')) return Response.json({messages:[{id:'live'}]});
+      archive.push(params.get('q'));
+      return params.has('pageToken') ? Response.json({messages:[{id:'older'}]}) :
+        Response.json({messages:[{id:'old'}],nextPageToken:'next'});
+    }
+    const data=Buffer.from('123 0042 TOW SYKES::RO Info:Sample::Pickup at Road::Bill to - Sykes Canada').toString('base64url');
+    return Response.json({internalDate:'100',payload:{mimeType:'text/plain',body:{data}}});
+  });
+  for(let i=0;i<3;i++) await poll({boxes,allowed:[user.email]},{checkpoint});
+  assert.deepEqual(live,[['live','old'],['live','older'],['live']]);
+  assert.equal(archive[0],archive[1]);
+  assert.match(archive[0],/before:1001/);
+  assert.equal(grant.historyDone,true);
+});

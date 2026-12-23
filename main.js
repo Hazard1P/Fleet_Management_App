@@ -344,15 +344,16 @@ function renderJobSelect() {
   const feed = document.querySelector('#callFeed');
   if (!feed) return;
   const groups = ['Active','Completed','Invoiced','Imported'];
+  if (document.querySelector('#calls')) groups.unshift('All');
   const current = getInvoiceJob();
-  callFilter ||= current ? callGroup(current) : 'Active';
+  callFilter ||= groups[0]==='All' ? 'All' : current ? callGroup(current) : 'Active';
   const filters = document.querySelector('#callFilters');
   const query = document.querySelector('#findCall')?.value.trim().toLowerCase();
   filters.hidden = Boolean(query);
   filters.replaceChildren();
   feed.replaceChildren();
   for (const group of groups) {
-    const count = state.jobs.filter(job=>callGroup(job)===group).length;
+    const count = group==='All' ? state.jobs.length : state.jobs.filter(job=>callGroup(job)===group).length;
     const button = createElement('button',{className:'secondary',textContent:group+' ('+count+')'});
     button.setAttribute('aria-pressed',String(group===callFilter));
     button.disabled=!count;
@@ -370,7 +371,7 @@ function renderJobSelect() {
   const jobs = state.jobs.filter(job=>query
     ? [job.id,job.reference,job.customer,job.phone,job.location,job.destination,job.vehicle,job.vin,job.provider]
       .some(field=>String(field ?? '').toLowerCase().includes(query))
-    : callGroup(job)===callFilter).sort((a,b)=>b.received-a.received);
+    : callFilter==='All' || callGroup(job)===callFilter).sort((a,b)=>b.received-a.received);
   if (!jobs.length) feed.textContent = query ? 'No matching calls' : 'No '+callFilter.toLowerCase()+' calls';
   for (const job of jobs) {
     const row = createElement('button',{className:'secondary'});
@@ -382,7 +383,7 @@ function renderJobSelect() {
     row.setAttribute('aria-pressed',String(job.id===state.invoiceJobId));
     row.onclick = ()=>{
       document.querySelector('#findCall').value = '';
-      callFilter = callGroup(job);
+      if (callFilter!=='All') callFilter = callGroup(job);
       const picker = document.querySelector('#switchCall');
       if (picker) picker.open = false;
       selectCall(job.id);
@@ -403,7 +404,7 @@ function renderJobSelect() {
 
 function renderJobs() {
   const job = getInvoiceJob();
-  if (job) callFilter=callGroup(job);
+  if (job && callFilter!=='All') callFilter=callGroup(job);
   renderJobSelect();
 }
 

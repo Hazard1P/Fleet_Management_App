@@ -211,7 +211,7 @@ function scanOnOpen(panel) {
   rescan.onclick=()=>start(true);
   panel.append(rescan,status);
   let busy = false, generation = 0;
-  async function start(full=false) {
+  async function start(full=false,recentOnly=false) {
     rescan.hidden=false;
     if (busy || account.blocked) return;
     busy = true;
@@ -221,7 +221,7 @@ function scanOnOpen(panel) {
     const messages = new Map();
     let cursor;
     try {
-      const saved = Number(localStorage.getItem(key));
+      const saved = Number(localStorage.getItem(key)) || (recentOnly ? started-86400 : 0);
       const after = !full && saved > 0 && saved < started ? saved : 0;
       status.textContent = 'Checking Gmail history… ';
       do {

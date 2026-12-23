@@ -92,6 +92,24 @@ async function poll(config,row) {
     });
     grant.page = nextPageToken;
     grant.until = grant.page ? until : undefined;
+    // Independently advance one archived page per tick. Keep the original
+    // boundary fixed while the live checkpoint continues to move forward.
+    if (!grant.historyDone) {
+      grant.historyBefore ??= Number(row.checkpoint)+1;
+      const archive=new URLSearchParams({maxResults:'20',
+        q:'-in:sent -in:drafts "Pickup at" before:'+grant.historyBefore});
+      if (grant.historyPage) archive.set('pageToken',grant.historyPage);
+      try {
+        const page=await readPage(read,archive);
+        messages.push(...page.messages);
+        grant.historyPage=page.nextPageToken;
+        grant.historyDone=!grant.historyPage;
+      } catch (error) {
+        if (error.reauth) throw error;
+        // A transient archive failure must not roll back new calls.
+        if (error.reason==='page') delete grant.historyPage;
+      }
+    }
     await boxes.finish(row,grant,grant.page ? row.checkpoint : Math.max(Number(row.checkpoint),until-120),
       messages);
   } catch (error) {

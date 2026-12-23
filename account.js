@@ -304,7 +304,6 @@ async function backgroundSettings() {
       const ready = enabled && status && status.issue!=='reconnect';
       account.callInbox?.background(Boolean(ready));
       account.dispatchInbox?.(Boolean(ready));
-      if (scan && ready && !document.hidden) scan.start();
       if (scan && !ready) scan.stop();
       linked = Boolean(ready);
       stop.hidden = !status;
@@ -312,9 +311,10 @@ async function backgroundSettings() {
       const last = status?.checked_at && new Date(status.checked_at);
       if (!status) waitingSince = Date.now();
       const stale = status && !status.issue && Date.now()-(last?.getTime() || waitingSince)>5*60000;
+      if (scan && ready && !document.hidden) scan.start(false,status.historyDone && !stale);
       const label = !enabled ? 'Setup required' : !status ? 'Off' :
         status.issue==='reconnect' ? 'Reconnect Gmail' : status.issue ? 'Retry pending' :
-        stale ? 'Check scheduler' : !last ? 'Waiting for first check' : 'Last checked ' + last.toLocaleString();
+        stale ? 'Check scheduler' : !last ? 'Waiting for first check' : status.historyDone===false ? 'Importing older calls' : 'Last checked ' + last.toLocaleString();
       title.textContent = 'Background Gmail sync · ' + label;
       const steps = (result.setup || []).map(code=>guidance[code]).filter(Boolean);
       const hint = stale ? 'No successful scheduled check in five minutes. Verify fleet-gmail-minute in Supabase Cron and look for HTTP 200 on /api/mail-sync in Vercel. For 403, check CRON_SECRET against Supabase Vault.' :
@@ -338,7 +338,7 @@ async function backgroundSettings() {
   stop.onclick = ()=>update('disconnect');
   await update();
   document.addEventListener('visibilitychange',()=>{
-    if (!document.hidden && linked && scan) scan.start();
+    if (!document.hidden && linked) update();
   });
   window.addEventListener('online',()=>{ syncCalls(); update(); });
   setInterval(()=>{ if (!document.hidden) update(); },60000);

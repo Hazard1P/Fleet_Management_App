@@ -22,8 +22,9 @@ function mailboxes(pool, protection) {
       return rows.length ? this.credentials(rows[0]) : null;
     },
     async status(owner) {
-      const result = await pool.query('SELECT checked_at,issue FROM fleet_private.mailboxes WHERE owner=$1',[owner]);
-      return result.rows[0] || null;
+      const result = await pool.query('SELECT owner,grant_data,checked_at,issue FROM fleet_private.mailboxes WHERE owner=$1',[owner]);
+      const row=result.rows[0];
+      return row ? {checked_at:row.checked_at,issue:row.issue,historyDone:Boolean(this.credentials(row).historyDone)} : null;
     },
     async claim() {
       return (await pool.query(`UPDATE fleet_private.mailboxes SET lease=gen_random_uuid(),
