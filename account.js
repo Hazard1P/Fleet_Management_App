@@ -412,28 +412,70 @@ function wireOperatorTools() {
   const dialog=document.createElement('dialog');
   dialog.id='operatorHelp';
   dialog.setAttribute('aria-labelledby','helpTitle');
-  dialog.innerHTML=`<button type="button">Close</button><h2 id="helpTitle">Gemini help</h2>
-    <p>Use while parked. Only your question goes to Google. Leave out names, locations, call numbers and payment details.</p>
-    <form><label>How can I help?<textarea required maxlength="800" rows="3" placeholder="How do I review a changed dispatch?"></textarea></label>
-    <button>Ask Gemini</button></form><p role="status"></p>
-    <small>AI can make mistakes. Confirm changes with dispatch and check charges against the rate sheet.</small>`;
+  dialog.innerHTML=`<div class="helpHead"><div><small>TONKS · OPERATOR GUIDE</small><h2 id="helpTitle">Gemini help</h2></div>
+    <button type="button" aria-label="Close help">×</button></div>
+    <section class="helpTopics"><h3></h3><div></div></section>
+    <form><label for="helpQuestion">Ask about the app</label>
+      <textarea id="helpQuestion" required maxlength="800" rows="2" placeholder="How do I check my standby time?" aria-describedby="helpPrivacy"></textarea>
+      <small id="helpPrivacy">Only your question goes to Google. Leave out personal, call and payment details.</small>
+      <button>Ask Gemini</button></form>
+    <div role="status" tabindex="-1" hidden></div>
+    <small>Use while parked. Verify AI advice against dispatch instructions and your rate sheet.</small>`;
   document.body.append(dialog);
-  launch.onclick=()=>dialog.showModal();
-  dialog.querySelector('button').onclick=()=>dialog.close();
+  const topics=dialog.querySelector('.helpTopics div');
   const answer=dialog.querySelector('[role=status]');
+  const submit=dialog.querySelector('form button');
+  const field=dialog.querySelector('textarea');
+  const screens={
+    home:['Home','clock','missing','shift'],call:['My call','change','missing','time'],
+    photos:['Photos','photos','change','mail'],billing:['Charges','charges','time','invoice'],
+    invoice:['Invoice','invoice','charges','shift'],shift:['Shift','shift','clock','invoice'],
+    mail:['Messages','mail','change','missing'],calls:['History','history','missing','invoice'],
+    statistics:['Statistics','revenue','history','shift']
+  };
+  let lastScreen;
+  launch.onclick=()=>{
+    const screen=document.querySelector('.workspace')?.dataset.screen ||
+      (document.body.matches('.office') ? (location.hash==='#mail'?'mail':'calls') :
+       document.body.matches('.statistics')?'statistics':'home');
+    if (screen!==lastScreen) {
+      lastScreen=screen;
+      const [name,...keys]=screens[screen] || screens.home;
+      dialog.querySelector('.helpTopics h3').textContent=name+' · Quick answers';
+      topics.replaceChildren();
+      for (const key of keys) {
+        const [title,steps]=operatorGuide[key];
+        const detail=document.createElement('details');
+        detail.name='operatorTips';
+        const summary=document.createElement('summary');
+        summary.textContent=title;
+        const text=document.createElement('p');
+        text.textContent=steps;
+        detail.append(summary,text);
+        topics.append(detail);
+      }
+    }
+    dialog.showModal();
+  };
+  dialog.querySelector('button').onclick=()=>dialog.close();
   dialog.querySelector('form').onsubmit=async event=>{
     event.preventDefault();
-    const question=dialog.querySelector('textarea').value.trim();
-    const submit=dialog.querySelector('form button');
+    const question=field.value.trim();
     if (!question || submit.disabled) return;
     submit.disabled=true;
+    field.readOnly=true;
+    answer.hidden=false;
     answer.textContent='Asking Gemini…';
     try { answer.textContent=(await api('help',{question})).answer; }
     catch (error) {
-      answer.textContent=error.reason==='HELP_CONFIG' ? 'Gemini needs a server API key. Contact your administrator.' :
+      answer.textContent=error.reason==='HELP_CONFIG' ? 'Gemini is not configured. Use Quick answers above or contact your administrator.' :
         error.status===429 ? 'Request limit reached. Try again in a minute.' :
-        'Help unavailable. Check your connection and sign-in, then try again.';
-    } finally { submit.disabled=false; }
+        'Gemini is unavailable. Try Quick answers above or check your connection and sign-in.';
+    } finally {
+      submit.disabled=false;
+      field.readOnly=false;
+      if (dialog.open) answer.scrollIntoView({block:'nearest'});
+    }
   };
 
   const notice=document.createElement('aside');

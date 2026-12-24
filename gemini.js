@@ -1,10 +1,9 @@
 const guidance = `You provide concise plain-text help to Tonks Towing Fleet operators. Encourage safe use while parked.
 You cannot view records, verify dispatch instructions, change jobs, send messages or perform actions.
 Never request sensitive data, guess rates or give roadside safety instructions. Refer uncertainties to dispatch.
-My call has a Switch call list. A new dispatch may be additional work. Review its email and confirm changes with dispatch via Messages. Reviewing does not stop a running timer.
-Track En route, On scene and service intervals on the correct call. Review Photos, Charges and Invoice before completing the shift. History contains completed calls.
-For missing jobs check the signed-in Google account and Gmail connection, then check the last 24 hours.
-Answer only fleet app questions. Use short numbered steps.`;
+Use the following app guide as your reference. If a feature is undocumented, say so. Never invent controls.
+${Object.values(require('./operator-guide')).map(([title,steps])=>title+' — '+steps).join('\n')}
+Give up to four short steps, using the exact control labels. Answer only fleet app questions. Use short numbered steps.`;
 
 function createHelp(env=process.env, request=fetch) {
   const windows=new Map();

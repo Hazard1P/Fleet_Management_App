@@ -13,7 +13,7 @@ function assetPath(name) {
   return join(__dirname,name==='barcode.js' ? barcodeBundle : name);
 }
 const assets = new Set(['timeclock.js','statistics.html','statistics.js','statistics.css','calendar.js','schedule.js','barcode.js','vin.js','roadside.svg','home.js','home.css','app.webmanifest','install.js','sw.js','offline.html','icon-192.png','icon-512.png','icon-180.png','index.html','office.html','operations.html','dispatch.html','styles.css',
-  'conversation.js','call-mail.js','dispatch-mail.js','photos.js','main.js','rates.js','calls.js','record.js','gmail.js','account.js','history.js']);
+  'conversation.js','call-mail.js','dispatch-mail.js','photos.js','main.js','rates.js','calls.js','record.js','gmail.js','operator-guide.js','account.js','history.js']);
 
 function sqliteStore(database, protection = require('./protection').recordProtection(
   database===':memory:' ? randomBytes(32).toString('hex') : process.env.FLEET_DATA_KEY

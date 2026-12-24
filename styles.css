@@ -941,11 +941,29 @@ input[type="number"], input[type="text"], select {
   color:#f1f7ff; background:#10253b; border:1px solid #45758b;
   border-radius:16px; box-shadow:0 6px 30px #0006; overflow-wrap:anywhere;
 }
-#operatorHelp { width:min(92vw,460px); padding:20px; margin:auto; }
+#operatorHelp {
+  width:min(94vw,430px); max-height:90dvh; padding:0 18px 18px; margin:auto;
+  background:linear-gradient(150deg,#142c47,#0b1728 65%); overscroll-behavior:contain;
+  font-size:15px; line-height:1.45; text-align:left;
+}
 #operatorHelp::backdrop { background:#020b18ba; }
-#operatorHelp > button { float:right; }
-#operatorHelp p { white-space:pre-wrap; line-height:1.5; margin:16px 0; }
-#operatorHelp textarea { display:block; width:100%; margin:8px 0; font-size:16px; }
+#operatorHelp .helpHead {
+  position:sticky; top:0; z-index:1; background:#142c47; padding:15px 18px;
+  margin:0 -18px 16px; display:flex; align-items:center; justify-content:space-between;
+  border-bottom:1px solid #33516e;
+}
+#operatorHelp h2 { font-size:23px; margin:2px 0 0; color:white; }
+#operatorHelp small { display:block; color:#b4c8df; font-size:13px; line-height:1.45; }
+#operatorHelp .helpHead small { color:#80ded7; font-size:11px; letter-spacing:1.4px; font-weight:700; }
+#operatorHelp .helpHead button { width:44px; height:44px; padding:0; border-radius:50%; background:#233f5c; color:white; font-size:25px; }
+#operatorHelp h3, #operatorHelp label { color:#eff6ff; font-weight:650; font-size:16px; margin:0 0 8px; }
+#operatorHelp details { background:#162c44; border:1px solid #314e69; border-radius:12px; margin:6px 0; padding:0; }
+#operatorHelp summary { padding:12px; color:#a4e5ff; cursor:pointer; font-size:15px; }
+#operatorHelp p { margin:0; padding:0 12px 14px; color:#deebfb; }
+#operatorHelp form { margin:18px 0 12px; }
+#operatorHelp textarea { display:block; width:100%; margin:8px 0; font-size:16px; background:#071423; color:white; border:1px solid #456380; padding:12px; border-radius:12px; }
+#operatorHelp form button { width:100%; margin-top:12px; background:#83deda; color:#092333; min-height:46px; }
+#operatorHelp [role=status] { white-space:pre-wrap; line-height:1.6; margin:12px 0; padding:14px; background:#152f45; border-left:3px solid #83deda; border-radius:8px; }
 #dispatchNotice:not([hidden]) {
   pointer-events:auto;
   width:min(96%,620px); margin:auto; z-index:50; border-color:#ffc25a;
