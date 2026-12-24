@@ -80,8 +80,14 @@ async function poll(config,row) {
     if (tokens.refresh_token) grant.refresh = tokens.refresh_token;
     const read = path=>gmail(tokens.access_token,path);
     const until = grant.until || Math.floor(Date.now()/1000);
+    // Replay the last day once for connected accounts after the agency parser upgrade.
+    // Keep a fixed lower bound for every page of that replay.
+    if (!grant.page && !grant.agencyScan) {
+      grant.agencyAfter=Math.min(Number(row.checkpoint),until-86400);
+      grant.agencyScan=true;
+    }
     const params = new URLSearchParams({maxResults:'20',
-      q:dispatchQuery+' after:'+row.checkpoint+' before:'+until});
+      q:dispatchQuery+' after:'+(grant.agencyAfter ?? row.checkpoint)+' before:'+until});
     if (grant.page) params.set('pageToken',grant.page);
     const {messages,nextPageToken} = await readPage(read,params).catch(error=>{
       if (error.reason!=='page' || !grant.page) throw error;
@@ -91,6 +97,7 @@ async function poll(config,row) {
       return readPage(read,params);
     });
     grant.page = nextPageToken;
+    if (!grant.page) delete grant.agencyAfter;
     grant.until = grant.page ? until : undefined;
     // Independently advance one archived page per tick. Keep the original
     // boundary fixed while the live checkpoint continues to move forward.

@@ -45,7 +45,7 @@ function reconcileMail(messages, jobs, now=Date.now()) {
     for (const message of group) if (message.threadId) threads.add(message.threadId);
     const links = threads.size ? {mailThreadIds:[...threads]} : {};
     if (!job) {
-      if (!data.location || (!data.customer && first.data.provider!=='RCMP' && !(['ICBC',"Jon's"].includes(first.data.provider) && (data.vehicle || data.vin)))) continue;
+      if (!data.location || (!data.customer && !['ICBC','RCMP'].includes(first.data.provider) && !(first.data.provider==="Jon's" && (data.vehicle || data.vin)))) continue;
       const recent = first.received>=now-86400000;
       created.push({...data,id,provider:first.data.provider,received:first.received,mailAt:latest.received,
         mailFrom:latest.mailFrom,originalFrom:first.mailFrom,messageId:latest.messageId,
@@ -283,7 +283,7 @@ function wireHistory() {
 // after the account has acknowledged its drafts, so an interrupted save retries.
 function scanOnOpen(panel) {
   const key = 'gmailHistoryV2:' + account.user.owner;
-  const providerScanKey='providerScanV4:'+account.user.owner;
+  const providerScanKey='providerScanV5:'+account.user.owner;
   const status = document.createElement('small');
   status.setAttribute('role','status');
   const rescan=createElement('button',{className:'secondary',textContent:'Rescan all Gmail history',hidden:true});

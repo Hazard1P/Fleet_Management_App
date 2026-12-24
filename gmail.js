@@ -1,14 +1,19 @@
 // Google Identity Services token model. Keep access tokens in this page only.
-const dispatchQuery = '-in:sent -in:drafts {pickup "pick up" "pick-up" RCMP "Royal Canadian Mounted Police"}';
+const dispatchQuery = '-in:sent -in:drafts {pickup "pick up" "pick-up" RCMP "Royal Canadian Mounted Police" ICBC "Insurance Corporation of British Columbia" from:dispatch@rustystowingltd.com}';
 function parseDispatch(raw,subject='') {
   const police=/\bR\.?\s*C\.?\s*M\.?\s*P\b|\bRoyal Canadian Mounted Police\b/i;
+  const icbc=/\bI\.?\s*C\.?\s*B\.?\s*C\b|\bInsurance Corporation of (?:British Columbia|BC)\b/i;
   const text = raw.replace(/\r?\n\s*(?=(?:pick[ -]?up|scene location|location|RO Info|vehicle info|badge|file|bill to|tow to|call (?:#|number))\b)/gi,'::')
     .replace(/\s+/g, ' ').trim();
   const heading=text.split(/::+/,1)[0];
   const header = /^(?:pick[ -]?up|location|scene location)\b/i.test(heading) ? null : heading.match(/\b(\d+)\s+(\d+)\s+([^:]+)$/);
-  // Police dispatches may omit the second numeric reference entirely.
-  const single=heading.match(/^[<\[]*\s*(\d{1,24})\s+(R\.?\s*C\.?\s*M\.?\s*P\.?(?:\s+RC)?)$/i);
-  const policeHeading=police.test(subject) || police.test(heading) && /^(?:RCMP|R\.C\.|Royal Canadian Mounted Police|TOW\b|Call\b)/i.test(heading);
+  // Dispatch may split the numeric header and pickup across subject and body.
+  const singleHeader=/^[<\[]*\s*(\d{1,24})\s+((?:TOW\s+)?(?:R\.?\s*C\.?\s*M\.?\s*P\.?|I\.?\s*C\.?\s*B\.?\s*C\.?|Royal Canadian Mounted Police|Insurance Corporation of (?:British Columbia|BC))(?:\s+(?:RC|IC|TOW))?)\s*[\]>]*$/i;
+  const subjectHeading=subject.replace(/^(?:(?:re|fw|fwd):\s*)+/i,'').split(/::+/,1)[0].trim();
+  const subjectPair=subjectHeading.match(/^(\d+)\s+(\d+)\s+(.+)$/);
+  const subjectId=subjectHeading.match(singleHeader)?.[1] ||
+    (subjectPair && (police.test(subjectPair[3]) || icbc.test(subjectPair[3])) ? subjectPair[2] : undefined);
+  const single=heading.match(singleHeader);
   const pickup = /^(?:pick[ -]?up(?:\s+(?:at|location|address)\b|(?=\s*[:-]))|(?:scene )?location(?=\s*[:-]))\s*[:-]?\s*/i;
   // Unit and street numbers can resemble a second dispatch header.
   if (text.split(/::+/).filter(field=>pickup.test(field.trim())).length>1 ||
@@ -18,7 +23,6 @@ function parseDispatch(raw,subject='') {
   const get = pattern => fields.find(s => pattern.test(s))?.replace(pattern, '').trim() || '';
   const [vehicle, vin = ''] = get(/^Vehicle Info:\s*/i).split(/\s*\/\s*/);
   const billTo = get(/^Bill to\s*-?\s*/i).replace(/[\]>]+$/, '');
-  const icbc=/\bI\.?\s*C\.?\s*B\.?\s*C\b|\bInsurance Corporation of (?:British Columbia|BC)\b/i;
   const identify = value => {
     if (police.test(value)) return 'RCMP';
     if (/\bJon['’]?s\b/i.test(value)) return "Jon's";
@@ -26,8 +30,11 @@ function parseDispatch(raw,subject='') {
   };
   const listed = identify(header?.[3] || single?.[2] || '') || identify(billTo) || Object.keys(typeof module === "undefined" ? defaultRates : require("./rates").defaultRates).find(p =>
     (header?.[3] + ' ' + billTo).toLowerCase().includes(p.toLowerCase()));
-  const provider=listed || (policeHeading ? 'RCMP' : '');
-  const labelled=provider==='RCMP' ? [...(subject+'::'+text).matchAll(/\bcall\s*(?:number|no\.?|#|id)\s*[:#-]?\s*(\d{1,24})(?![\w-])/gi)].map(m=>m[1]) : [];
+  const agency=value=>police.test(value)?'RCMP':icbc.test(value)?'ICBC':'';
+  const headingAgency=/^(?:RCMP|R\.C\.|Royal Canadian Mounted Police|ICBC|I\.C\.|Insurance Corporation|TOW\b|Call\b)/i.test(heading) ? agency(heading) : '';
+  const provider=listed || headingAgency || agency(subject);
+  const labelled=['RCMP','ICBC'].includes(provider) ? [...(subject+'::'+text).matchAll(/\bcall\s*(?:number|no\.?|#|id)\s*[:#-]?\s*(\d{1,24})(?![\w-])/gi)].map(m=>m[1]) : [];
+  if (subjectId) labelled.push(subjectId);
   const dispatchId=header?.[2] || single?.[1];
   if (new Set(labelled).size>1 || (dispatchId && labelled.length && labelled[0]!==dispatchId))
     throw Error('Conflicting call numbers.');
@@ -47,7 +54,7 @@ function parseDispatch(raw,subject='') {
   }
   return {
     ...refs,
-    id, reference: header ? header[1] + ' ' + header[3] : single?.[0] || 'RCMP', provider: provider || '',
+    id, reference: header ? header[1] + ' ' + header[3] : single?.[0] || provider, provider: provider || '',
     customer: get(/^RO Info:\s*/i), phone: get(/^PHONE#?\s*:?\s*/i),
     vehicle, vin, location, access: bareFile || caseLabel.test(fields[i+1]) || /^(?:Tow to|Bill to)/i.test(fields[i+1]) ? '' : fields[i+1] || '',
     destination: get(/^Tow to\s*-?\s*/i), billTo,
@@ -62,7 +69,7 @@ function decodeBody(part) {
     if (part.mimeType === 'text/plain') return decoded;
     // Never insert email HTML into a document or fetch its embedded resources.
     return decoded.replace(/<\[/g,'[').replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
-      .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&');
+      .replace(/<(?:br\b|\/p\b|\/div\b|\/tr\b)[^>]*>/gi,'\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&');
   }
   if (part.mimeType === 'multipart/alternative') {
     const plain = part.parts?.find(p => p.mimeType === 'text/plain');
@@ -121,8 +128,12 @@ function dispatchSource(mail,id) {
   if (!mail?.payload || mail.labelIds?.some(label=>['DRAFT','SENT','TRASH','SPAM'].includes(label))) return null;
   const mailFrom = mail.payload.headers?.find(h=>h.name.toLowerCase()==='from')?.value || '';
   try {
+    const subject=mail.payload.headers?.find(h=>h.name.toLowerCase()==='subject')?.value || '';
     const body=decodeBody(mail.payload).split(/\n(?:>+|On [^\n]* wrote:|[- ]+Original Message[- ]+)/i)[0];
-    return {messageId:id,threadId:mail.threadId,mailFrom,received:Number(mail.internalDate),data:parseDispatch(body,mail.payload.headers?.find(h=>h.name.toLowerCase()==='subject')?.value)};
+    // Some dispatch systems put the entire structured call in the subject.
+    const subjectCall=subject.includes('::') && !/^\s*(?:re|fw|fwd):/i.test(subject);
+    const source=subjectCall && !/\b(?:pick[ -]?up|location|call\s*(?:number|id|no\.?|#))\b/i.test(body) && !/call\s*#/i.test(body) ? subject : body;
+    return {messageId:id,threadId:mail.threadId,mailFrom,received:Number(mail.internalDate),data:parseDispatch(source,subject)};
   } catch { return null; }
 }
 

@@ -259,3 +259,31 @@ test('single-number RCMP RC dispatch keeps the standalone file number separate f
   assert.equal(reconcileMail([item],[job],1000).created.length,0);
   assert.equal(dispatchSource(mail('x',body,1000,{subject:'Call #999'}),'x'),null);
 });
+
+test('agency dispatches with a single call number, subject header or sparse HTML appear once',()=>{
+  const cases=[
+    ['RCMP','174036','Dispatch','174036        RCMP    RC::  0 :::RO Info::PHONE# ::Vehicle Info: Volkswagen Jetta /  / ::Pickup at N/B 5500 NO 2RDRICHMOND::26-31441::Tow to -  ::Bill to -'],
+    ['ICBC','00124','Dispatch','00124 ICBC IC::0:::RO Info::PHONE# ::Pickup at Main::Tow to - ::Bill to -'],
+    ['ICBC','00125','ICBC Call #00125','<div>Vehicle Info: Sedan / </div><div>Location: Main</div><div>Tow to - Garage</div>'],
+    ['RCMP','00126','00126 RCMP RC','Vehicle Info: Truck::Pickup at Main'],
+    ['ICBC','00127','123 00127 TOW ICBC','Pickup at Road'],
+    ['ICBC','00128','00128 ICBC::Pickup at Road','Sent from dispatch'],
+    ['ICBC','00129','ICBC Dispatch','Call #00129\nScene location: Main']
+  ];
+  for(const [provider,id,subject,body] of cases) {
+    const message=mail(id,body,5000,{subject,from:dispatch});
+    if(body.startsWith('<div>')) message.payload.mimeType='text/html';
+    const item=dispatchSource(message,id);
+    assert.ok(item,id);
+    const [job]=reconcileMail([item],[],5100).created;
+    assert.equal(job.id,id);
+    assert.equal(job.provider,provider);
+    assert.equal(job.originalFrom,dispatch);
+    assert.equal(job.status,'Received');
+    assert.deepEqual(reconcileMail([item],[job],5100).created,[]);
+    if(id==='00125') assert.equal(job.location,'Main');
+    if(id==='174036') assert.equal(job.fileNumber,'26-31441');
+  }
+  for (const body of ['Claim #123\nLocation: Main','File #123\nLocation: Main','Call #123','Call #123::Call #345::Pickup at Main'])
+    assert.equal(dispatchSource(mail('x',body,5000,{subject:'ICBC'}),'x'),null);
+});
