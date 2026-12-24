@@ -1,8 +1,12 @@
 // Google Identity Services token model. Keep access tokens in this page only.
+const dispatchQuery = '-in:sent -in:drafts {pickup "pick up" "pick-up"}';
 function parseDispatch(raw) {
   const text = raw.replace(/\s+/g, ' ').trim();
   const header = text.match(/\b(\d+)\s+(\d+)\s+([^:]+)::/);
-  if ((text.match(/\b\d+\s+\d+\s+[^:]+::/g) || []).length > 1)
+  const pickup = /^pick[ -]?up(?:\s+(?:at|location)\b|(?=\s*[:-]))\s*[:-]?\s*/i;
+  // Unit and street numbers can resemble a second dispatch header.
+  if (text.split(/::+/).filter(field=>pickup.test(field.trim())).length>1 ||
+      (text.match(/\b\d+\s+\d+\s+[^:]+::+\s*(?:\d+\s*::+\s*)?RO Info:/gi) || []).length>1)
     throw Error('Multiple calls detected. Paste only the current call.');
   const fields = text.split(/::+|:(?=PHONE#)/i).map(s => s.trim());
   const get = pattern => fields.find(s => pattern.test(s))?.replace(pattern, '').trim() || '';
@@ -10,13 +14,13 @@ function parseDispatch(raw) {
   const billTo = get(/^Bill to\s*-?\s*/i).replace(/[\]>]+$/, '');
   const provider = Object.keys(typeof module === "undefined" ? defaultRates : require("./rates").defaultRates).find(p =>
     (header?.[3] + ' ' + billTo).toLowerCase().includes(p.toLowerCase()));
-  const i = fields.findIndex(s => /^Pickup at/i.test(s));
-  const location = get(/^Pickup at\s*/i);
+  const i = fields.findIndex(s => pickup.test(s));
+  const location = get(pickup).replace(/[\]>]+$/, '').trim();
   if (!header || !location) throw Error('Expected two reference numbers and a pickup address.');
   return {
     id: header[2], reference: header[1] + ' ' + header[3], provider: provider || '',
     customer: get(/^RO Info:\s*/i), phone: get(/^PHONE#?\s*:?\s*/i),
-    vehicle, vin, location, access: /^Tow to/i.test(fields[i+1]) ? '' : fields[i+1] || '',
+    vehicle, vin, location, access: /^(?:Tow to|Bill to)/i.test(fields[i+1]) ? '' : fields[i+1] || '',
     destination: get(/^Tow to\s*-?\s*/i), billTo,
   };
 }
@@ -28,7 +32,7 @@ function decodeBody(part) {
     const decoded = new TextDecoder().decode(Uint8Array.from(binary, c => c.charCodeAt(0)));
     if (part.mimeType === 'text/plain') return decoded;
     // Never insert email HTML into a document or fetch its embedded resources.
-    return decoded.replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    return decoded.replace(/<\[/g,'[').replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
       .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&');
   }
   if (part.mimeType === 'multipart/alternative') {
@@ -93,7 +97,7 @@ function dispatchSource(mail,id) {
   } catch { return null; }
 }
 
-if (typeof module !== 'undefined') module.exports = {parseDispatch,decodeBody,dispatchSource,invoiceRecipient};
+if (typeof module !== 'undefined') module.exports = {dispatchQuery,parseDispatch,decodeBody,dispatchSource,invoiceRecipient};
 
 function encodeEmail(to,subject,body,replyHeaders=[]) {
     const encode = text => btoa(Array.from(new TextEncoder().encode(text), n => String.fromCharCode(n)).join(''));

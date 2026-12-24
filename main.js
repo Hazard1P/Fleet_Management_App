@@ -489,6 +489,8 @@ function renderJobSelect() {
     row.setAttribute('aria-pressed',String(job.id===state.invoiceJobId));
     row.onclick = ()=>{
       document.querySelector('#findCall').value = '';
+      const lookup=document.querySelector('#lookupCall');
+      if (lookup) lookup.hidden=true;
       if (callFilter!=='All') callFilter = callGroup(job);
       const picker = document.querySelector('#switchCall');
       if (picker) picker.open = false;

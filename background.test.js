@@ -95,6 +95,12 @@ test('opening history reads archived calls without a date cutoff or exposing tok
   assert.equal(result.value.nextPageToken,'next');
   assert.ok(!JSON.stringify(result).includes(data));
   assert.ok(!JSON.stringify(result).includes('private-token'));
+  const lookup=callNumber=>handler({user,url:new URL('/api/background',origin),body:{action:'history',callNumber},
+    req:{method:'POST',headers:{'x-fleet-account':user.owner}},json:(code,value)=>({code,value})});
+  assert.equal((await lookup('0042')).value.messages.length,1);
+  assert.equal(query.get('q'),'-in:sent -in:drafts "0042"');
+  assert.deepEqual((await lookup('42')).value.messages,[]);
+  assert.equal((await lookup('42 OR other')).code,400);
 });
 
 test('only the signed-in operator sees missing background settings, never their values',async()=>{

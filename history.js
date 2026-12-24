@@ -120,7 +120,7 @@ function mailboxScanner(read, status, review) {
     const started = Math.floor(Date.now()/1000);
     const messages = new Map();
     const scanned = new Set();
-    const q = '-in:sent -in:drafts "Pickup at"' + (after ? ' after:' + after : '');
+    const q = dispatchQuery + (after ? ' after:' + after : '');
     let cursor;
     try {
       status('Checking Gmail…');
@@ -154,10 +154,52 @@ function wireHistory() {
   const el = id => document.getElementById(id);
   const status = text => { el('historyStatus').textContent = text; account.callInbox?.notice(text); };
   el('history').hidden = false;
-  let scan, token, timer;
+  let scan, token, timer, manualRead;
+  const lookup=el('lookupCall');
+  if (lookup) {
+    const search=el('findCall');
+    search.addEventListener('input',()=>{ lookup.hidden=!/^\d{1,24}$/.test(search.value.trim()); });
+    lookup.onclick=async()=>{
+      const callNumber=search.value.trim();
+      if (!/^\d{1,24}$/.test(callNumber)) return;
+      if (account.blocked) return status('Resolve the sync conflict first.');
+      lookup.disabled=true;
+      status('Checking Gmail for #'+callNumber+'…');
+      try {
+        const matches=[];
+        let cursor;
+        do {
+          let page;
+          if (manualRead) {
+            const read=manualRead;
+            const params=new URLSearchParams({q:'-in:sent -in:drafts "'+callNumber+'"',maxResults:'20'});
+            if (cursor) params.set('pageToken',cursor);
+            const list=await read('messages?'+params);
+            page={messages:[],nextPageToken:list.nextPageToken};
+            for (const {id} of list.messages || []) {
+              const item=dispatchSource(await read('messages/'+encodeURIComponent(id)+'?format=full'),id);
+              if (item?.data.id===callNumber) page.messages.push(item);
+            }
+            if (read!==manualRead) throw Error();
+          } else page=await api('background',{action:'history',callNumber,cursor});
+          if (!page.messages) return status('Connect Gmail to check for calls.');
+          matches.push(...page.messages);
+          cursor=page.nextPageToken;
+        } while (cursor);
+        if (!matches.length) return status('No recognized dispatch for #'+callNumber+'. Check the full number including leading zeros and the signed-in Gmail account.');
+        const result=importMail(matches);
+        renderJobSelect();
+        status(state.jobs.some(job=>job.id===callNumber) ? '#'+callNumber+' · '+result+' · Tap the call below.' :
+          'Dispatch found but details are incomplete or conflicting. Check the original Gmail message.');
+        if (pendingCalls().length) await syncCalls();
+      } catch (error) {
+        status(error.reason==='RECONNECT' ? 'Reconnect background Gmail to search by number.' : 'Could not check Gmail. Check your connection and retry.');
+      } finally { lookup.disabled=false; }
+    };
+  }
   function disconnect() {
     clearTimeout(timer);
-    token = scan = null;
+    token = scan = manualRead = null;
     account.callInbox?.manual(null);
     el('scan').hidden = false;
     el('stopMail').hidden = true;
@@ -190,6 +232,7 @@ function wireHistory() {
             if (token !== session) throw Error('Disconnected');
             return data;
           };
+          manualRead=read;
           account.callInbox?.manual(read);
           scan=mailboxScanner(read,text=>{ if (token === session) status(text); });
           scan();

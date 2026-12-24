@@ -168,3 +168,13 @@ test('a device with an old checkpoint backfills all pages and waits for the last
   assert.equal(requests.at(-1).after,0);
   assert.equal(context.state.jobs.length,60);
 });
+
+test('pickup variants and unit numbers import one call while combined dispatches stay excluded',()=>{
+  for (const label of ['Pickup at','Pick-up location:','Pickup:','Pick up at']) {
+    const body=text.replace('Pickup at North',label+' 12 6400 Main Road');
+    const item=dispatchSource(mail('test',body,1000),'test');
+    assert.equal(item.data.location,'12 6400 Main Road');
+    assert.equal(reconcileMail([item],[],1000).created[0].id,'0042');
+    assert.equal(dispatchSource(mail('two',body+'::'+text,1000),'two'),null);
+  }
+});

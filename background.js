@@ -1,5 +1,5 @@
 const {randomBytes,createHash,timingSafeEqual} = require('node:crypto');
-const {dispatchSource} = require('./gmail');
+const {dispatchSource,dispatchQuery} = require('./gmail');
 const callMail = require('./conversation');
 const {dispatchAddress,dispatchMessage} = require('./dispatch-mail');
 
@@ -81,7 +81,7 @@ async function poll(config,row) {
     const read = path=>gmail(tokens.access_token,path);
     const until = grant.until || Math.floor(Date.now()/1000);
     const params = new URLSearchParams({maxResults:'20',
-      q:'-in:sent -in:drafts "Pickup at" after:'+row.checkpoint+' before:'+until});
+      q:dispatchQuery+' after:'+row.checkpoint+' before:'+until});
     if (grant.page) params.set('pageToken',grant.page);
     const {messages,nextPageToken} = await readPage(read,params).catch(error=>{
       if (error.reason!=='page' || !grant.page) throw error;
@@ -97,7 +97,7 @@ async function poll(config,row) {
     if (!grant.historyDone) {
       grant.historyBefore ??= Number(row.checkpoint)+1;
       const archive=new URLSearchParams({maxResults:'20',
-        q:'-in:sent -in:drafts "Pickup at" before:'+grant.historyBefore});
+        q:dispatchQuery+' before:'+grant.historyBefore});
       if (grant.historyPage) archive.set('pageToken',grant.historyPage);
       try {
         const page=await readPage(read,archive);
@@ -186,14 +186,18 @@ function background({store,origin,allowed,clientId,secret=process.env.GOOGLE_CLI
       if (conversation && (typeof body.id!=='string' || !body.id)) return json(400);
       const job=conversation && await boxes.call(user.owner,body.id);
       if (conversation && !job) return json(404);
-      const params = new URLSearchParams({maxResults:'20',q:'-in:sent -in:drafts "Pickup at"' +
+      const lookup=body.action==='history' && body.callNumber!==undefined;
+      if (lookup && !/^\d{1,24}$/.test(body.callNumber)) return json(400);
+      const params = new URLSearchParams({maxResults:'20',q:lookup ?
+        '-in:sent -in:drafts "'+body.callNumber+'"' : dispatchQuery +
         (Number.isSafeInteger(body.after) && body.after>0 ? ' after:'+body.after : '')});
       if (!conversation && body.cursor) params.set('pageToken',body.cursor);
       try {
         const {access_token} = await exchange(config,{grant_type:'refresh_token',refresh_token:grant.refresh});
         const read=path=>gmail(access_token,path);
         const page = body.action==='dispatch' ? await dispatchPage(read,body.cursor) : conversation ? await callMail.page(job,read,body.cursor) : await readPage(read,params);
-        if (body.action!=='history' && !(await boxes.forOwner(user.owner))) return json(403,{error:'RECONNECT'});
+        if (lookup) page.messages=page.messages.filter(item=>item.data.id===body.callNumber);
+        if ((lookup || body.action!=='history') && !(await boxes.forOwner(user.owner))) return json(403,{error:'RECONNECT'});
         return json(200,page);
       } catch (error) {
         return error.reauth ? json(403,{error:'RECONNECT'}) : json(503,{error:'MAIL_UNAVAILABLE'});
