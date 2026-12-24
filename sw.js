@@ -12,7 +12,19 @@ self.addEventListener('fetch',event=>{
 
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('push',event=>{
-  const updated=event.data?.json()?.updated===true;
+  const data=event.data?.json();
+  if (data?.test) {
+    event.waitUntil((async()=>{
+      await self.registration.showNotification('Tonks Fleet · Test',{
+        body:'This device received a server notification.',icon:'/icon-192.png',
+        tag:'fleet-test',data:{test:true}
+      });
+      const pages=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+      for (const page of pages) page.postMessage({test:data.test});
+    })());
+    return;
+  }
+  const updated=data?.updated===true;
   event.waitUntil(self.registration.showNotification(updated?'Dispatch updated':'New dispatch',{
     body:'Open Tonks Fleet when safely parked to review your calls.',
     icon:'/icon-192.png',tag:'fleet-dispatch',renotify:true
@@ -23,6 +35,10 @@ self.addEventListener('notificationclick',event=>{
   event.waitUntil((async()=>{
     // Focus an existing call screen without disturbing timers or unsaved edits.
     const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    if (event.notification.data?.test) {
+      const home=windows.find(client=>['/','/index.html'].includes(new URL(client.url).pathname));
+      return home ? home.focus() : self.clients.openWindow('/index.html');
+    }
     const screen=windows.find(client=>new URL(client.url).pathname==='/operations.html');
     if (screen) {
       await screen.focus();

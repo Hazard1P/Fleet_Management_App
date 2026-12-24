@@ -28,6 +28,28 @@ function notifications(store,origin,send=webpush.sendNotification) {
   const devices=(owner,fn)=>update(store,'push:'+owner,fn);
   const keys=()=>update(store,'system:push-keys',old=>old?undefined:webpush.generateVAPIDKeys());
   async function request(owner,token,body,json) {
+    if (body?.action==='test') {
+      if (typeof body.id!=='string' || !/^[a-f0-9-]{36}$/.test(body.id)) return json(400);
+      const list=await devices(owner,()=>undefined);
+      const device=list?.find(d=>d.token===token && d.subscription.endpoint===body.endpoint);
+      if (!device) return json(409);
+      const nonce=randomUUID();
+      const reservation=await update(store,'push-test:'+owner,old=>
+        old?.at>Date.now()-60000 ? undefined : {at:Date.now(),nonce});
+      if (reservation.nonce!==nonce) return json(429);
+      try {
+        await send(device.subscription,JSON.stringify({test:body.id}),{
+          vapidDetails:{subject:origin,...await keys()},TTL:60,urgency:'high',timeout:4000
+        });
+        return json(200,{accepted:true});
+      } catch (error) {
+        if ([404,410].includes(error.statusCode)) {
+          await devices(owner,(rows=[])=>rows.filter(d=>d.token!==token || d.since!==device.since));
+          return json(410);
+        }
+        return json(502);
+      }
+    }
     if (body?.action==='status') {
       const list=await devices(owner,()=>undefined);
       return json(200,{enabled:!!list?.some(d=>d.token===token && d.subscription.endpoint===body.endpoint)});

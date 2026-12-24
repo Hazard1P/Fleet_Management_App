@@ -81,3 +81,31 @@ test('service worker displays generic updates and reuses the current job screen'
   assert.deepEqual(messages,['refresh-dispatch']);
   assert.equal(opened.length,1);
 });
+
+test('server test uses the registered device only and throttles concurrent requests',async t=>{
+  const sent=[];
+  const {request,subscription,store}=fixture(t,async(sub,payload)=>sent.push([sub.endpoint,JSON.parse(payload)]));
+  const id=require('node:crypto').randomUUID();
+  const testPush=(endpoint=subscription.endpoint)=>notifications(store,'https://example.org',
+    async(sub,payload)=>sent.push([sub.endpoint,JSON.parse(payload)])).request('op','token',
+    {action:'test',id,endpoint},code=>code);
+  assert.equal(await testPush(),409);
+  await request('on');
+  assert.equal(await testPush(subscription.endpoint+'other'),409);
+  assert.deepEqual((await Promise.all([testPush(),testPush()])).sort(),[200,429]);
+  assert.deepEqual(sent,[[subscription.endpoint,{test:id}]]);
+});
+
+test('test push confirms receipt only after display and leaves dispatch tag untouched',async()=>{
+  const handlers={},events=[];
+  const self={
+    addEventListener:(type,fn)=>{handlers[type]=fn},
+    registration:{showNotification:async(title,opts)=>events.push(opts.tag)},
+    clients:{matchAll:async()=>[{postMessage:m=>events.push(m.test)}]}
+  };
+  require('node:vm').runInNewContext(require('node:fs').readFileSync('sw.js','utf8'),{self,URL});
+  const event={waitUntil:p=>{event.done=p},data:{json:()=>({test:'sample'})}};
+  handlers.push(event);
+  await event.done;
+  assert.deepEqual(events,['fleet-test','sample']);
+});

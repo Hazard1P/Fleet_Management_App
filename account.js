@@ -676,6 +676,40 @@ function wireOperatorTools() {
     const stored=JSON.parse(localStorage.getItem(key));
     if (Array.isArray(stored)) seen=stored;
   } catch {}
+  const queue=document.createElement('dialog');
+  queue.id='dispatchQueue';
+  queue.setAttribute('aria-labelledby','dispatchHeading');
+  queue.innerHTML='<button autofocus>Close</button><h2 id="dispatchHeading">Dispatch updates</h2><p></p><div></div>';
+  document.body.append(queue);
+  queue.querySelector('button').onclick=()=>queue.close();
+  let pendingUpdates=[];
+  function acknowledge(token) {
+    seen=[...seen.slice(-199),token];
+    try { localStorage.setItem(key,JSON.stringify(seen)); } catch {}
+    account.refreshDispatch();
+  }
+  function renderQueue() {
+    const list=queue.querySelector('div');
+    const running=state.jobs.find(job=>currentInterval(job));
+    queue.querySelector('p').textContent=running?'The timer for #'+running.id+' keeps running when you open another call.':
+      'Open a call to review it. Got it only dismisses the alert.';
+    list.replaceChildren();
+    for (const {job,at,token} of pendingUpdates) {
+      const row=document.createElement('div');
+      const link=document.createElement('a');
+      link.href='operations.html?call='+encodeURIComponent(job.id)+'#call';
+      const meta=document.createElement('small');
+      meta.textContent=(at>job.received?'Updated':'New')+' · '+new Date(at).toLocaleString('en-CA',{weekday:'short',hour:'numeric',minute:'2-digit'});
+      link.append(meta,job.provider+' #'+job.id+' · '+(job.vehicle || 'Review call'));
+      link.onclick=()=>queue.close();
+      const done=document.createElement('button');
+      done.textContent='Got it';
+      done.setAttribute('aria-label','Dismiss alert for call '+job.id);
+      done.onclick=()=>acknowledge(token);
+      row.append(link,done);
+      list.append(row);
+    }
+  }
   account.refreshDispatch=()=>{
     const {active}=driverQueue(state.jobs);
     const updates=active
@@ -683,6 +717,11 @@ function wireOperatorTools() {
       .map(job=>({job,at:job.mailAt || job.received,token:JSON.stringify([job.id,job.mailAt || job.received])}))
       .filter(item=>item.at>Date.now()-86400000 && !seen.includes(item.token))
       .sort((a,b)=>b.at-a.at);
+    pendingUpdates=updates;
+    if (queue.open) {
+      if (updates.length) renderQueue();
+      else queue.close();
+    }
     notice.hidden=!updates.length;
     if (!updates.length) return;
     const {job,at,token}=updates[0];
@@ -696,12 +735,13 @@ function wireOperatorTools() {
     if (status.textContent!==message) status.textContent=message;
     const link=notice.querySelector('a');
     link.href='operations.html?call='+encodeURIComponent(job.id)+'#call';
-    link.textContent='Review';
-    notice.querySelector('button').onclick=()=>{
-      seen=[...seen.slice(-199),token];
-      try { localStorage.setItem(key,JSON.stringify(seen)); } catch {}
-      account.refreshDispatch();
-    };
+    link.textContent=updates.length>1?'View all':'Review';
+    link.onclick=updates.length>1 ? event=>{
+      event.preventDefault();
+      renderQueue();
+      queue.showModal();
+    } : null;
+    notice.querySelector('button').onclick=()=>acknowledge(token);
   };
   window.addEventListener('storage',event=>{
     if (event.key===key) {
@@ -773,10 +813,34 @@ function wireNotifications(panel) {
       info.textContent='Could not update notifications. Check your connection and Chrome permissions, then retry.';
     } finally { toggle.disabled=false; }
   };
+  let pendingTest,timer;
+  function finishTest(message) {
+    clearTimeout(timer);
+    pendingTest=null;
+    info.textContent=message;
+    toggle.disabled=test.disabled=false;
+  }
+  navigator.serviceWorker.addEventListener('message',event=>{
+    if (pendingTest && event.data?.test===pendingTest)
+      finishTest('Test received on this device. Check the notification tray.');
+  });
   test.onclick=async()=>{
+    toggle.disabled=test.disabled=true;
+    const id=pendingTest=crypto.randomUUID();
+    info.textContent='Sending a test from Fleet…';
+    timer=setTimeout(()=>finishTest('Delivery unconfirmed. Check Chrome and Android notifications, then retry in a minute.'),30000);
     try {
-      await registration.showNotification('Tonks Fleet · Test',{body:'Device notifications are working.',icon:'/icon-192.png'});
-      info.textContent='Local test sent. This checks device permissions only.';
-    } catch { info.textContent='Check notification permissions in Chrome and Android settings.'; }
+      const sub=await registration.pushManager.getSubscription();
+      if (!sub) throw {status:410};
+      await api('push',{action:'test',id,endpoint:sub.endpoint});
+      if (pendingTest===id) info.textContent='Push service accepted the test. Waiting for this device…';
+    } catch (error) {
+      if (pendingTest!==id) return;
+      if ([409,410].includes(error.status)) {
+        show(false);
+        finishTest('Registration expired. Enable notifications again.');
+      } else finishTest(error.status===429?'One test per minute. Please wait before retrying.':
+        'Test failed. Check your connection and notification settings.');
+    }
   };
 }

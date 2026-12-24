@@ -1037,3 +1037,17 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 #workflowHelp span { flex:1; font-weight:500; overflow-wrap:anywhere; }
 #workflowHelp strong { color:#95eee3; }
 #workflowHelp b { color:#a4dcff; font-size:13px; }
+
+#dispatchQueue {
+  background:#0e2034; color:#eff6ff; border:1px solid #42627c; border-radius:20px;
+  width:min(94vw,480px); max-height:84dvh; margin:auto; padding:16px;
+  overscroll-behavior:contain; overflow-wrap:anywhere;
+}
+#dispatchQueue::backdrop { background:#020b18ba; }
+#dispatchQueue h2 { font-size:20px; margin:8px 0 18px; }
+#dispatchQueue p { clear:both; color:#b9cce1; line-height:1.5; font-size:14px; }
+#dispatchQueue button { width:auto; min-height:44px; background:#224059; color:#95eee1; padding:8px 12px; }
+#dispatchQueue > button { float:right; }
+#dispatchQueue > div > div { display:grid; grid-template-columns:1fr auto; align-items:center; gap:10px; border-top:1px solid #334c65; }
+#dispatchQueue a { padding:14px 0; color:#e2efff; line-height:1.5; }
+#dispatchQueue small { display:block; color:#ffd279; }
