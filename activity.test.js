@@ -59,3 +59,26 @@ test('idle polling backs off, offline resumes immediately and large edits avoid 
   assert.equal(calls[0].keepalive,false);
   assert.match(status.textContent,/Calls synced/);
 });
+
+test('a locked tab keeps edits private and resumes only for the original account',async()=>{
+  const {context,run}=workspace();
+  context.document.body={style:{},inert:true};
+  run("account.lock={remove(){}};state.jobs.push({id:'42',draft:{}})");
+  const key=run("operatorKey('operatorCall')");
+  assert.notEqual(key,run("account.user.owner='other';operatorKey('operatorCall')"));
+  run("account.user.owner='driver'");
+  let owner='other';
+  const sent=[];
+  context.fetch=async(url,opts)=>{
+    if (url==='/api/session') return Response.json({user:{owner}});
+    sent.push(opts.headers['X-Fleet-Account']);
+    return Response.json({revision:1,changes:JSON.parse(opts.body).changes});
+  };
+  await run('syncCalls()');
+  assert.deepEqual(sent,[]);
+  assert.equal(context.document.body.inert,true);
+  owner='driver';
+  await run('syncCalls()');
+  assert.equal(context.document.body.inert,false);
+  assert.deepEqual(sent,['driver']);
+});

@@ -76,8 +76,8 @@ test('Gemini receives vehicle checks and hazard limits alongside Fleet guidance'
     instructions=JSON.parse(options.body).systemInstruction.parts[0].text;
     return Response.json({error:{message:"unavailable"}},{status:503});
   });
-  await help('operator',{question:'Why does it click?'},json);
-  for (const term of ['Rapid clicks','calling 911','Never touch high-voltage','No repair','Review and send invoices'])
+  await help('operator',{question:'Why does it click?',screen:'photos'},json);
+  for (const term of ['Current app screen: photos','Rapid clicks','calling 911','Never touch high-voltage','No repair','Review and send invoices'])
     assert.ok(instructions.includes(term),term);
 });
 
@@ -124,6 +124,7 @@ test('fleet budget is shared across concurrent handlers, counts failed attempts 
 test('routine questions match locally without guessing at complex symptoms',()=>{
   const context=require('node:vm').createContext({});
   require('node:vm').runInContext(require('node:fs').readFileSync('operator-guide.js','utf8'),context);
+  assert.match(context.localHelp('How do I start a call?'),/En route/);
   assert.match(context.localHelp('How do I send an invoice?'),/Save invoice/);
   assert.match(context.localHelp('How can I send photos to dispatch?'),/odometer/);
   assert.equal(context.localHelp('How do I send an invoice after a failed email?'),'');

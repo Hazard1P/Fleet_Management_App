@@ -1,9 +1,25 @@
 // Account mode keeps call data in memory and uses a server-only session cookie.
 const account = {user:null, clientId:'', revision:0, base:new Map(), busy:false, blocked:false};
+function operatorKey(name) {
+  return 'fleet.'+(account.user?.owner || 'local')+'.'+name;
+}
 function accountStatus(text) {
   document.querySelector('#accountStatus').textContent = text;
   const activity=document.querySelector('#callActivity');
   if (activity) activity.textContent=text;
+}
+
+function lockWorkspace() {
+  // Keep unsaved work in memory but conceal it until the same operator returns.
+  document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
+  document.body.inert=true;
+  document.body.style.visibility='hidden';
+  const lock=document.createElement('div');
+  lock.textContent='Workspace locked. Sign in to the original account in another tab to resume saving.';
+  lock.style.cssText='position:fixed;inset:0;background:#11283e;color:white;padding:3rem;visibility:visible;z-index:2147483647';
+  document.body.append(lock);
+  if (account.lock) account.lock.remove();
+  account.lock=lock;
 }
 
 function watchCalls() {
@@ -90,12 +106,22 @@ function syncCalls() {
 }
 
 async function syncBatch() {
-  if (!account.user || account.busy || account.blocked) return;
+  if (!account.user || account.busy || (account.blocked && !account.lock)) return;
   account.busy = true;
   account.lastCheck=Date.now();
   const changes = pendingCalls().slice(0,50);
   const sent = new Map(changes.map(({call}) => [call.id,JSON.stringify(call)]));
   try {
+    if (account.lock) {
+      const lock=account.lock;
+      const session=await api('session');
+      if (session.user?.owner!==account.user.owner || lock!==account.lock) return;
+      lock.remove();
+      account.lock=null;
+      document.body.inert=false;
+      document.body.style.visibility='';
+    }
+    if (account.blocked) return;
     const result = await api('calls?since=' + account.revision, changes.length ? {changes} : null);
     const remote = [];
     const current = new Map(state.jobs.map(call => [call.id,call]));
@@ -124,7 +150,7 @@ async function syncBatch() {
       accountStatus('Another device changed a call. Resolve the conflict before leaving.');
     } else if (error.status === 401) {
       if (!pendingCalls().length) location.reload();
-      else accountStatus('Session ended. Sign in to the same account in a new tab to resume saving.');
+      else lockWorkspace();
     } else accountStatus('Sync unavailable. Keep this page open while retrying.');
   } finally { account.busy = false; }
 }
@@ -204,6 +230,7 @@ async function startWorkspace() {
         google.accounts.id.initialize({client_id:account.clientId, callback:async ({credential}) => {
           try {
             await api('login',{credential,remember:remember.checked});
+            try { localStorage.setItem('fleetLogin',String(Date.now())); } catch {}
             location.reload();
           } catch (error) { accountStatus(loginFailure(error)); }
         }});
@@ -221,14 +248,20 @@ async function startWorkspace() {
       if (pendingCalls().length) return accountStatus('Wait for calls to sync before signing out.');
       try {
         await api('logout',{});
-        sessionStorage.removeItem('operatorCall');
+        try {
+          sessionStorage.removeItem(operatorKey('operatorCall'));
+          sessionStorage.removeItem(operatorKey('focusOdometer'));
+          localStorage.setItem('fleetLogout',String(Date.now()));
+        } catch { /* The server already cleared the session. */ }
         window.google?.accounts.id?.disableAutoSelect();
-        localStorage.setItem('fleetLogout',String(Date.now()));
         location.reload();
       } catch { accountStatus('Sign out failed. Try again.'); }
     };
     window.addEventListener('storage', e => {
-      if (e.key === 'fleetLogout' && !pendingCalls().length) location.reload();
+      if (!['fleetLogout','fleetLogin'].includes(e.key)) return;
+      if (!pendingCalls().length && (typeof photoUploads==='undefined' || !photoUploads.size)) return location.reload();
+      lockWorkspace();
+      syncCalls();
     });
     window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
     window.addEventListener('beforeunload', e => {
@@ -430,7 +463,7 @@ function wireOperatorTools() {
     </div>
     <form><div class="helpEntry"><textarea id="helpQuestion" aria-label="Ask Gemini" aria-describedby="helpPrivacy" rows="1" maxlength="800" required></textarea>
       <button aria-label="Send question">↑</button></div>
-      <small id="helpPrivacy">Routine answers stay local. Other questions and up to 3 prior AI exchanges go to Google. Omit private details. Verify AI advice.</small>
+      <small id="helpPrivacy">Routine answers stay local. Google receives other questions, the screen name and up to 3 prior AI exchanges. Omit private details. Verify AI advice.</small>
     </form>`;
   document.body.append(dialog);
   const find=selector=>dialog.querySelector(selector);
@@ -440,17 +473,20 @@ function wireOperatorTools() {
   const review=find('#callReview');
   const reviewTitle=review.querySelector('summary');
   const reviewList=review.querySelector('div');
-  const workflow=document.querySelector('#workflowHelp');
-  const reviewTarget=()=>{
-    if (workflow?.parentElement.dataset.screen==='shift')
-      return workflow.hidden ? null : state.jobs.find(job=>job.id===workflow.dataset.call);
-    return document.querySelector('#clock') ? getInvoiceJob() : driverQueue(state.jobs).focus;
-  };
+  const screen=()=>document.querySelector('.workspace')?.dataset.screen;
   function refreshReview() {
-    const job=reviewTarget();
+    const stage=screen();
+    const selected=document.querySelector('#clock') ? getInvoiceJob() : driverQueue(state.jobs).focus;
+    const hint=stage ? workflowHint(stage,selected,state.jobs,account.photoProgress) : null;
+    const job=stage==='shift' ? hint?.job : selected;
     review.hidden=!job;
     if (!job) return;
     reviewTitle.textContent='Review '+job.provider+' #'+(job.dispatchNumber || job.id);
+    if (hint) {
+      const next=document.createElement('span');
+      next.textContent=hint.text;
+      reviewTitle.append(next);
+    }
     if (!review.open) return;
     reviewList.replaceChildren();
     const intro=document.createElement('small');
@@ -468,18 +504,12 @@ function wireOperatorTools() {
       reviewList.append(link);
       return description;
     }
-    const stage=workflow?.parentElement.dataset.screen;
-    if (stage==='shift') row('shift',workflow.querySelector('span').textContent);
+    if (stage==='shift') row('shift','Review pending invoices');
     const items=operatorReview(job);
     items.push(['photos','Checking saved photos…']);
     items.sort(([a],[b])=>Number(b===stage)-Number(a===stage));
     const entries=new Map(items.map(([step,text])=>[step,row(step,text)]));
     const photos=entries.get('photos');
-    if (stage==='call' && !workflow.hidden) {
-      const tip=document.createElement('p');
-      tip.textContent=workflow.querySelector('span').textContent;
-      intro.after(tip);
-    }
     api('photos',{action:'inventory',id:job.id}).then(result=>{
       photos.textContent=reviewPhotos(job,result.photos);
     }).catch(()=>{photos.textContent='Could not check saved photos. Open Photos to retry.';});
@@ -554,11 +584,6 @@ function wireOperatorTools() {
     refreshChat();
     body.scrollTop=pending || !status.hidden ? body.scrollHeight : chat.lastElementChild?.lastElementChild.offsetTop-12 || 0;
   };
-  if (workflow) workflow.onclick=()=>{
-    launch.click();
-    review.open=true;
-    body.scrollTop=0;
-  };
   find('#closeHelp').onclick=()=>dialog.close();
   clear.onclick=()=>{
     history.length=0;
@@ -588,17 +613,9 @@ function wireOperatorTools() {
     event.preventDefault();
     const question=field.value.trim();
     if (!question || pending) return;
-    if (workflow && !workflow.hidden && /^(what('s| is) next|what (do|should) i do next)\??$/i.test(question)) {
-      field.value='';
-      refreshChat();
-      refreshReview();
-      review.open=true;
-      body.scrollTop=0;
-      return;
-    }
     const forceAI=question===escalation;
     escalation='';
-    if (!forceAI && /^(review (my |this |current )?call|what('s| is) missing( on (my|this) call)?)\??$/i.test(question)) {
+    if (!forceAI && /^(what('s| is) next|what (do|should) i do next|review (my |this |current )?call|what('s| is) missing( on (my|this) call)?)\??$/i.test(question)) {
       refreshReview();
       if (!review.hidden) {
         field.value='';
@@ -622,7 +639,8 @@ function wireOperatorTools() {
     refreshChat();
     body.scrollTop=body.scrollHeight;
     try {
-      const {answer}=local ? {answer:local} : await api('help',{question,history});
+      const {answer}=local ? {answer:local} : await api('help',{question,history,screen:screen()});
+      if (typeof answer!=='string' || !answer.trim()) throw Error('Empty reply');
       if (!local) history.push({question,answer:answer.slice(0,4000)});
       if (history.length>3) history.shift();
       if (chat.childElementCount>6) chat.firstElementChild.remove();
@@ -657,6 +675,8 @@ function wireOperatorTools() {
         error.reason==='HELP_DAILY'?'Daily AI limit reached. App guides and call review are still available.':
         error.status===429?'Request limit reached. Try again in a minute.':
         'No reply. Check your connection and sign-in, then resend your question.';
+      const topic={photos:'photos',billing:'charges',invoice:'invoice',shift:'shift',call:'service'}[screen()];
+      if (topic) status.textContent+='\n'+operatorGuide[topic][1];
     } finally {
       pending=clear.disabled=field.readOnly=false;
       refreshChat();

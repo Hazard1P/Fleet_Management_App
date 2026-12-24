@@ -182,6 +182,7 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
         return json(200);
       }
       if (path === '/api/logout' && post) {
+        if (user && req.headers['x-fleet-account']!==user.owner) return json(401);
         await store.logout(token);
         res.setHeader('Set-Cookie',cookie('',0));
         return json(200);

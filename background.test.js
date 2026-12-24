@@ -225,6 +225,9 @@ test('scheduled agency replay recovers missed ICBC and RCMP dispatches and resum
   assert.match(queries[0],/RCMP.*ICBC.*from:dispatch@rustystowingltd.com/);
   assert.ok(Number(queries[0].match(/after:(\d+)/)[1])<=checkpoint-86000);
   assert.ok(queries[1].includes('after:'+checkpoint+' '));
+  grant.nextRecovery=checkpoint;
+  await poll({boxes,allowed:[user.email],notify:async(_,items)=>alerts.push(...items)},{owner:user.owner,checkpoint});
+  assert.ok(Number(queries[2].match(/after:(\d+)/)[1])<=checkpoint-86000);
   assert.deepEqual(alerts.map(j=>j.provider).sort(),['ICBC','RCMP']);
   assert.ok(calls.every(j=>j.status==='Received'));
 });

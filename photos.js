@@ -122,7 +122,6 @@ function showPhotos(job) {
     const missing = slots.find(slot=>!photos.has(slot));
     const remaining=unsent().length;
     account.photoProgress={id,remaining,missing:photoSlots[missing]};
-    updateWorkflowHelp();
     if (step) step.title=remaining+' saved photos awaiting email';
     send.hidden=!remaining;
     send.textContent='Review & send '+remaining+' to dispatch';
@@ -262,7 +261,6 @@ function showPhotos(job) {
       step.textContent='Loading';
     }
     account.photoProgress=null;
-    updateWorkflowHelp();
     notice.textContent='Loading photos…';
     count.textContent='Vehicle photos';
     grid.replaceChildren();
@@ -278,7 +276,6 @@ function showPhotos(job) {
     } catch (error) {
       if (!active()) return;
       account.photoProgress={id,error:true};
-      updateWorkflowHelp();
       if (step) step.textContent='Retry';
       notice.textContent=problem(error);
     }
@@ -322,7 +319,7 @@ function showMileage(job) {
   panel.querySelector('a').hidden=!account.user;
   panel.querySelector('a').onclick=e=>{
     const tile=document.querySelector('[data-slot="odometer"]');
-    if (tile && document.querySelector('.steps')) sessionStorage.setItem('focusOdometer','yes');
+    if (tile && document.querySelector('.steps')) sessionStorage.setItem(operatorKey('focusOdometer'),'yes');
     else if (tile) { e.preventDefault(); tile.scrollIntoView({block:'center'}); }
   };
   update(false);

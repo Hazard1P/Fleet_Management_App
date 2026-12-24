@@ -396,7 +396,8 @@ function drawClock() {
   }
   for (const button of buttons.children) button.setAttribute('aria-pressed', String(button.disabled));
   function action(text,target) {
-    const button=createElement('button',{className:'milestone',textContent:text});
+    const primary=target==='Delivered' || (target==='Vehicle picked up' && Boolean(job.destination?.trim()));
+    const button=createElement('button',{className:primary?'milestone':'secondary',textContent:text});
     button.onclick=()=>{
       if (target==='Completed' || target==='Delivered') return finishCallDialog(job,target);
       if (!confirm(text+' for call '+(job.dispatchNumber || job.id)+'?')) return;

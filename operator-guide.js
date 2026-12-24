@@ -10,6 +10,7 @@ const vehicleGuide = {
 };
 const operatorGuide = {
   ...vehicleGuide,
+  service:['Work through a call','Confirm the pickup, then choose Start · En route. When safely parked, choose On location · Start service. Record standby or recovery as it happens. Choose Vehicle picked up for a tow or Complete service · No tow for roadside work. Review charges before invoicing.'],
   missing:['Find a missing call','Open My call and expand the call list. Check the signed-in Gmail account, then choose Check last 24 hours. Enter the call number and use Search Gmail for this call number if offered.'],
   change:['Dispatch changed my job','Tap Review on the alert. Check Call emails for the latest instructions. Reviewing a new call leaves the previous timer running. Confirm the change with dispatch before ending work on the original call.'],
   time:['Correct a call time','On Call, open Call history and time corrections. Check the affected interval and correct the times. Review Charges again before saving the invoice.'],
@@ -29,6 +30,8 @@ function localHelp(question) {
   const text=question.toLowerCase().trim().replace(/[?.!]+$/,'').replace(/\s+/g,' ')
     .replace(/^(how (do|can|should) i |how to |help me with this topic — )/,'');
   const aliases=[
+    ['service',/^(start|complete|work through) (a |my |the )?(call|tow|service call)$/],
+    ['change',/^(dispatch changed my call|my call changed|my call was reassigned)$/],
     ['missing',/^(find (a |my )?missing call|my call is missing|missing call)$/],
     ['invoice',/^(send|save|email) (an? |my |the )?invoice$/],
     ['photos',/^send (my |the |vehicle )?photos( to dispatch)?$/],

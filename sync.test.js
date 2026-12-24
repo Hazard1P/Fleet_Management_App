@@ -24,6 +24,7 @@ async function testSync(t,store) {
   assert.equal((await request('calls')).status,401);
   assert.equal(await login('invalid'),undefined);
   const alice=await login(aliceId), bob=await login('bob');
+  assert.equal((await request('logout',bob,aliceId,{})).status,401);
   const shift={date:'2026-12-22',start:'20:00',end:'04:00'};
   assert.equal((await request('schedule',alice,aliceId,{...shift,version:0})).status,200);
   assert.deepEqual(await (await request('schedule',alice)).json(),{version:1,shifts:[shift]});

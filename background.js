@@ -80,11 +80,12 @@ async function poll(config,row) {
     if (tokens.refresh_token) grant.refresh = tokens.refresh_token;
     const read = path=>gmail(tokens.access_token,path);
     const until = grant.until || Math.floor(Date.now()/1000);
-    // Replay the last day once for connected accounts after the agency parser upgrade.
+    // Recheck delayed or newly indexed dispatches twice daily, including after upgrades.
     // Keep a fixed lower bound for every page of that replay.
-    if (!grant.page && !grant.partialDispatchScan) {
+    if (!grant.page && (!grant.partialDispatchScan || until >= (grant.nextRecovery || 0))) {
       grant.agencyAfter=Math.min(Number(row.checkpoint),until-86400);
       grant.partialDispatchScan=true;
+      grant.nextRecovery=until+12*3600;
     }
     const params = new URLSearchParams({maxResults:'20',
       q:dispatchQuery+' after:'+(grant.agencyAfter ?? row.checkpoint)+' before:'+until});

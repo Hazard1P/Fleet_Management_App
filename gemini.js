@@ -61,8 +61,10 @@ function createHelp(env=process.env,store) {
         apiKey:env.GEMINI_API_KEY,vertexai:false,
         httpOptions:{timeout:20000,retryOptions:{attempts:1}}
       });
+      const screen=['call','photos','billing','invoice','shift'].includes(body.screen) ? body.screen : '';
+      const instructions=screen ? guidance+'\nCurrent app screen: '+screen+'. Start with the next relevant control on that screen. For record-specific checks, suggest Review in the assistant.' : guidance;
       const response=await client.models.generateContent({
-        model,contents,config:{systemInstruction:guidance,maxOutputTokens:1024,
+        model,contents,config:{systemInstruction:instructions,maxOutputTokens:1024,
           ...(model==='gemini-2.5-flash' ? {thinkingConfig:{thinkingBudget:0}} : {})}
       });
       const candidate=response.candidates?.[0];

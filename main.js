@@ -630,7 +630,7 @@ function selectCall(id) {
   }
   state.invoiceJobId = id;
   if (id && document.querySelector('#clock') && location.hash && location.hash!=='#call')
-    sessionStorage.setItem('operatorCall',id);
+    sessionStorage.setItem(operatorKey('operatorCall'),id);
   const job = getInvoiceJob();
   if (job) {
     state.provider = job.provider;
@@ -897,16 +897,15 @@ function showCallScreen(scroll=false) {
   const current=links.find(link=>link.hash===location.hash && !link.hidden &&
     (getInvoiceJob() || link.hash==='#shift')) || links[0];
   steps.parentElement.dataset.screen=current.hash.slice(1);
-  updateWorkflowHelp();
-  if (current.hash!=='#call' && state.invoiceJobId) sessionStorage.setItem('operatorCall',state.invoiceJobId);
+  if (current.hash!=='#call' && state.invoiceJobId) sessionStorage.setItem(operatorKey('operatorCall'),state.invoiceJobId);
   for (const link of links) {
     if (link===current) link.setAttribute('aria-current','step');
     else link.removeAttribute('aria-current');
   }
   if (scroll) {
     steps.scrollIntoView({block:'start'});
-    if (current.hash==='#photos' && sessionStorage.getItem('focusOdometer')) {
-      sessionStorage.removeItem('focusOdometer');
+    if (current.hash==='#photos' && sessionStorage.getItem(operatorKey('focusOdometer'))) {
+      sessionStorage.removeItem(operatorKey('focusOdometer'));
       document.querySelector('[data-slot="odometer"]')?.scrollIntoView({block:'center'});
     }
   }
@@ -1050,7 +1049,7 @@ function init() {
   if (!account.user) hydrateState();
   const onCalls=document.querySelector('#clock');
   const requested=new URLSearchParams(location.search).get('call') ||
-    (onCalls && location.hash && location.hash!=='#call' && sessionStorage.getItem('operatorCall'));
+    (onCalls && location.hash && location.hash!=='#call' && sessionStorage.getItem(operatorKey('operatorCall')));
   if (requested && state.jobs.some(j=>j.id===requested)) state.invoiceJobId=requested;
   else if (onCalls) state.invoiceJobId=preferredCall(state.jobs)?.id || null;
   selectCall(state.invoiceJobId);
@@ -1153,7 +1152,6 @@ function renderShift() {
   }
   const ready=rows.filter(r=>!r.problem);
   renderPaymentSummary(rows);
-  updateWorkflowHelp();
   panel.querySelector('.shift-total').textContent=rows.length ?
     ready.length+' of '+rows.length+' ready · '+formatCurrency(ready.reduce((sum,r)=>sum+r.total,0))+' CAD'+(held.length?' · '+held.length+' on hold':'') : held.length ? 'Invoices on hold · Review above' : 'No pending shift invoices';
   const finish=panel.querySelector(':scope > button');
@@ -1436,15 +1434,4 @@ function workflowHint(step,job,jobs,photos) {
   const text=step==='billing' && charges ? charges[1] || charges[0] :
     review.get('invoice')?.split('\n')[0] || charges?.[0];
   return text ? {job,text} : null;
-}
-
-function updateWorkflowHelp() {
-  const button=document.querySelector('#workflowHelp');
-  if (!button || !account.user) return;
-  const step=button.parentElement.dataset.screen;
-  const hint=workflowHint(step,getInvoiceJob(),state.jobs,account.photoProgress);
-  button.hidden=!hint;
-  if (!hint) return;
-  button.dataset.call=hint.job.id;
-  button.querySelector('span').textContent='#'+(hint.job.dispatchNumber || hint.job.id)+' · '+hint.text;
 }
