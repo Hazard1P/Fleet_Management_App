@@ -570,3 +570,16 @@ test('ICBC keeps recorded work on hold without blocking other shift invoices',()
   assert.equal(run('shiftRows([held,other]).map(row=>row.job.id).join()'),'002');
   assert.equal(run('driverQueue([held,other]).focus.id'),'002');
 });
+
+test('RCMP and Jon’s queue behind active work and ahead of unfinished billing',()=>{
+  const run=app();
+  run(`const working={id:'1',provider:'Sykes',received:1,status:'En route',events:[{phase:'En route',at:1}]};
+    const police={id:'2',provider:'RCMP',received:3,status:'Received'};
+    const jon={id:'3',provider:"Jon's",received:2,status:'Received'};
+    const jobs=[working,police,jon]`);
+  assert.equal(run('preferredCall(jobs).id'),'1');
+  assert.equal(run("working.status='Delivered';preferredCall(jobs).id"),'2');
+  assert.equal(run("police.status='Completed';preferredCall(jobs).id"),'3');
+  assert.equal(run('[police,jon].every(ratesPending)'),true);
+  assert.match(run('pendingRateMessage(jon)'),/Jon's rates pending/);
+});

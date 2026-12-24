@@ -145,7 +145,7 @@ function showBilling(job, lines) {
   const held=ratesPending(job);
   document.querySelector('#billing').classList.toggle('rates-pending',held);
   panel.classList.toggle('rates-pending',held);
-  panel.querySelector('#billingState').textContent = held ? pendingRateMessage : guidance[progress.next];
+  panel.querySelector('#billingState').textContent = held ? pendingRateMessage(job) : guidance[progress.next];
 }
 
 // Keep the call being viewed local to this tab when the other workspace saves.

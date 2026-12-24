@@ -8,6 +8,8 @@ function sheet(rows) {
 
 const defaultRates = {
   ICBC: [],
+  RCMP: [],
+  "Jon's": [],
   // Schedule A, November 1 2026, PDF page 3
   BCAA: sheet([
     ['T · Tow incl. 5 km and 30 min on scene', 53.58],
@@ -91,9 +93,11 @@ const defaultRates = {
 };
 
 function ratesPending(job) {
-  return job?.provider==='ICBC' && !defaultRates.ICBC.length;
+  return defaultRates[job?.provider]?.length===0;
 }
-const pendingRateMessage='ICBC rates pending · Keep recording time, mileage and photos. Billing is on hold.';
+function pendingRateMessage(job) {
+  return job.provider+' rates pending · Keep recording time, mileage and photos. Billing is on hold.';
+}
 
 if (typeof module !== 'undefined') module.exports = {defaultRates};
 

@@ -152,7 +152,7 @@ function nextHourlyQuantity(hours,delta) {
 
 function renderRateTable() {
   const guidance = document.querySelector('#guidance');
-  if (guidance) guidance.textContent = ratesPending(state) ? pendingRateMessage : ({
+  if (guidance) guidance.textContent = ratesPending(state) ? pendingRateMessage(state) : ({
     BCAA: 'Schedule A · Nov 1, 2026 · Richmond incl. Sea Island. Enter only one-way km beyond 5. Cash calls use retail less 10% separately.',
     Sykes: 'Use curb weight. Enter km beyond 5. Start at Lansdowne Mall west of 5 Rd, otherwise the yard to the east.',
     PDG: 'Km start at Lansdowne. Enter only km beyond 3.',
@@ -382,7 +382,7 @@ function renderSummary() {
     container.innerHTML = '';
 
     if (!lines.length) {
-      container.textContent = ratesPending(getInvoiceJob()) ? 'Awaiting ICBC rates' : 'No charges selected';
+      container.textContent = ratesPending(getInvoiceJob()) ? 'Awaiting '+state.provider+' rates' : 'No charges selected';
       return;
     }
 
@@ -696,7 +696,7 @@ function attachChargesToJob() {
   const job = state.jobs.find((j) => j.id === jobId);
   if (!job) return;
   if (job.id !== state.invoiceJobId || state.provider !== job.provider) return;
-  if (ratesPending(job)) return alert(pendingRateMessage);
+  if (ratesPending(job)) return alert(pendingRateMessage(job));
   if (!completedCall(job)) return alert('Finish the call before saving an invoice.');
   if (job.status==='Historical' && !confirm('Confirm this historical job was completed and the selected rates apply on the service date.')) return;
   if (job.events?.length && job.events.at(-1).phase !== 'Stop')
@@ -992,7 +992,7 @@ function renderShift() {
   for (const job of held) {
     const row=createElement('article');
     row.append(createElement('a',{href:'operations.html?call='+encodeURIComponent(job.id)+'#call',
-      textContent:'ICBC · #'+job.id+' · Awaiting rates →'}));
+      textContent:job.provider+' · #'+job.id+' · Awaiting rates →'}));
     list.append(row);
   }
   for (const {job,lines,total,to,problem} of rows) {
@@ -1025,17 +1025,27 @@ function renderShift() {
     row.append(paymentEditor(job));
     list.append(row);
   }
-  const next=driverQueue(state.jobs).active[0];
+  const {active,focus}=driverQueue(state.jobs);
+  const next=active.length ? focus : null;
+  const upcoming=document.querySelector('#upcomingCall');
+  const waiting=next?.id===state.invoiceJobId ? active.find(call=>call.id!==state.invoiceJobId) : next;
+  if (upcoming) {
+    upcoming.hidden=!waiting;
+    if (waiting) {
+      upcoming.href='operations.html?call='+encodeURIComponent(waiting.id)+'#call';
+      upcoming.textContent='Next call · '+waiting.provider+' #'+waiting.id+' →';
+    }
+  }
   const link=panel.querySelector('#nextCall');
   link.hidden=!next;
   if (next) {
-    link.textContent='Next active call · #'+next.id+' →';
+    link.textContent='Next active call · '+next.provider+' #'+next.id+' →';
     link.href='operations.html?call='+encodeURIComponent(next.id)+'#call';
   }
   const ready=rows.filter(r=>!r.problem);
   renderPaymentSummary(rows);
   panel.querySelector('.shift-total').textContent=rows.length ?
-    ready.length+' of '+rows.length+' ready · '+formatCurrency(ready.reduce((sum,r)=>sum+r.total,0))+' CAD' : held.length ? 'ICBC invoices on hold' : 'No pending shift invoices';
+    ready.length+' of '+rows.length+' ready · '+formatCurrency(ready.reduce((sum,r)=>sum+r.total,0))+' CAD' : held.length ? 'Invoices on hold · Awaiting rates' : 'No pending shift invoices';
   const finish=panel.querySelector(':scope > button');
   finish.disabled=!account.user || invoiceSending || !ready.length || ready.length!==rows.length;
   finish.onclick=()=>finishShift(panel.querySelector('output'));

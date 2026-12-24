@@ -192,3 +192,20 @@ test('ICBC dispatches retain original email, leading zeros and vehicle when the 
     assert.equal(reconcileMail([source],created,1000).created.length,0);
   }
 });
+
+test('RCMP and Jon’s dispatches match the header or billing name, never a pickup landmark',()=>{
+  for (const [name,provider] of [['RCMP','RCMP'],['R.C.M.P.','RCMP'],['Royal Canadian Mounted Police','RCMP'],
+    ["Jon's Towing","Jon's"],['JON’S',"Jon's"],['JONS',"Jon's"]]) {
+    for (const source of ['header','billing']) {
+      const body='111 00042 TOW '+(source==='header'?name:'')+'::Vehicle Info:Test / VIN123::Pickup at Main::Bill to - '+(source==='billing'?name:'');
+      const item=dispatchSource(mail('m',body,1000),'m');
+      const [job]=reconcileMail([item],[],1000).created;
+      assert.equal(job.provider,provider);
+      assert.equal(job.id,'00042');
+      assert.equal(job.originalFrom,from);
+      assert.equal(job.status,'Received');
+      assert.equal(reconcileMail([item],[job],1000).created.length,0);
+    }
+  }
+  assert.equal(dispatchSource(mail('n',text.replace('North',"RCMP near Jon's"),1000),'n').data.provider,'Sykes');
+});
