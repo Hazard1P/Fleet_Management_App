@@ -54,6 +54,8 @@ For call photos, run [photos.sql](photos.sql) once in Supabase SQL Editor after 
 
 ### Operator alerts and optional Gemini help
 
+Gemini uses Google’s official JavaScript SDK (`@google/genai`) on the server. The normal dependency install includes it. Existing deployments use the same environment variables.
+
 Signed-in pages show unacknowledged active dispatches from the past 24 hours after Gmail import or call sync. Review opens the specific call. Check **Call emails** for revised instructions. **Got it** dismisses that arrival for this account on this browser. A newer linked email can alert again. Confirm any cancellation with dispatch and stop the previous timer when appropriate. These are in-app alerts. A closed app displays pending changes on return.
 
 1. Create a project key in [Google AI Studio](https://aistudio.google.com/apikey). Restrict it to the Generative Language API and configure project quotas. Confirm the fleet account allowlist before enabling paid access.

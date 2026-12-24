@@ -10,6 +10,7 @@
     "check-db": "node --env-file-if-exists=.env check-db.js"
   },
   "dependencies": {
+    "@google/genai": "3.12.0",
     "@zxing/library": "0.23.0",
     "google-auth-library": "^10.9.1",
     "pg": "^8.23.1"
