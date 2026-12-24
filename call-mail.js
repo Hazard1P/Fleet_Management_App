@@ -14,7 +14,7 @@ function wireCallMail() {
   const feedback=form.querySelector('output');
   const messages=new Map();
   let manual,background=false,key,revision=0,busy=false,cursor;
-  const identity=job=>JSON.stringify([job?.id,job?.dispatchNumber,job?.provider,job?.mailIds,job?.messageId,job?.mailThreadIds,job?.originalFrom,job?.mailFrom]);
+  const identity=job=>JSON.stringify([job?.id,job?.dispatchNumber,job?.provider,job?.originalMessageId,job?.originalThreadId,job?.mailIds,job?.messageId,job?.mailThreadIds,job?.originalFrom,job?.mailFrom]);
   const connected=()=>Boolean(manual || background);
   connect.onclick=()=>document.querySelector('#scan, #connect')?.click();
 
@@ -74,7 +74,7 @@ function wireCallMail() {
     connect.hidden=connected();
     status.textContent=connected() ? '' : 'Connect the signed-in Gmail account to read replies.';
     const to=invoiceRecipient(job);
-    form.hidden=!connected() || !to || !(job?.mailIds?.[0] || job?.messageId);
+    form.hidden=!connected() || !to || !(job?.originalMessageId || job?.mailIds?.[0] || job?.messageId);
     form.querySelector('label').firstChild.textContent='Reply to original call · '+to;
     if (draft.dataset.id!==job?.id) draft.value='';
     draft.dataset.id=job?.id || '';

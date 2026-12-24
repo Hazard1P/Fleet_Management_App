@@ -11,7 +11,7 @@ const callMail = (() => {
 
   function messages(job,thread) {
     const number=job.dispatchNumber || job.id;
-    const anchors = new Set([job.messageId,...(job.mailIds || [])].filter(Boolean));
+    const anchors = new Set([job.originalMessageId,job.messageId,...(job.mailIds || [])].filter(Boolean));
     const participants = new Set(['dispatch@rustystowingltd.com',address(job).toLowerCase()]);
     const rows = [];
     let linked=false, mixed=false;
@@ -59,8 +59,8 @@ const callMail = (() => {
   async function page(job,read,cursor) {
     const temporary=/^TEMP-[a-zA-Z0-9_-]+$/.test(job.id);
     if (!temporary && !/^\d{1,32}$/.test(job.id)) return {messages:[]};
-    const threads = [...new Set((job.mailThreadIds || []).filter(valid))];
-    const sourceId = job.mailIds?.[0] || job.messageId;
+    const threads = [...new Set([job.originalThreadId,...(job.mailThreadIds || [])].filter(valid))];
+    const sourceId = job.originalMessageId || job.mailIds?.[0] || job.messageId;
     if (!threads.length && valid(sourceId)) {
       const original = await read('messages/'+sourceId+'?format=minimal');
       if (valid(original?.threadId)) threads.push(original.threadId);

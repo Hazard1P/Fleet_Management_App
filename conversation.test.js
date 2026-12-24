@@ -344,6 +344,8 @@ test('numbered follow-up retains the temporary call, original reply source and w
   const {created,updated:[linked]}=reconcileMail([later],[active],2100);
   assert.equal(created.length,0);
   assert.equal(linked.id,'TEMP-tmp');
+  assert.equal(linked.originalMessageId,'tmp');
+  assert.equal(linked.originalThreadId,'t1');
   assert.equal(linked.dispatchNumber,'00045');
   assert.equal(linked.destination,'Shop');
   for (const key of ['received','events','notes','draft','status']) assert.deepEqual(linked[key],active[key]);

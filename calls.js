@@ -184,12 +184,12 @@ async function sendProgress(job,automatic) {
   if (job.id.startsWith('TEMP-') && !job.dispatchNumber) return;
   const attempt=job.id+':'+key;
   const to=invoiceRecipient(job);
-  const source=job.mailIds?.[0] || job.messageId;
+  const source=job.originalMessageId || job.mailIds?.[0] || job.messageId;
   if (!account.user || !to || !source || job.statusEmails?.[key] || sendingUpdates.has(attempt)) return;
   const invoice=completedCall(job) ? tonksInvoice(job) : '';
   const current=()=>getInvoiceJob()===job && milestone(job).key===key &&
     (!completedCall(job) || invoice===tonksInvoice(job)) &&
-    invoiceRecipient(job)===to && (job.mailIds?.[0] || job.messageId)===source &&
+    invoiceRecipient(job)===to && (job.originalMessageId || job.mailIds?.[0] || job.messageId)===source &&
     !job.statusEmails?.[key];
   if (!current()) return;
   const body=['Tonks Towing · Call '+(job.dispatchNumber || job.id),label+' · '+new Date(at).toLocaleString('en-CA',
@@ -227,7 +227,7 @@ function updateButton(job) {
   const wrap=createElement('div',{className:'status-email'});
   const sent=job.statusEmails?.[key];
   const to=invoiceRecipient(job);
-  if (!account.user || !to || !(job.mailIds?.length || job.messageId)) {
+  if (!account.user || !to || !(job.originalMessageId || job.mailIds?.length || job.messageId)) {
     wrap.append(createElement('small',{textContent:'Original Gmail message required for updates.'}));
     return wrap;
   }

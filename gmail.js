@@ -118,6 +118,8 @@ function saveDispatch(jobs, data, source, now = Date.now()) {
   if (source) {
     if (!job.originalFrom && !(job.mailIds?.length > 1)) job.originalFrom = job.messageId ? job.mailFrom : source.mailFrom;
     job.mailIds = [...new Set([...(job.mailIds || []),job.messageId,source.messageId].filter(Boolean))];
+    job.originalMessageId ||= job.mailIds[0];
+    if (source.messageId===job.originalMessageId && source.threadId) job.originalThreadId ||= source.threadId;
     job.messageId = source.messageId;
     job.mailAt = source.received;
     job.mailFrom = source.mailFrom;
@@ -305,11 +307,11 @@ function sendOperatorInvoice(job) {
 
 // Gmail's message resource ID, thread ID and RFC Message-ID serve different purposes.
 async function callReply(job,read,body,originalSender=false) {
-  const sourceId = job.mailIds?.[0] || job.messageId;
+  const sourceId = job.originalMessageId || job.mailIds?.[0] || job.messageId;
   if (!sourceId || !/^[a-zA-Z0-9_-]+$/.test(sourceId)) throw Error('No original Gmail message linked. Nothing sent.');
   const mail = await read('messages/'+sourceId+'?format=full');
   const invalid = () => Error('Cannot verify the original call email. Nothing sent.');
-  if (mail.id!==sourceId || !mail.threadId || !mail.payload?.headers) throw invalid();
+  if (mail?.id!==sourceId || (job.originalThreadId && mail.threadId!==job.originalThreadId) || !mail.threadId || !mail.payload?.headers) throw invalid();
   const header = name=>{
     const matches = mail.payload.headers.filter(h=>h.name.toLowerCase()===name);
     if (matches.length>1) throw invalid();

@@ -1087,7 +1087,7 @@ function shiftRows(jobs) {
     const problem=job.shiftSending ? 'Check Gmail Sent before retrying' :
       !job.revenue || !lines.length || invoiceChanged(job,lines) || total!==job.revenue.total ? 'Review and save invoice' :
       job.events?.at(-1)?.phase!=='Stop' ? 'Finish timing' :
-      !to || !(job.mailIds?.[0] || job.messageId) ? 'Original email missing' : '';
+      !to || !(job.originalMessageId || job.mailIds?.[0] || job.messageId) ? 'Original email missing' : '';
     return {job,lines,total,to,problem};
   });
 }
@@ -1381,7 +1381,7 @@ function operatorReview(job) {
   if (!job.payment?.invoiceNumber?.trim()) invoice.push('Tonks invoice number missing');
   if (!job.revenue) invoice.push('Invoice not saved');
   else if (invoiceChanged(job,lines) || total!==job.revenue.total) invoice.push('Draft differs from saved invoice');
-  if (!(job.mailIds?.[0] || job.messageId)) invoice.push('Original email missing');
+  if (!(job.originalMessageId || job.mailIds?.[0] || job.messageId)) invoice.push('Original email missing');
   rows.push(['invoice',invoice.join('\n') || 'Saved invoice · Review before sending']);
   return rows;
 }

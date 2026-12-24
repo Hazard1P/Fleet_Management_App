@@ -716,3 +716,18 @@ test('invoice reply fits eight lines and accounts for overflow without attachmen
   assert.doesNotMatch(raw,/PRIVATE|SECRET|attachment|multipart|attached/i);
   assert.equal(reply.payload.threadId,'original');
 });
+
+test('an explicit original dispatch survives reordered mail and rejects a different Gmail thread',async()=>{
+  const run=app();
+  const job={id:'007',provider:'Sykes',originalFrom:'dispatch@example.org',
+    originalMessageId:'first',originalThreadId:'original',mailIds:['update','first'],messageId:'update'};
+  const mail={id:'first',threadId:'original',payload:{mimeType:'text/plain',headers:[
+    {name:'From',value:job.originalFrom},{name:'Message-ID',value:'<first@example.org>'}],
+    body:{data:Buffer.from('123 007 TOW SYKES::Pickup at Main').toString('base64url')}}};
+  const reply=await run('callReply')(job,async path=>{
+    assert.equal(path,'messages/first?format=full');
+    return mail;
+  },'Invoice',true);
+  assert.equal(reply.payload.threadId,'original');
+  await assert.rejects(run('callReply')(job,async()=>({...mail,threadId:'other'}),'Invoice',true),/Nothing sent/);
+});

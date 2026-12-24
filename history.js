@@ -73,8 +73,8 @@ function reconcileMail(messages,jobs,now=Date.now()) {
         job.invoiceSent || ['Invoiced','Paid'].includes(job.invoiceStatus)) continue;
     const change={kind:m.change,at:m.received};
     if (m.data.id!==m.changedId && records.has(m.data.id)) change.replacement=m.data.id;
-    const revised={...job,originalFrom:job.originalFrom || job.mailFrom,dispatchChange:change,mailAt:m.received,messageId:m.messageId,
-      mailIds:[...new Set([...(job.mailIds || []),job.messageId,m.messageId])],
+    const revised={...job,originalMessageId:job.originalMessageId || job.mailIds?.[0] || job.messageId,originalFrom:job.originalFrom || job.mailFrom,dispatchChange:change,mailAt:m.received,messageId:m.messageId,
+      mailIds:[...new Set([job.originalMessageId,...(job.mailIds || []),job.messageId,m.messageId].filter(Boolean))],
       mailThreadIds:[...new Set([...(job.mailThreadIds || []),m.threadId].filter(Boolean))]};
     const list=result.created.includes(job)?result.created:result.updated;
     if (list.includes(job)) list[list.indexOf(job)]=revised;
@@ -90,7 +90,7 @@ function reconcileAssignments(messages, jobs, now) {
   const aliases=dispatchAliases(batch,existing);
   const claimed = new Map();
   for (const job of jobs) {
-    for (const id of [...(job.mailIds || []),job.messageId]) if (id) claimed.set(id,job.id);
+    for (const id of [job.originalMessageId,...(job.mailIds || []),job.messageId]) if (id) claimed.set(id,job.id);
   }
   const groups = new Map();
   for (const message of batch) {
@@ -107,7 +107,7 @@ function reconcileAssignments(messages, jobs, now) {
   const week = 7*86400000;
   for (const [id,byMessage] of groups) {
     const job = existing.get(id);
-    const ids = [...new Set([...(job?.mailIds || []),job?.messageId].filter(Boolean))];
+    const ids = [...new Set([job?.originalMessageId,...(job?.mailIds || []),job?.messageId].filter(Boolean))];
     const group = [...byMessage.values()].sort((a,b)=>a.received-b.received || a.messageId.localeCompare(b.messageId));
     const first = group[0], latest = group.at(-1);
     // Never join a reused call number across providers, customers, vehicles or service weeks.
@@ -132,6 +132,7 @@ function reconcileAssignments(messages, jobs, now) {
     if (!job) {
       const recent = first.received>=now-86400000;
       created.push({...data,id,provider,received:first.received,mailAt:latest.received,
+        originalMessageId:first.messageId,originalThreadId:first.threadId,
         mailFrom:latest.mailFrom,originalFrom:first.mailFrom,messageId:latest.messageId,
         mailIds:group.map(m=>m.messageId),...links,status:recent?'Received':'Historical',
         invoiceStatus:'Draft',notes:'',eta:recent?'Pending':'',draft:{}});
@@ -152,7 +153,9 @@ function reconcileAssignments(messages, jobs, now) {
     }
     // Keep a previously linked invoice source first even if an older update turns up.
     merged.mailIds = [...new Set([...ids,...group.map(m=>m.messageId)])];
-    const source = byMessage.get(merged.mailIds[0]);
+    merged.originalMessageId ||= merged.mailIds[0];
+    const source = byMessage.get(merged.originalMessageId);
+    if (source?.threadId) merged.originalThreadId ||= source.threadId;
     const original = source?.mailFrom || (ids.length===1 && job.mailFrom);
     if (!job.originalFrom && original) merged.originalFrom=original;
     if (job.messageId===latest.messageId) {

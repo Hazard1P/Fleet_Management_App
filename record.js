@@ -187,7 +187,7 @@ function showBilling(job, lines) {
   save.disabled = save.hidden = progress.next!=='save';
   const email = panel.querySelector('#emailInvoice');
   const to = invoiceRecipient(job);
-  const linked = Boolean(job.mailIds?.[0] || job.messageId);
+  const linked = Boolean(job.originalMessageId || job.mailIds?.[0] || job.messageId);
   email.hidden = !progress.saved;
   email.disabled = !!job.shiftSending || !account.user || !linked || !to || !progress.saved || !progress.complete || !lines.length || invoiceSending;
   email.textContent = job.invoiceSent ? 'Review and resend invoice' : 'Review and email invoice';
