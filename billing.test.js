@@ -693,7 +693,7 @@ test('temporary dispatches stay on billing hold until number and provider are co
   assert.equal(run("partial.id"),'TEMP-msg');
 });
 
-test('invoice reply fits eight lines and carries every charge in the attachment',async()=>{
+test('invoice reply fits eight lines and accounts for overflow without attachments',async()=>{
   const run=app();
   const job={id:'007',provider:'Sykes',mailIds:['first'],originalFrom:'team@example.org',
     payment:{invoiceNumber:'00012',slip:'PRIVATE',authorization:'SECRET'},
@@ -701,22 +701,18 @@ test('invoice reply fits eight lines and carries every charge in the attachment'
       times:[['Received','10:00']],total:120,lines:Array.from({length:12},(_,i)=>({
         label:'Charge '+i+'\nservice',amount:10,qty:1,subtotal:10}))}};
   const body=run('invoiceText')(job);
-  const full=run('invoiceDetailsText')(job);
+
   const mail={id:'first',threadId:'original',payload:{mimeType:'text/plain',headers:[
     {name:'From',value:job.originalFrom},{name:'Message-ID',value:'<first@example.org>'}],
     body:{data:Buffer.from('123 007 TOW SYKES::Pickup at Main').toString('base64url')}}};
-  const reply=await run('callReply')(job,async()=>mail,body,true,full);
+  const reply=await run('callReply')(job,async()=>mail,body,true);
   const raw=Buffer.from(reply.payload.raw,'base64url').toString();
-  const summary=raw.split('--fleet_invoice_part')[1].split('\r\n\r\n')[1].trimEnd();
+  const summary=raw.split('\r\n\r\n')[1];
   assert.equal(summary,body);
   assert.equal(summary.split('\n').length,8);
   assert.ok(summary.split('\r\n').every(row=>row.length<=56));
   assert.match(summary,/Call 007.*\r\nTonks invoice #00012\r\nTotal CAD · \$120.00/);
-  assert.match(summary,/\+9 more/);
-  const attachment=Buffer.from(raw.split('base64\r\n\r\n')[1].split('--fleet_invoice_part')[0],'base64').toString();
-  assert.equal(attachment,full);
-  assert.match(attachment,/Charge 11/);
-  assert.match(attachment,/Received · 10:00/);
-  assert.doesNotMatch(summary+attachment,/PRIVATE|SECRET/);
+  assert.match(summary,/Other charges \(4\) · \$40.00/);
+  assert.doesNotMatch(raw,/PRIVATE|SECRET|attachment|multipart|attached/i);
   assert.equal(reply.payload.threadId,'original');
 });

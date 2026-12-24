@@ -170,21 +170,12 @@ function dispatchSource(mail,id) {
 
 if (typeof module !== 'undefined') module.exports = {dispatchQuery,parseDispatch,decodeBody,dispatchSource,invoiceRecipient};
 
-function encodeEmail(to,subject,body,replyHeaders=[],attachment) {
+function encodeEmail(to,subject,body,replyHeaders=[]) {
     const encode = text => btoa(Array.from(new TextEncoder().encode(text), n => String.fromCharCode(n)).join(''));
     const encodedSubject = (subject.match(/.{1,10}/gu) || [])
       .map(chunk=>'=?UTF-8?B?' + encode(chunk) + '?=').join('\r\n ');
-    const headers=['To: ' + to, 'Subject: ' + encodedSubject, ...replyHeaders, 'MIME-Version: 1.0'];
-    const plain=['Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: 8bit', '', body];
-    const boundary='fleet_invoice_part';
-    const message = [...headers,...(attachment ? [
-      'Content-Type: multipart/mixed; boundary="'+boundary+'"','',
-      '--'+boundary,...plain,'--'+boundary,
-      'Content-Type: text/plain; charset=UTF-8',
-      'Content-Disposition: attachment; filename="Tonks-invoice.txt"',
-      'Content-Transfer-Encoding: base64','',
-      ...encode(attachment).match(/.{1,76}/g),'--'+boundary+'--',''
-    ] : plain)].join('\r\n');
+    const message = ['To: ' + to, 'Subject: ' + encodedSubject, ...replyHeaders, 'MIME-Version: 1.0',
+      'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: 8bit', '', body].join('\r\n');
     return encode(message)
       .replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
@@ -218,34 +209,39 @@ function tonksInvoice(job) {
   return number ? 'Tonks invoice #'+number : '';
 }
 
-// The dispatch reader only displays eight lines. Keep the full saved invoice
-// separate so long addresses, timestamps and extra charges never displace totals.
+// The dispatch terminal shows eight plain-text lines and cannot open files.
 function invoiceText(job) {
   const {lines,total,details}=job.revenue;
   const d=details || job;
+  const clean=value=>String(value).replace(/\s+/gu,' ').trim();
   const fit=value=>{
-    const chars=Array.from(String(value).replace(/\s+/gu,' ').trim());
-    return chars.length<=56 ? chars.join('') : chars.slice(0,55).join('')+'…';
+    const chars=Array.from(clean(value));
+    return chars.length>56 ? chars.slice(0,55).join('')+'…' : chars.join('');
   };
   const rows=['Tonks Towing · Call '+(job.dispatchNumber || job.id),tonksInvoice(job),
-    'Total CAD · '+formatCurrency(total),[d.provider,d.vehicle].filter(Boolean).join(' · ')].filter(Boolean).map(fit);
-  const slots=7-rows.length;
-  const count=Math.min(lines.length,slots);
-  for (const line of lines.slice(0,count)) rows.push(fit(formatCurrency(line.subtotal)+' · '+line.label));
-  rows.push((lines.length>count ? '+'+(lines.length-count)+' more · ' : '')+'Full invoice attached · Tonks-invoice.txt');
+    'Total CAD · '+formatCurrency(total)].filter(Boolean).map(fit);
+  const vehicle=fit([d.provider,d.vehicle].filter(Boolean).join(' · '));
+  const charges=[];
+  for (const line of lines) {
+    const qty=line.type==='percent' ? Number((100*line.amount).toFixed(4))+'% ' :
+      line.qty && line.qty!==1 ? Number(line.qty.toFixed(6))+'× ' : '';
+    const item=fit(formatCurrency(line.subtotal)+' '+qty+line.label);
+    const last=charges.at(-1);
+    if (last && last.text.length+item.length+3<=56) {
+      last.text+=' | '+item;
+      last.count++;
+    } else charges.push({text:item,count:1});
+  }
+  if (vehicle && rows.length+charges.length<8) rows.push(vehicle);
+  const available=8-rows.length;
+  const visible=charges.slice(0,charges.length>available ? available-1 : available);
+  rows.push(...visible.map(row=>row.text));
+  const count=visible.reduce((sum,row)=>sum+row.count,0);
+  if (count<lines.length) {
+    const extra=lines.slice(count).reduce((sum,line)=>sum+Math.round(line.subtotal*100),0);
+    rows.push('Other charges ('+(lines.length-count)+') · '+formatCurrency(extra/100));
+  }
   return rows.join('\r\n');
-}
-
-function invoiceDetailsText(job) {
-  const {details,lines,times,total} = job.revenue;
-  const d = details || job;
-  return ['Tonks Towing · Call ' + (job.dispatchNumber || job.id), tonksInvoice(job), 'Provider · ' + d.provider,
-    d.billTo && 'Bill to · '+d.billTo,d.reference,d.customer,d.vehicle,
-    d.location && 'Pickup · '+d.location,job.status!=='Completed' && d.destination && 'Destination · '+d.destination,
-    ...[...(times || []),...(job.revenue.milestones || [])].map(row=>row.join(' · ')),
-    ...lines.map(l=>l.label+' · '+(l.type==='percent' ? Number((100*l.amount).toFixed(4))+'%' :
-      Number(l.qty.toFixed(6))+' × '+formatCurrency(l.amount))+' = '+formatCurrency(l.subtotal)),
-    'Total CAD · '+formatCurrency(total)].filter(Boolean).join('\r\n');
 }
 
 function recordInvoiceSend(job,invoice,reply) {
@@ -268,7 +264,6 @@ function sendOperatorInvoice(job) {
   const to = invoiceRecipient(job);
   const invoice = job.revenue;
   const body = invoiceText(job);
-  const attachment=invoiceDetailsText(job);
   invoiceSending = true;
   const finish = ()=>{
     invoiceSending = false;
@@ -291,8 +286,8 @@ function sendOperatorInvoice(job) {
               {headers:{Authorization:'Bearer '+token}});
             if (!res.ok) throw Error('Cannot open the original call email. Nothing sent.');
             return res.json();
-          },body,true,attachment);
-          if (job!==getInvoiceJob() || invoice!==job.revenue || body!==invoiceText(job) || attachment!==invoiceDetailsText(job) || invoiceProblem(job) || invoiceRecipient(job)!==to)
+          },body,true);
+          if (job!==getInvoiceJob() || invoice!==job.revenue || body!==invoiceText(job) || invoiceProblem(job) || invoiceRecipient(job)!==to)
             throw Error('Call changed. Review the invoice again.');
           if (!confirmReply(job,reply,body)) return finish();
           const sent = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{
@@ -309,7 +304,7 @@ function sendOperatorInvoice(job) {
 }
 
 // Gmail's message resource ID, thread ID and RFC Message-ID serve different purposes.
-async function callReply(job,read,body,originalSender=false,attachment) {
+async function callReply(job,read,body,originalSender=false) {
   const sourceId = job.mailIds?.[0] || job.messageId;
   if (!sourceId || !/^[a-zA-Z0-9_-]+$/.test(sourceId)) throw Error('No original Gmail message linked. Nothing sent.');
   const mail = await read('messages/'+sourceId+'?format=full');
@@ -333,7 +328,7 @@ async function callReply(job,read,body,originalSender=false,attachment) {
   const refs = header('references').match(/<[^<>\s@]+@[^<>\s@]+>/g) || [];
   const chain = [...new Set([...refs,parent])].join('\r\n ');
   const subject = header('subject');
-  const raw = encodeEmail(to,subject,body,['In-Reply-To: '+parent,'References: '+chain],attachment);
+  const raw = encodeEmail(to,subject,body,['In-Reply-To: '+parent,'References: '+chain]);
   return {sourceId,from,to,subject,payload:{threadId:mail.threadId,raw}};
 }
 
@@ -373,12 +368,12 @@ async function finishShift(output) {
     await syncCalls();
     const batch=[];
     for (const {job,total} of rows) {
-      const reply=await callReply(job,read,invoiceText(job),true,invoiceDetailsText(job));
+      const reply=await callReply(job,read,invoiceText(job),true);
       batch.push({job,reply,total,original:JSON.stringify(job)});
     }
     if (!unchanged() || pendingCalls().length) throw Error('Calls changed or are still syncing. Review again.');
-    if (!confirm(['Send separate invoices with full itemized attachments from '+account.user.email+'?',...batch.map(({job,reply,total})=>
-      ['#'+job.id,tonksInvoice(job),formatCurrency(total)+' → '+reply.to].filter(Boolean).join(' · '))].join('\n'))) {
+    if (!confirm(['Send separate invoices from '+account.user.email+'?',...batch.map(({job,reply,total})=>
+      [reply.to,invoiceText(job)].join('\n'))].join('\n'))) {
       output.textContent='Cancelled. No invoices sent.';
       return;
     }
