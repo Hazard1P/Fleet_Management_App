@@ -82,3 +82,9 @@ My Calls prioritizes work in progress, then the newest active call, unfinished b
 Clock in from Home or Shift using a truck number. The server records the actual start and end. A matching planned shift is saved at clock-in, including overnight work. Use notes for early release or truck issues. Optional pre-trip and post-trip checks are reminders only. Entering an opening odometer requires a closing reading at least as high.
 
 The signed-in driver's clock and last ten shifts use separate account-scoped storage. Calls are attributed by work start, falling back to the first time log or receipt time. Imported history is excluded. Invoiced and paid totals are separate from saved drafts. Totals reflect current records, so later invoicing updates past shift totals. Sending outstanding invoices is independent of clock-out. Clock operations require connectivity.
+
+### Check every operator’s background Gmail sync
+
+In a trusted server environment with the production database URL, data key, allowed emails and any configured CA already available, run `npm run check-operators` with Node 24. Keep these settings private. The read-only check numbers unique addresses in `FLEET_ALLOWED_EMAILS` order, starting at 1. It reads mailbox metadata using the app's existing encryption settings. It never contacts Gmail or reads messages.
+
+A recent check indicates a successful scheduled poll within five minutes. Pending history can take several polls. For missing or expired connections, the affected operator can tap Gmail on Home and connect their own account. For stale checks across operators, verify Supabase Cron job `fleet-gmail-minute` and Vercel's `/api/mail-sync` responses. Review unlisted connections against staff changes. Unreadable records warrant checking the configured data key before making changes. Exit status 1 indicates incomplete verification or a failed check. This report does not test interactive sign-in or email delivery.

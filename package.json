@@ -6,6 +6,7 @@
     "test": "node --test",
     "start": "node server.js",
     "build": "node build.js",
+    "check-operators": "node --env-file-if-exists=.env check-operators.js",
     "check-db": "node --env-file-if-exists=.env check-db.js"
   },
   "dependencies": {
