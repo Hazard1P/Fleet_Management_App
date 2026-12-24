@@ -145,47 +145,88 @@ function callCard(job) {
 function milestone(job) {
   const status=job.status;
   const phase=['Completed','Delivered'].includes(status) ? 'Stop' : status;
-  const at=job.events?.findLast(e=>e.phase===phase)?.at ?? job.received;
+  const at=(status==='On scene' ? job.events?.find(e=>e.phase===phase) :
+    job.events?.findLast(e=>e.phase===phase))?.at ?? job.received;
   const label=status==='Completed' ? 'Service completed' : status==='Received' ? 'Call received' : status;
   return {key:status+'-'+at,label,at};
 }
 
 const sendingUpdates=new Set();
-function updateButton(job) {
+const updateFeedback=new Map();
+function autoUpdates() {
+  return account.user && localStorage.getItem('progressMail:'+account.user.owner)==='on';
+}
+
+function progressNotice(job) {
+  const notice=document.querySelector('#progressNotice');
+  if (!notice) return;
+  notice.textContent=job && updateFeedback.get(job.id) || '';
+  notice.hidden=!notice.textContent;
+}
+
+async function sendProgress(job,automatic) {
   const {key,label,at}=milestone(job);
+  const attempt=job.id+':'+key;
+  const to=invoiceRecipient(job);
+  const source=job.mailIds?.[0] || job.messageId;
+  if (!account.user || !to || !source || job.statusEmails?.[key] || sendingUpdates.has(attempt)) return;
+  const current=()=>getInvoiceJob()===job && milestone(job).key===key &&
+    invoiceRecipient(job)===to && (job.mailIds?.[0] || job.messageId)===source &&
+    !job.statusEmails?.[key] && (!automatic || autoUpdates());
+  if (!current()) return;
+  const body=['Tonks Towing · Call '+job.id,label+' · '+new Date(at).toLocaleString('en-CA',
+    {timeZone:'America/Vancouver',timeZoneName:'short'}),job.vehicle,job.location && 'Pickup · '+job.location,
+    ['Vehicle picked up','Delivered'].includes(job.status) && job.destination && 'Destination · '+job.destination].filter(Boolean).join('\n');
+  sendingUpdates.add(attempt);
+  updateFeedback.set(job.id,label+' · Checking Gmail…');
+  progressNotice(job);
+  try {
+    const reply=await sendCallReply(job,body,current,{milestone:true,automatic});
+    if (!reply) { updateFeedback.delete(job.id); return; }
+    const record=state.jobs.find(j=>j.id===job.id);
+    if (record) {
+      (record.statusEmails ||= {})[key]={id:reply.id,to:reply.party,at:reply.at};
+      persistState();
+    }
+    if (record && milestone(record).key===key) updateFeedback.set(job.id,label+' · Sent to '+reply.party);
+  } catch(error) {
+    if (milestone(job).key===key) updateFeedback.set(job.id,label+' · '+error.message+' Review on the Call tab.');
+  } finally {
+    sendingUpdates.delete(attempt);
+    if (getInvoiceJob()?.id===job.id) drawClock();
+  }
+}
+
+function progressAfterAction(job,target) {
+  updateFeedback.delete(job.id);
+  advanceJob(job.id,target);
+  if (job.status===target && autoUpdates()) sendProgress(job,true);
+}
+
+function updateButton(job) {
+  const {key,label}=milestone(job);
   const wrap=createElement('div',{className:'status-email'});
   const sent=job.statusEmails?.[key];
-  const output=createElement('small',{role:'status'});
-  const button=createElement('button',{className:'secondary',textContent:'Email update · '+label});
-  const linked=account.user && invoiceRecipient(job) && (job.mailIds?.length || job.messageId);
-  button.disabled=!!sent || !linked || sendingUpdates.has(job.id);
-  if (sent) output.textContent='Sent to '+sent.to+' · '+new Date(sent.at).toLocaleString();
-  else if (!linked) output.textContent='Original Gmail message required for updates.';
-  button.onclick=async()=>{
-    const current=()=>getInvoiceJob()===job && milestone(job).key===key;
-    if (!current() || sendingUpdates.has(job.id)) return;
-    const body=['Tonks Towing · Call '+job.id,label+' · '+new Date(at).toLocaleString(),
-      job.vehicle,job.location && 'Pickup · '+job.location,
-      ['Vehicle picked up','Delivered'].includes(job.status) && job.destination && 'Destination · '+job.destination].filter(Boolean).join('\n');
-    sendingUpdates.add(job.id);
-    button.disabled=true;
-    output.textContent='Checking Gmail…';
-    try {
-      const reply=await sendCallReply(job,body,current);
-      if (!reply) { output.textContent='Update cancelled.'; return; }
-      const record=state.jobs.find(j=>j.id===job.id);
-      if (record) {
-        (record.statusEmails ||= {})[key]={id:reply.id,to:reply.party,at:reply.at};
-        persistState();
-      }
-    } catch(error) { output.textContent=error.message; }
-    finally {
-      sendingUpdates.delete(job.id);
-      if (button.isConnected && !job.statusEmails?.[key]) button.disabled=false;
-      else if (getInvoiceJob()?.id===job.id) drawClock();
-    }
-  };
-  wrap.append(button,output);
+  const to=invoiceRecipient(job);
+  if (!account.user || !to || !(job.mailIds?.length || job.messageId)) {
+    wrap.append(createElement('small',{textContent:'Original Gmail message required for updates.'}));
+    return wrap;
+  }
+  if (!completedCall(job)) {
+    const toggle=createElement('input',{type:'checkbox',checked:autoUpdates()});
+    const line=createElement('label',{className:'auto-progress'});
+    line.append(toggle,'Auto-email milestones · '+to);
+    toggle.onchange=()=>{
+      if (toggle.checked && !confirm('Automatically email the original sender of each call on this device when you mark en route, on scene, picked up, delivered or service completed?')) toggle.checked=false;
+      localStorage.setItem('progressMail:'+account.user.owner,toggle.checked?'on':'off');
+    };
+    wrap.append(line);
+  }
+  if (!sent) {
+    const button=createElement('button',{className:'secondary',textContent:'Email update · '+label,disabled:sendingUpdates.has(job.id+':'+key)});
+    button.onclick=()=>{ button.disabled=true; sendProgress(job,false); };
+    wrap.append(button);
+  } else if (!updateFeedback.has(job.id)) wrap.append(createElement('small',{textContent:label+' · Sent to '+sent.to}));
   return wrap;
 }
 
@@ -252,6 +293,7 @@ function drawClock() {
   const panel = document.querySelector('#clock');
   if (!panel) return;
   const job = getInvoiceJob();
+  progressNotice(job);
   const charges = document.querySelector('#timeCharges');
   charges.replaceChildren();
   const picker = document.querySelector('#switchCall');
@@ -316,7 +358,7 @@ function drawClock() {
     const button=createElement('button',{textContent:names[phase] || phase,disabled:active===phase});
     button.onclick=()=>{
       if (phase==='En route' || phase==='On scene') {
-        advanceJob(job.id,phase);
+        progressAfterAction(job,phase);
         return showCallScreen(true);
       }
       recordPhase(job,phase);
@@ -345,7 +387,7 @@ function drawClock() {
     const button=createElement('button',{className:'milestone',textContent:text});
     button.onclick=()=>{
       if (!confirm(text+' for call '+job.id+'?')) return;
-      advanceJob(job.id,target);
+      progressAfterAction(job,target);
       if (completedCall(job)) location.hash=account.user?'#photos':'#billing';
       else showCallScreen(true);
     };

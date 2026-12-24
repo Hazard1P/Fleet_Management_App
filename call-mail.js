@@ -127,28 +127,36 @@ function wireCallMail() {
   };
 }
 
-// Sending always needs interactive consent, mailbox verification and confirmation.
+// Reuse the operator's short-lived Gmail permission in memory for milestone updates only.
+let updateGrant;
 // Never use the read-only background grant or accept an arbitrary recipient.
-async function sendCallReply(job,body,current) {
+async function sendCallReply(job,body,current,{milestone=false,automatic=false}={}) {
   if (!window.google?.accounts?.oauth2) throw Error('Google is loading. Try again.');
-  const token=await new Promise((resolve,reject)=>{
+  const owner=account.user.owner;
+  const cached=milestone && updateGrant?.owner===owner && updateGrant.until>Date.now();
+  const grant=cached ? updateGrant : await new Promise((resolve,reject)=>{
     const fail=()=>reject(Error('Gmail permission cancelled or unavailable.'));
     google.accounts.oauth2.initTokenClient({
       client_id:account.clientId,hint:account.user.email,include_granted_scopes:false,
       scope:'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send',
-      error_callback:fail,callback:result=>result.access_token ? resolve(result.access_token) : fail(),
+      error_callback:fail,callback:result=>result.access_token ? resolve({
+        owner,token:result.access_token,until:Date.now()+Math.max(0,Number(result.expires_in || 0)-60)*1000
+      }) : fail(),
     }).requestAccessToken();
   });
-  await checkMailbox(token);
+  const token=grant.token;
+  try { await checkMailbox(token); }
+  catch (error) { if (milestone) updateGrant=null; throw error; }
+  if (milestone) updateGrant=grant;
   const headers={Authorization:'Bearer '+token};
   const base='https://gmail.googleapis.com/gmail/v1/users/me/';
   const reply=await callReply(job,async path=>{
     const response=await fetch(base+path,{headers});
     if (!response.ok) throw Error('Cannot open the original call email.');
     return response.json();
-  },body);
+  },body,milestone);
   if (!current() || account.blocked) throw Error('Call or message changed. Review before sending.');
-  if (!confirmReply(job,reply,body)) return null;
+  if (!(milestone && automatic) && !confirmReply(job,reply,body)) return null;
   try {
     const response=await fetch(base+'messages/send',{method:'POST',
       headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(reply.payload)});

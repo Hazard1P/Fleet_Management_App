@@ -490,3 +490,44 @@ test('photo email keeps vehicle, call and exact versions together and isolates o
   assert.equal(run("photoSent(call,{slot:'vin',version:'a'})"),true);
   assert.equal(run("photoSent(call,{slot:'vin',version:'b'})"),false);
 });
+
+test('automatic service progress uses the sender, suppresses repeats and leaves denied sends retryable',async()=>{
+  const run=app();
+  run(fs.readFileSync('call-mail.js','utf8'));
+  run(`
+    const account={user:{email:'driver@example.org',owner:'driver'}};
+    const localStorage={getItem:()=> 'on'};
+    const job={id:'007',provider:'Sykes',mailIds:['first','later'],originalFrom:'team@example.org',
+      status:'On scene',events:[{phase:'On scene',at:1000}]};
+    state.jobs=[job];
+    document.querySelector=()=>null;
+    drawClock=()=>{};
+    persistState=()=>{};
+    const sent=[];
+    let deny=true;
+    const google=window.google={accounts:{oauth2:{initTokenClient:opts=>({
+      requestAccessToken:()=>deny?opts.error_callback():opts.callback({access_token:'mock',expires_in:3600})
+    })}}};
+    const fetch=async (url,opts)=>{
+      if (url.endsWith('profile')) return {ok:true,json:()=>({emailAddress:account.user.email})};
+      if (url.endsWith('messages/send')) {
+        sent.push(JSON.parse(opts.body));
+        return {ok:true,json:()=>({id:'sent'+sent.length})};
+      }
+      return {ok:true,json:()=>({id:'first',threadId:'original',payload:{mimeType:'text/plain',
+        body:{data:btoa('123 007 TOW SYKES::RO Info:Test::Pickup at Main')},
+        headers:[{name:'From',value:job.originalFrom},{name:'Reply-To',value:'other@example.org'},
+          {name:'Message-ID',value:'<first@example.org>'}]}})};
+    };
+  `);
+  await run('sendProgress(job,true)');
+  assert.equal(run('job.statusEmails'),undefined);
+  await run('deny=false;Promise.all([sendProgress(job,true),sendProgress(job,true)])');
+  await run("job.events.push({phase:'On scene',at:3000});sendProgress(job,true)");
+  assert.equal(run('sent.length'),1);
+  await run("job.status='Completed';job.events.push({phase:'Stop',at:4000});sendProgress(job,true)");
+  assert.equal(run('sent.length'),2);
+  assert.equal(run('sent[1].threadId'),'original');
+  assert.equal(run("job.statusEmails['Completed-4000'].to"),'team@example.org');
+  assert.match(Buffer.from(run('sent[1].raw'),'base64url').toString(),/To: team@example.org/);
+});
