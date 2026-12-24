@@ -27,6 +27,14 @@ async function migrate(client, current, previous = current) {
           [rotate('thumb'),rotate('image'),owner,id,slot]);
       }
     }
+    if ((await client.query("SELECT to_regclass('fleet_private.mailboxes') AS mailboxes")).rows[0].mailboxes) {
+      const grants=await client.query('SELECT owner,grant_data FROM fleet_private.mailboxes FOR UPDATE');
+      for (const {owner,grant_data} of grants.rows) {
+        const context=['gmail',owner];
+        const sealed=current.seal(previous.open(grant_data,context),context);
+        await client.query('UPDATE fleet_private.mailboxes SET grant_data=$1 WHERE owner=$2',[sealed,owner]);
+      }
+    }
     await client.query('DELETE FROM fleet_private.sessions');
     await client.query('COMMIT');
     return rows.length;

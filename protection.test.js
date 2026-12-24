@@ -41,14 +41,20 @@ if (process.env.TEST_POSTGRES_SOCKET) {
     // Isolate this test from any existing account data in the development database.
     await client.query('CREATE TEMP TABLE test_calls (owner text,id text,version bigint,body text)');
     await client.query('CREATE TEMP TABLE test_sessions (token text)');
+    await client.query('CREATE TEMP TABLE test_mailboxes (owner text,grant_data text)');
     const isolated = {query:(sql,params)=>client.query(sql.replaceAll('fleet_private.','test_'),params)};
     await client.query("INSERT INTO test_calls VALUES('A','1',1,$1)",['{"id":"1"}']);
     await client.query("INSERT INTO test_sessions VALUES('test')");
     const {migrate} = require('./encrypt-existing');
     const old = fresh(), current = fresh();
     assert.equal(await migrate(isolated,old),1);
+    const grant=JSON.stringify({email:'driver@example.org',refresh:'private',historyDone:true});
+    await client.query('INSERT INTO test_mailboxes VALUES($1,$2)',['A',old.seal(grant,['gmail','A'])]);
     await assert.rejects(migrate(isolated,current));
     assert.equal(await migrate(isolated,current,old),1);
+    const {grant_data}=(await client.query('SELECT grant_data FROM test_mailboxes')).rows[0];
+    assert.equal(current.open(grant_data,['gmail','A']),grant);
+    assert.throws(()=>old.open(grant_data,['gmail','A']));
     const {body} = (await client.query('SELECT body FROM test_calls')).rows[0];
     assert.equal(current.open(body,['call','A','1',1]),'{"id":"1"}');
     assert.equal((await client.query('SELECT * FROM test_sessions')).rowCount,0);
@@ -96,4 +102,44 @@ test('invalid extra CA leaves Supabase verification intact and fails elsewhere',
   assert.throws(()=>databaseConfig('postgresql://db.example.org/postgres'),{code:'DB_CA_INVALID'});
   delete process.env.PG_CA_CERT;
   assert.deepEqual(config,databaseConfig(url));
+});
+
+test('local SQLite protects legacy records, photos and new session emails across restarts',async t=>{
+  const fs=require('node:fs');
+  const {DatabaseSync}=require('node:sqlite');
+  const {sqliteStore}=require('./server');
+  const dir=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'fleet-local-'));
+  const path=dir+'/test.sqlite';
+  const key=fresh();
+  const old=process.env.FLEET_MIGRATE_SQLITE;
+  t.after(()=>{
+    if (old===undefined) delete process.env.FLEET_MIGRATE_SQLITE;
+    else process.env.FLEET_MIGRATE_SQLITE=old;
+    fs.rmSync(dir,{recursive:true,force:true});
+  });
+  const db=new DatabaseSync(path);
+  db.exec("CREATE TABLE calls(owner TEXT,id TEXT,version INTEGER,body TEXT,PRIMARY KEY(owner,id))");
+  db.exec("CREATE TABLE photos(owner TEXT,id TEXT,slot TEXT,version TEXT,thumb TEXT,image TEXT,PRIMARY KEY(owner,id,slot))");
+  const call={id:'001',customer:'Example driver'};
+  db.prepare('INSERT INTO calls VALUES(?,?,?,?)').run('op',call.id,1,JSON.stringify(call));
+  db.exec("INSERT INTO photos VALUES('op','001','vin','v','small','full')");
+  db.close();
+  delete process.env.FLEET_MIGRATE_SQLITE;
+  assert.throws(()=>sqliteStore(path,key),/Back up/);
+  process.env.FLEET_MIGRATE_SQLITE='1';
+  const store=sqliteStore(path,key);
+  assert.deepEqual(store.sync('op',0,[]).changes[0].call,call);
+  store.login('','hash',{sub:'op',email:'op@example.org'},Date.now()+60000);
+  store.close();
+  assert.throws(()=>sqliteStore(path,fresh()),/DATA_VERIFY_FAILED/);
+  const raw=new DatabaseSync(path,{readOnly:true});
+  for (const sql of ['SELECT body FROM calls','SELECT email FROM sessions','SELECT thumb,image FROM photos']) {
+    for (const value of Object.values(raw.prepare(sql).get())) assert.match(value,/^v1\./);
+  }
+  raw.close();
+  const reopened=sqliteStore(path,key);
+  t.after(()=>reopened.close());
+  assert.equal(reopened.session('hash').email,'op@example.org');
+  const photo=await reopened.photos('op',{action:'list',id:'001'},(_,data)=>data);
+  assert.equal(photo.photos[0].thumb,'small');
 });

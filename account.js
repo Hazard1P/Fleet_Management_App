@@ -183,6 +183,10 @@ async function startWorkspace() {
       return;
     }
   }
+  if (!account.clientId && location.protocol!=='file:' && !['localhost','127.0.0.1','[::1]'].includes(location.hostname)) {
+    accountStatus('Account service unavailable. Check the site configuration and reconnect.');
+    return;
+  }
   if (!account.clientId) account.user = null;
   if (account.clientId) {
     const script = document.createElement('script');

@@ -1,6 +1,6 @@
 const http = require('node:http');
 const { randomBytes, createHash } = require('node:crypto');
-const { readFileSync, mkdirSync } = require('node:fs');
+const { readFileSync, mkdirSync, existsSync } = require('node:fs');
 const { join } = require('node:path');
 const { OAuth2Client } = require('google-auth-library');
 
@@ -15,7 +15,9 @@ function assetPath(name) {
 const assets = new Set(['timeclock.js','statistics.html','statistics.js','statistics.css','calendar.js','schedule.js','barcode.js','vin.js','roadside.svg','home.js','home.css','app.webmanifest','install.js','sw.js','offline.html','icon-192.png','icon-512.png','icon-180.png','index.html','office.html','operations.html','dispatch.html','styles.css',
   'conversation.js','call-mail.js','dispatch-mail.js','photos.js','main.js','rates.js','calls.js','record.js','gmail.js','account.js','history.js']);
 
-function sqliteStore(database) {
+function sqliteStore(database, protection = require('./protection').recordProtection(
+  database===':memory:' ? randomBytes(32).toString('hex') : process.env.FLEET_DATA_KEY
+)) {
   const { DatabaseSync } = require('node:sqlite');
   const db = new DatabaseSync(database);
   db.exec(`
@@ -29,18 +31,54 @@ function sqliteStore(database) {
       token TEXT PRIMARY KEY, owner TEXT, email TEXT, expires INTEGER
     );
   `);
-  const list = db.prepare('SELECT version,body FROM calls WHERE owner=? AND version>? ORDER BY version');
+  // Verify the key before accepting writes. Upgrade legacy development data only on request.
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    db.exec('CREATE TABLE IF NOT EXISTS key_check (id INTEGER PRIMARY KEY, value TEXT NOT NULL)');
+    const marker=db.prepare('SELECT value FROM key_check WHERE id=1').get();
+    if (marker) {
+      protection.open(marker.value,['sqlite-key']);
+    } else {
+      const legacy=['calls','photos','sessions'].some(table=>db.prepare('SELECT 1 FROM '+table+' LIMIT 1').get());
+      if (legacy && process.env.FLEET_MIGRATE_SQLITE!=='1')
+        throw Error('Back up local SQLite and follow SECURITY_SETUP.md before migrating.');
+      if (legacy) {
+        for (const row of db.prepare('SELECT owner,id,version,body FROM calls').all()) {
+          if (JSON.parse(row.body).id!==row.id) throw Error('Invalid local record');
+          const body=protection.seal(row.body,['call',row.owner,row.id,row.version]);
+          db.prepare('UPDATE calls SET body=? WHERE owner=? AND id=?').run(body,row.owner,row.id);
+        }
+        for (const row of db.prepare('SELECT owner,id,slot,version FROM photos').all()) {
+          const key=[row.owner,row.id,row.slot];
+          const photo=db.prepare('SELECT image,thumb FROM photos WHERE owner=? AND id=? AND slot=?').get(...key);
+          const seal=field=>protection.seal(photo[field],['photo',...key,row.version,field]);
+          db.prepare('UPDATE photos SET image=?,thumb=? WHERE owner=? AND id=? AND slot=?').run(seal('image'),seal('thumb'),...key);
+        }
+        db.exec('DELETE FROM sessions');
+      }
+      db.prepare('INSERT INTO key_check VALUES(1,?)').run(protection.seal('fleet',['sqlite-key']));
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.close(); // SQLite rolls back any uncommitted transaction.
+    throw error;
+  }
+  const list = db.prepare('SELECT id,version,body FROM calls WHERE owner=? AND version>? ORDER BY version');
   const latest = db.prepare('SELECT COALESCE(MAX(version),0) AS revision FROM calls WHERE owner=?');
   const get = db.prepare('SELECT version,body FROM calls WHERE owner=? AND id=?');
   const save = db.prepare('INSERT OR REPLACE INTO calls VALUES(?,?,?,?)');
   return {
-    photos:require('./photo-store').photoStore((sql,params)=>db.prepare(sql).all(...params)),
+    photos:require('./photo-store').photoStore((sql,params)=>db.prepare(sql).all(...params),protection),
     close:()=>db.close(),
     ready:()=>db.prepare('SELECT 1').get(),
-    session:token=>db.prepare('SELECT owner,email FROM sessions WHERE token=? AND expires>?').get(token,Date.now()),
+    session(token) {
+      const user=db.prepare('SELECT owner,email FROM sessions WHERE token=? AND expires>?').get(token,Date.now());
+      if (user) user.email=protection.open(user.email,['session',user.owner,token]);
+      return user;
+    },
     login(token,id,claims,expires) {
       db.prepare('DELETE FROM sessions WHERE token=? OR expires<=?').run(token,Date.now());
-      db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(id,claims.sub,claims.email,expires);
+      db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(id,claims.sub,protection.seal(claims.email,['session',claims.sub,id]),expires);
     },
     logout:token=>db.prepare('DELETE FROM sessions WHERE token=?').run(token),
     sync(owner,since,changes) {
@@ -51,17 +89,18 @@ function sqliteStore(database) {
           for (const {call,version} of changes) {
             const existing = get.get(owner,call.id);
             const serialized = JSON.stringify(call);
-            if (existing?.body === serialized) continue;
+            if (existing && protection.open(existing.body,['call',owner,call.id,existing.version]) === serialized) continue;
             if ((existing?.version || 0) !== version) {
               db.exec('ROLLBACK');
               return {conflict:call.id};
             }
-            save.run(owner,call.id,++revision,serialized);
+            revision++;
+            save.run(owner,call.id,revision,protection.seal(serialized,['call',owner,call.id,revision]));
           }
           db.exec('COMMIT');
         } catch (error) { db.exec('ROLLBACK'); throw error; }
       }
-      return {revision,changes:list.all(owner,since).map(row=>({version:row.version,call:JSON.parse(row.body)}))};
+      return {revision,changes:list.all(owner,since).map(row=>({version:row.version,call:JSON.parse(protection.open(row.body,['call',owner,row.id,row.version]))}))};
     },
   };
 }
@@ -232,11 +271,16 @@ function configuredApp(hosted = false) {
     throw Object.assign(Error('Set FLEET_ALLOWED_EMAILS.'),{code:'ALLOWED_EMAILS_REQUIRED'});
   if (!process.env.DATABASE_URL) mkdirSync(dir,{recursive:true,mode:0o700});
   const store = process.env.DATABASE_URL ? require('./postgres').hostedDatabase(process.env.DATABASE_URL) : null;
-  return createApp({origin,database:join(dir,'fleet.sqlite'),clientId,allowed,store,handlerOnly:hosted});
+  let database=join(dir,'fleet.sqlite');
+  if (!store && !process.env.FLEET_DATA_KEY && !existsSync(database)) {
+    console.warn('Development only: no FLEET_DATA_KEY. SQLite data will expire on restart.');
+    database=':memory:';
+  }
+  return createApp({origin,database,clientId,allowed,store,handlerOnly:hosted});
 }
 
 if (require.main === module) {
   const port = Number(process.env.PORT || 8000);
   configuredApp().listen(port,process.env.HOST || '127.0.0.1',()=>console.log('Fleet server ready on port ' + port));
 }
-module.exports = {createApp, configuredApp, assets, assetPath};
+module.exports = {sqliteStore, createApp, configuredApp, assets, assetPath};

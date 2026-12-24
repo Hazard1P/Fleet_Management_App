@@ -19,7 +19,7 @@ The scheduler checks up to eight due accounts per invocation, processing up to 2
 
 **Call emails** reads related received and sent messages from the connected account on demand. The background grant remains read-only. The app requests interactive permission and a separate confirmation to send a reply. Conversation bodies are excluded from call storage. This update uses the existing call records and mailbox table without a schema change.
 
-Background grants are encrypted with FLEET_DATA_KEY. Signing out leaves sync running. **Disconnect background sync** removes the stored grant and stops imports without deleting calls. To revoke Google permissions completely, also remove access under Google Account → Security → Third-party connections. Before rotating FLEET_DATA_KEY, disconnect all background grants and reconnect after rotation. The call migration tool only handles calls and sessions.
+Background grants are encrypted with FLEET_DATA_KEY. Signing out leaves sync running. **Disconnect background sync** removes the stored grant and stops imports without deleting calls. To revoke Google permissions completely, also remove access under Google Account → Security → Third-party connections. Pause Supabase Cron and wait for running sync requests to finish before rotating FLEET_DATA_KEY. Follow SECURITY_SETUP.md. The migration re-encrypts linked mailbox grants together with calls and photos. Resume Cron after all instances use the matching key.
 
 ## Install on phones
 

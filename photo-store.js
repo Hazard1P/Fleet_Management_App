@@ -13,7 +13,7 @@ function photoStore(query,protection) {
     if (typeof id!=='string' || !id || (action!=='list' && !slots.has(slot))) return json(400);
     const key = [owner,id];
     if (!(await query('SELECT 1 FROM calls WHERE owner=? AND id=?',key)).length) return json(404);
-    const open = (row,field)=>protection ? protection.open(row[field],['photo',...key,row.slot,row.version,field]) : row[field];
+    const open = (row,field)=>protection.open(row[field],['photo',...key,row.slot,row.version,field]);
     if (action==='list') {
       const rows = await query('SELECT slot,version,thumb FROM photos WHERE owner=? AND id=?',key);
       return json(200,{photos:rows.map(row=>({...row,thumb:open(row,'thumb')}))});
@@ -30,7 +30,7 @@ function photoStore(query,protection) {
     }
     if (action!=='save' || !jpeg(thumb,80000) || !jpeg(image,2400000)) return json(400);
     const next = randomUUID();
-    const seal = (value,field)=>protection ? protection.seal(value,['photo',...key,slot,next,field]) : value;
+    const seal = (value,field)=>protection.seal(value,['photo',...key,slot,next,field]);
     const values = [next,seal(thumb,'thumb'),seal(image,'image')];
     const rows = version ?
       await query('UPDATE photos SET version=?,thumb=?,image=? WHERE owner=? AND id=? AND slot=? AND version=? RETURNING version',[...values,...target]) :

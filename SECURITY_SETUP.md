@@ -25,11 +25,11 @@ An empty database needs no migration. Redeploy after setting the encryption key 
 
 If the database already has calls, take a tested backup, stop application writes and disable older deployments that can write plaintext. Use a trusted administrator workstation with the same project code, Node 24 and dependencies installed. Supply DATABASE_URL, PG_CA_CERT and FLEET_DATA_KEY securely as environment variables. For a rotation only, set FLEET_PREVIOUS_KEY to the existing key and FLEET_DATA_KEY to the new one. Retain old keys securely with the corresponding backups.
 
-Run `node encrypt-existing.js` once during maintenance. This reads all calls in a transaction, validates record IDs, encrypts each record and deletes all active sessions. If verification fails, the transaction rolls back. The tool is intended for databases small enough to fit in memory. Set the matching key on Vercel, redeploy and verify the records before restoring access. Retire any old plaintext backups according to your retention policy. Do not roll back to a build that expects plaintext.
+Pause Supabase Cron and drain in-flight requests before starting. Run `node encrypt-existing.js` once during maintenance. The transaction also rotates Gmail grants, photos and thumbnails when those tables exist. This reads all calls in a transaction, validates record IDs, encrypts each record and deletes all active sessions. If verification fails, the transaction rolls back. The tool is intended for databases small enough to fit in memory. Set the matching key on Vercel, redeploy and verify the records before restoring access and resuming Cron. Retire any old plaintext backups according to your retention policy. Do not roll back to a build that expects plaintext.
 
 ## Scope and limits
 
-Hosted PostgreSQL call bodies and session emails use AES-256-GCM with fresh random nonces. Record context binds each call to the account, call ID and version. Session identifiers are stored as SHA-256 digests. Account IDs, call IDs, versions and expiration timestamps remain visible for database lookups. This is server-side encryption. The running application and authorized operators can read the data. Local SQLite, browser-local data, downloaded files and email are outside this encryption layer.
+Hosted PostgreSQL call bodies and session emails use AES-256-GCM with fresh random nonces. Record context binds each call to the account, call ID and version. Session identifiers are stored as SHA-256 digests. Account IDs, call IDs, versions and expiration timestamps remain visible for database lookups. This is server-side encryption. The running application and authorized operators can read the data. Local SQLite uses the same record encryption. Browser-local data, downloaded files and email are outside this encryption layer.
 
 Use MFA for Google, GitHub, Vercel and Supabase. Restrict production access and FLEET_ALLOWED_EMAILS. Keep preview deployments separate. Restrict access to the database role and backups. Review Google permissions and test recovery periodically.
 
@@ -50,3 +50,11 @@ unset DATABASE_URL
 Use the same connection string and CA settings as Production. Share only the error code if needed. Installing a certificate in your Mac's Keychain does not configure Vercel. Do not disable certificate verification.
 
 For a **new** installation only, run `openssl rand -hex 32 | pbcopy` in Terminal. Save the clipboard value in a password manager and as FLEET_DATA_KEY in Vercel. Clear the clipboard with `pbcopy < /dev/null`. Never replace an existing key without following the migration steps.
+
+### Local development
+
+Use synthetic data. Without a database URL, a fresh local server uses encrypted in-memory SQLite unless a dedicated local FLEET_DATA_KEY is set. Restarting clears in-memory data. For persistence, generate a separate random 32-byte key as 64 hexadecimal characters, store it outside the repository and supply it at startup. Never reuse the production key.
+
+For an existing local SQLite database, stop the server and back up the database and journal files securely. Set the local key and run `FLEET_MIGRATE_SQLITE=1 npm start` once. This converts legacy calls, schedules, time records and photos and invalidates local sessions. Restart normally with the same key. Treat prior backups, filesystem remnants and exports as sensitive. Use full-disk encryption.
+
+Encryption covers sensitive record contents. Routing metadata including owner IDs, call IDs, photo slots, versions and timestamps remains readable to the database. Local unsigned browser testing uses unencrypted browser storage. Ordinary Gmail messages and exported files are outside database encryption.
