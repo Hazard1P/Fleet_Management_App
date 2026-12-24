@@ -115,7 +115,7 @@ function callCard(job) {
   if (actions.childElementCount) heading.append(actions);
   card.append(heading);
   const contact = [job.vehicle && job.customer,job.phone,job.eta && job.eta!=='Pending' && 'ETA '+job.eta].filter(Boolean);
-  if (contact.length) card.append(createElement('span',{className:'contact-line',textContent:contact.join(' · ')}));
+  if (contact.length) title.append(createElement('span',{className:'contact-line',textContent:contact.join(' · ')}));
 
   const route = createElement('div',{className:'route'});
   for (const [label,address] of routeStops(job)) {
