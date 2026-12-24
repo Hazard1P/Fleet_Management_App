@@ -6,6 +6,8 @@ function parseDispatch(raw,subject='') {
     .replace(/\s+/g, ' ').trim();
   const heading=text.split(/::+/,1)[0];
   const header = /^(?:pick[ -]?up|location|scene location)\b/i.test(heading) ? null : heading.match(/\b(\d+)\s+(\d+)\s+([^:]+)$/);
+  // Police dispatches may omit the second numeric reference entirely.
+  const single=heading.match(/^[<\[]*\s*(\d{1,24})\s+(R\.?\s*C\.?\s*M\.?\s*P\.?(?:\s+RC)?)$/i);
   const policeHeading=police.test(subject) || police.test(heading) && /^(?:RCMP|R\.C\.|Royal Canadian Mounted Police|TOW\b|Call\b)/i.test(heading);
   const pickup = /^(?:pick[ -]?up(?:\s+(?:at|location|address)\b|(?=\s*[:-]))|(?:scene )?location(?=\s*[:-]))\s*[:-]?\s*/i;
   // Unit and street numbers can resemble a second dispatch header.
@@ -22,17 +24,20 @@ function parseDispatch(raw,subject='') {
     if (/\bJon['’]?s\b/i.test(value)) return "Jon's";
     if (icbc.test(value)) return 'ICBC';
   };
-  const listed = identify(header?.[3] || '') || identify(billTo) || Object.keys(typeof module === "undefined" ? defaultRates : require("./rates").defaultRates).find(p =>
+  const listed = identify(header?.[3] || single?.[2] || '') || identify(billTo) || Object.keys(typeof module === "undefined" ? defaultRates : require("./rates").defaultRates).find(p =>
     (header?.[3] + ' ' + billTo).toLowerCase().includes(p.toLowerCase()));
   const provider=listed || (policeHeading ? 'RCMP' : '');
   const labelled=provider==='RCMP' ? [...(subject+'::'+text).matchAll(/\bcall\s*(?:number|no\.?|#|id)\s*[:#-]?\s*(\d{1,24})(?![\w-])/gi)].map(m=>m[1]) : [];
-  if (new Set(labelled).size>1 || (header && labelled.length && labelled[0]!==header[2]))
+  const dispatchId=header?.[2] || single?.[1];
+  if (new Set(labelled).size>1 || (dispatchId && labelled.length && labelled[0]!==dispatchId))
     throw Error('Conflicting call numbers.');
-  const id=header?.[2] || labelled[0];
+  const id=dispatchId || labelled[0];
   const i = fields.findIndex(s => pickup.test(s));
   const location = get(pickup).replace(/[\]>]+$/, '').trim();
-  if (!id || !location) throw Error('Expected two reference numbers and a pickup address.');
+  if (!id || !location) throw Error('Expected a call number and a pickup address.');
   const refs={};
+  const bareFile=provider==='RCMP' && /^\d{2,4}-\d{1,12}$/.test(fields[i+1]);
+  if (bareFile) refs.fileNumber=fields[i+1];
   const caseLabel=/^(?:officer\s+)?(badge|file)\s*(?:number|no\.?)?\s*[:#-]*\s*([a-z0-9][a-z0-9./_-]{0,63})[\]>]*$/i;
   if (['RCMP',"Jon's"].includes(provider)) {
     for (const field of fields) {
@@ -42,9 +47,9 @@ function parseDispatch(raw,subject='') {
   }
   return {
     ...refs,
-    id, reference: header ? header[1] + ' ' + header[3] : 'RCMP', provider: provider || '',
+    id, reference: header ? header[1] + ' ' + header[3] : single?.[0] || 'RCMP', provider: provider || '',
     customer: get(/^RO Info:\s*/i), phone: get(/^PHONE#?\s*:?\s*/i),
-    vehicle, vin, location, access: caseLabel.test(fields[i+1]) || /^(?:Tow to|Bill to)/i.test(fields[i+1]) ? '' : fields[i+1] || '',
+    vehicle, vin, location, access: bareFile || caseLabel.test(fields[i+1]) || /^(?:Tow to|Bill to)/i.test(fields[i+1]) ? '' : fields[i+1] || '',
     destination: get(/^Tow to\s*-?\s*/i), billTo,
   };
 }

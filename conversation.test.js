@@ -244,3 +244,18 @@ test('sparse RCMP dispatches appear without an owner or vehicle and preserve the
     assert.equal(dispatchSource(mail('x',body,1000,{subject:'RCMP'}),'x'),null);
   }
 });
+
+test('single-number RCMP RC dispatch keeps the standalone file number separate from access notes',()=>{
+  const body='000123        RCMP    RC::  0 :::RO Info::PHONE# ::Vehicle Info: Example Sedan /  / ::Pickup at N/B 100 MAIN RD::26-00123::Tow to -  ::Bill to -';
+  const item=dispatchSource(mail('single',body,1000),'single');
+  const [job]=reconcileMail([item],[],1000).created;
+  assert.equal(job.id,'000123');
+  assert.equal(job.provider,'RCMP');
+  assert.equal(job.status,'Received');
+  assert.equal(job.fileNumber,'26-00123');
+  assert.equal(job.vehicle,'Example Sedan');
+  assert.equal(job.location,'N/B 100 MAIN RD');
+  for (const key of ['access','customer','phone','vin','destination','billTo']) assert.equal(item.data[key],'');
+  assert.equal(reconcileMail([item],[job],1000).created.length,0);
+  assert.equal(dispatchSource(mail('x',body,1000,{subject:'Call #999'}),'x'),null);
+});

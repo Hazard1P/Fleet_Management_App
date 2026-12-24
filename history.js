@@ -283,7 +283,7 @@ function wireHistory() {
 // after the account has acknowledged its drafts, so an interrupted save retries.
 function scanOnOpen(panel) {
   const key = 'gmailHistoryV2:' + account.user.owner;
-  const providerScanKey='providerScanV3:'+account.user.owner;
+  const providerScanKey='providerScanV4:'+account.user.owner;
   const status = document.createElement('small');
   status.setAttribute('role','status');
   const rescan=createElement('button',{className:'secondary',textContent:'Rescan all Gmail history',hidden:true});
