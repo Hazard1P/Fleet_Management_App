@@ -412,27 +412,17 @@ function wireOperatorTools() {
   const dialog=document.createElement('dialog');
   dialog.id='operatorHelp';
   dialog.setAttribute('aria-labelledby','helpTitle');
-  const screens={
-    home:['Home','clock','missing','shift'],call:['My call','change','missing','time'],
-    photos:['Photos','photos','change','mail'],billing:['Charges','charges','time','invoice'],
-    invoice:['Invoice','invoice','charges','shift'],shift:['Shift','shift','clock','invoice'],
-    mail:['Messages','mail','change','missing'],calls:['History','history','missing','invoice'],
-    statistics:['Statistics','revenue','history','shift']
-  };
   dialog.innerHTML=`
     <div class="helpHead"><span>${launch.innerHTML}</span><h2 id="helpTitle">Gemini <small>Operator assistant</small></h2>
       <button id="clearChat" hidden>Clear chat</button><button id="closeHelp" aria-label="Close help" autofocus>×</button></div>
-    <div class="helpModes" role="group" aria-label="Help sections">
-      <button data-mode="chat">Chat</button><button data-mode="fleet">App guides</button><button data-mode="vehicle">Vehicle</button>
-    </div>
     <div class="helpBody">
-      <div id="helpStart"><small></small><h3>What do you need help with?</h3><div></div></div>
+      <p id="helpStart">Ask me about Fleet or describe a vehicle symptom.</p>
+      <details id="helpGuides"><summary>App and vehicle guides</summary>
+        <p id="vehicleWarning">Check only when safely parked. For smoke, fire, fuel leaks or suspected EV battery damage, move away and call 911 from safety.</p>
+        <input type="search" placeholder="Search guides" aria-label="Search guides" autocomplete="off"><div></div>
+      </details>
       <div id="helpChat" role="log" aria-label="Recent conversation"></div>
       <div id="helpState" role="status" hidden></div>
-      <div id="helpGuides" hidden>
-        <p id="vehicleWarning">Check only when safely parked. For smoke, fire, fuel leaks or suspected EV battery damage, move away and call 911 from safety.</p>
-        <input type="search" aria-label="Search guides" autocomplete="off"><div></div>
-      </div>
     </div>
     <form><div class="helpEntry"><textarea id="helpQuestion" aria-label="Ask Gemini" aria-describedby="helpPrivacy" rows="1" maxlength="800" required></textarea>
       <button aria-label="Send question">↑</button></div>
@@ -444,30 +434,19 @@ function wireOperatorTools() {
   const status=find('#helpState'), field=find('textarea'), send=find('form button');
   const guides=find('#helpGuides'), search=find('input'), clear=find('#clearChat');
   const history=[];
-  let mode='chat', pending=false, screen;
+  let pending=false;
   function compose() {
     field.style.height='auto';
     field.style.height=Math.min(100,field.scrollHeight+2)+'px';
     send.disabled=pending || !field.value.trim();
-    field.placeholder=history.length?'Ask a follow-up…':mode==='vehicle'?'Describe the symptoms…':'Ask Gemini…';
-  }
-  let suggestion='';
-  function suggest(title) {
-    if (pending) return select('chat');
-    if (!field.value.trim() || field.value===suggestion) {
-      suggestion='Help me with this topic — '+title+'. ';
-      field.value=suggestion;
-    }
-    field.focus();
-    compose();
+    field.placeholder=history.length?'Ask a follow-up…':'Ask Gemini…';
   }
   function renderGuides() {
-    const vehicle=mode==='vehicle';
     const list=find('#helpGuides div');
     list.replaceChildren();
     const words=search.value.toLowerCase().trim().split(/\s+/);
     for (const [key,[title,steps]] of Object.entries(operatorGuide)) {
-      if (Object.hasOwn(vehicleGuide,key)!==vehicle) continue;
+
       if (!words.every(word=>(title+' '+steps).toLowerCase().includes(word))) continue;
       const item=document.createElement('details');
       item.name='operatorTips';
@@ -475,29 +454,25 @@ function wireOperatorTools() {
       label.textContent=title;
       text.textContent=steps;
       ask.textContent='Ask about this topic';
-      ask.onclick=()=>suggest(title);
+      ask.onclick=()=>{
+        if (pending) return;
+        if (!field.value.trim()) field.value='Help me with this topic — '+title+'. ';
+        guides.open=false;
+        field.focus();
+        compose();
+      };
       item.append(label,text,ask);
       list.append(item);
     }
     if (!list.childElementCount) list.textContent='No matches. Try another word or ask Gemini below.';
   }
-  function select(next) {
-    mode=next;
-    for (const tab of dialog.querySelectorAll('[data-mode]')) tab.setAttribute('aria-pressed',String(tab.dataset.mode===mode));
-    guides.hidden=mode==='chat';
-    start.hidden=mode!=='chat' || history.length>0 || pending;
-    chat.hidden=mode!=='chat';
-    status.hidden=mode!=='chat' || !status.textContent;
-    if (!guides.hidden) {
-      find('#vehicleWarning').hidden=mode!=='vehicle';
-      search.placeholder=mode==='vehicle'?'Search symptoms':'Search app guides';
-      search.value='';
-      renderGuides();
-    }
+  function refreshChat() {
+    guides.open=false;
+    start.hidden=history.length>0 || pending;
+    status.hidden=!status.textContent;
     compose();
-    body.scrollTop=mode==='chat' ? chat.lastElementChild?.offsetTop || 0 : 0;
   }
-  for (const tab of dialog.querySelectorAll('[data-mode]')) tab.onclick=()=>select(tab.dataset.mode);
+  guides.ontoggle=()=>{ if (guides.open) renderGuides(); };
   search.oninput=renderGuides;
   const viewport=window.visualViewport;
   function fitKeyboard() {
@@ -515,25 +490,11 @@ function wireOperatorTools() {
     viewport?.addEventListener('resize',fitKeyboard);
     viewport?.addEventListener('scroll',fitKeyboard);
     fitKeyboard();
-    const next=document.querySelector('.workspace')?.dataset.screen ||
-      (document.body.matches('.office') ? (location.hash==='#mail'?'mail':'calls') :
-       document.body.matches('.statistics')?'statistics':'home');
     dialog.showModal();
-    if (screen!==next) {
-      screen=next;
-      const [name,...keys]=screens[screen] || screens.home;
-      find('#helpStart small').textContent=name+' · Suggested topics';
-      const prompts=find('#helpStart div');
-      prompts.replaceChildren();
-      for (const key of keys) {
-        const button=document.createElement('button');
-        button.textContent=operatorGuide[key][0];
-        button.onclick=()=>suggest(button.textContent);
-        prompts.append(button);
-      }
-      select('chat');
-    }
-    compose();
+    launch.classList.remove('hasReply');
+    launch.setAttribute('aria-label',launch.title);
+    refreshChat();
+    body.scrollTop=pending || !status.hidden ? body.scrollHeight : chat.lastElementChild?.lastElementChild.offsetTop-12 || 0;
   };
   find('#closeHelp').onclick=()=>dialog.close();
   clear.onclick=()=>{
@@ -541,7 +502,7 @@ function wireOperatorTools() {
     chat.replaceChildren();
     field.value=status.textContent='';
     clear.hidden=true;
-    select('chat');
+    refreshChat();
     field.focus();
   };
   field.oninput=compose;
@@ -568,7 +529,7 @@ function wireOperatorTools() {
     field.value='';
     const turn=message(question);
     status.textContent='Gemini is responding…';
-    select('chat');
+    refreshChat();
     body.scrollTop=body.scrollHeight;
     try {
       const {answer}=await api('help',{question,history});
@@ -584,7 +545,12 @@ function wireOperatorTools() {
       turn.append(reply);
       clear.hidden=false;
       status.textContent='';
-      if (mode==='chat') body.scrollTop=reply.offsetTop-12;
+      guides.open=false;
+      if (dialog.open) body.scrollTop=reply.offsetTop-12;
+      else {
+        launch.classList.add('hasReply');
+        launch.setAttribute('aria-label','Gemini help · New reply');
+      }
     } catch (error) {
       turn.remove();
       field.value=question;
@@ -593,8 +559,7 @@ function wireOperatorTools() {
         'No reply. Check your connection and sign-in, then resend your question.';
     } finally {
       pending=clear.disabled=field.readOnly=false;
-      status.hidden=mode!=='chat' || !status.textContent;
-      compose();
+      refreshChat();
       if (!status.hidden) body.scrollTop=body.scrollHeight;
     }
   };
