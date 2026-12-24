@@ -57,7 +57,34 @@ function dispatchAliases(messages,existing) {
   }
 }
 
-function reconcileMail(messages, jobs, now=Date.now()) {
+function reconcileMail(messages,jobs,now=Date.now()) {
+  const batch=Array.from(messages);
+  const result=reconcileAssignments(batch.filter(m=>!m.noticeOnly),jobs,now);
+  const notices=batch.filter(m=>m.change && m.changedId && m.messageId && Number.isFinite(m.received));
+  if (!notices.length) return result;
+  const records=new Map([...jobs,...result.created,...result.updated].map(j=>[j.id,j]));
+  for (const m of notices.sort((a,b)=>a.received-b.received)) {
+    const matches=[...records.values()].filter(j=>(j.dispatchNumber || j.id)===m.changedId);
+    if (matches.length!==1) continue;
+    const job=matches[0];
+    if (!job.messageId || !(m.received>=job.received && m.received-job.received<=7*86400000) ||
+        m.received<(job.mailAt || job.received) || job.dispatchChange?.at>=m.received ||
+        ['Completed','Delivered','Historical'].includes(job.status) ||
+        job.invoiceSent || ['Invoiced','Paid'].includes(job.invoiceStatus)) continue;
+    const change={kind:m.change,at:m.received};
+    if (m.data.id!==m.changedId && records.has(m.data.id)) change.replacement=m.data.id;
+    const revised={...job,originalFrom:job.originalFrom || job.mailFrom,dispatchChange:change,mailAt:m.received,messageId:m.messageId,
+      mailIds:[...new Set([...(job.mailIds || []),job.messageId,m.messageId])],
+      mailThreadIds:[...new Set([...(job.mailThreadIds || []),m.threadId].filter(Boolean))]};
+    const list=result.created.includes(job)?result.created:result.updated;
+    if (list.includes(job)) list[list.indexOf(job)]=revised;
+    else list.push(revised);
+    records.set(job.id,revised);
+  }
+  return result;
+}
+
+function reconcileAssignments(messages, jobs, now) {
   const existing = new Map(jobs.map(job=>[job.id,job]));
   const batch=Array.from(messages);
   const aliases=dispatchAliases(batch,existing);
@@ -137,6 +164,11 @@ function reconcileMail(messages, jobs, now=Date.now()) {
       if (latest.mailFrom) merged.mailFrom=latest.mailFrom;
     }
     if (!job.received) merged.received=first.received;
+    // A fresh assignment for a previously released number needs another review.
+    if (job.dispatchChange?.decision==='released' && merged.mailAt>job.mailAt &&
+        latest.mailFrom===job.originalFrom && latest.received>job.dispatchChange.at) {
+      merged.dispatchChange={kind:'Re-dispatched',at:merged.mailAt};
+    }
     if (JSON.stringify(merged)!==JSON.stringify(job)) updated.push(merged);
   }
   return {created:created.sort((a,b)=>b.received-a.received),updated};

@@ -140,6 +140,26 @@ function dispatchSource(mail,id) {
   try {
     const subject=mail.payload.headers?.find(h=>h.name.toLowerCase()==='subject')?.value || '';
     const body=decodeBody(mail.payload).split(/\n(?:>+|On [^\n]* wrote:|[- ]+Original Message[- ]+)/i)[0];
+    const dispatch=invoiceRecipient({mailFrom}).toLowerCase()==='dispatch@rustystowingltd.com';
+    // Only explicit dispatch instructions. Ignore quoted replies, questions and free-form mentions.
+    if (dispatch) {
+      const instruction=/^(?:please\s+)?(?:(cancel(?:led|ed)?|withdraw(?:n)?|remove[d]?|re[- ]?assign(?:ed)?|re[- ]?dispatch(?:ed)?)\s*[: -]*\s*(?:(?:call|job)\s*)?#?\s*(\d{1,24})|(?:call|job|#)\s*#?\s*(\d{1,24})\s*[: -]*\s*(?:(?:has been|is)\s+)?(cancelled|canceled|withdrawn|removed|taken away|recalled|re[- ]?assigned|re[- ]?dispatched))(?:\s+(?:from you|to (?:another driver|another operator|you)))?[.!]*$/i;
+      const first=body.trim().split(/\r?\n/,1)[0].trim();
+      const match=first.match(instruction) || (!/^(?:re|fw|fwd):/i.test(subject) && subject.trim().match(instruction));
+      if (match && !first.includes('?')) {
+        const number=match[2] || match[3];
+        const action=match[1] || match[4];
+        const change=/^re[- ]?(?:assign|dispatch)/i.test(action) ?
+          (/dispatch/i.test(action)?'Re-dispatched':'Reassigned') : 'Withdrawn';
+        const rest=first.match(instruction)?body.trim().slice(first.length).trim():body.trim();
+        let replacement;
+        if (rest.includes('::')) {
+          try { replacement=parseDispatch(rest,'',''); } catch {}
+        }
+        return {messageId:id,threadId:mail.threadId,mailFrom,received:Number(mail.internalDate),
+          change,changedId:number,data:replacement || {id:number,provider:'Unassigned'},noticeOnly:!replacement};
+      }
+    }
     // Some dispatch systems put the entire structured call in the subject.
     const subjectCall=subject.includes('::') && !/^\s*(?:re|fw|fwd):/i.test(subject);
     const source=subjectCall && !/\b(?:pick[ -]?up|location|call\s*(?:number|id|no\.?|#))\b/i.test(body) && !/call\s*#/i.test(body) ? subject : body;

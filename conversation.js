@@ -22,15 +22,17 @@ const callMail = (() => {
       const text = decode(mail.payload).trim();
       const at = Number(mail.internalDate);
       if (!Number.isFinite(at)) continue;
-      const parsed = source(mail,mail.id)?.data;
+      const item=source(mail,mail.id);
+      const parsed=item?.data;
+      const reassignment=item?.change && anchors.has(mail.id) && [item.changedId,parsed.id].includes(number);
       const refs = [...(subject+'\n'+text).matchAll(/\b(?:call|invoice|job)\s*(?:no\.?|number|id)?\s*[:#-]?\s*(\d+)\b/gi),
         ...text.matchAll(/\b\d+\s+(\d+)\s+[^:\n]+::/g)].map(m=>m[1]);
-      if (refs.some(id=>id!==number) || (parsed && ((parsed.id!==job.id && parsed.id!==number) || (parsed.provider!=='Unassigned' && parsed.provider!==job.provider) ||
-          (parsed.vin && job.vin && parsed.vin.toUpperCase()!==job.vin.toUpperCase())))) {
+      if (!reassignment && (refs.some(id=>id!==number) || (parsed && ((parsed.id!==job.id && parsed.id!==number) || (parsed.provider!=='Unassigned' && parsed.provider!==job.provider) ||
+          (parsed.vin && job.vin && parsed.vin.toUpperCase()!==job.vin.toUpperCase()))))) {
         mixed=true;
         continue;
       }
-      const anchor = !sent && anchors.has(mail.id) && (parsed?.id===job.id || parsed?.id===number);
+      const anchor = !sent && anchors.has(mail.id) && (reassignment || parsed?.id===job.id || parsed?.id===number);
       if (anchor) {
         linked=true;
         participants.add(mailbox(field(mail,'from')));

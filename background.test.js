@@ -231,3 +231,26 @@ test('scheduled agency replay recovers missed ICBC and RCMP dispatches and resum
   assert.deepEqual(alerts.map(j=>j.provider).sort(),['ICBC','RCMP']);
   assert.ok(calls.every(j=>j.status==='Received'));
 });
+
+test('scheduled recovery pages also deliver new dispatch withdrawals immediately',async t=>{
+  const grant={...user,page:'cursor',until:500,historyDone:true};
+  let saved;
+  const boxes={credentials:()=>grant,fail:async()=>assert.fail('unexpected failure'),
+    finish:async(_,next,stamp,items)=>{saved={next,stamp,items};}};
+  t.mock.method(global,'fetch',async url=>{
+    if(url.includes('oauth2')) return Response.json({access_token:'test'});
+    if(url.includes('messages?')) {
+      const params=new URL(url).searchParams;
+      if(params.has('pageToken')) return Response.json({nextPageToken:'next'});
+      assert.match(params.get('q'),/after:499$/);
+      return Response.json({messages:[{id:'change'}]});
+    }
+    return Response.json({internalDate:'600000',payload:{mimeType:'text/plain',
+      headers:[{name:'From',value:'dispatch@rustystowingltd.com'}],
+      body:{data:Buffer.from('Call #174036 taken away').toString('base64url')}}});
+  });
+  await poll({boxes,allowed:[user.email]},{checkpoint:100});
+  assert.equal(saved.next.page,'next');
+  assert.equal(saved.stamp,100);
+  assert.equal(saved.items[0].change,'Withdrawn');
+});

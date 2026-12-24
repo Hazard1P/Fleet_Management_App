@@ -89,17 +89,18 @@ function notifications(store,origin,send=sendPush) {
         const fresh=recent.filter(c=>c.mailAt>=device.since && !device.seen.includes(c.messageId));
         if (!fresh.length) continue;
         device.seen=[...device.seen,...fresh.map(c=>c.messageId)].slice(-200);
-        targets.push({device,updated:fresh.every(c=>c.mailAt>c.received)});
+        targets.push({device,updated:fresh.every(c=>c.mailAt>c.received),
+          changed:fresh.some(c=>c.dispatchChange?.at===c.mailAt) || undefined});
       }
       return targets.length?list:undefined;
     });
     if (!targets.length) return;
     const vapidDetails={subject:origin,...await keys()};
-    await Promise.allSettled(targets.map(async ({device,updated})=>{
+    await Promise.allSettled(targets.map(async ({device,updated,changed})=>{
       const user=await store.session(device.token);
       if (user?.owner===owner) {
         try {
-          await send(device.subscription,JSON.stringify({updated}),{vapidDetails,TTL:900,urgency:'high',timeout:4000});
+          await send(device.subscription,JSON.stringify({updated,changed}),{vapidDetails,TTL:900,urgency:'high',timeout:4000});
           return;
         } catch (error) {
           if (![404,410].includes(error.statusCode)) return;

@@ -14,7 +14,7 @@ function reportBounds(range,today,from,to) {
 
 function operatorReport(jobs,[from,to]) {
   const report={rows:[],providers:new Map(),paid:0,outstanding:0,drafts:0,billedCount:0,
-    active:0,imported:0,reviewed:0,completed:0,unbilled:0,delivered:0,service:0,timed:0,
+    active:0,released:0,imported:0,reviewed:0,completed:0,unbilled:0,delivered:0,service:0,timed:0,
     travel:0,scene:0,standby:0,recovery:0,km:0,readings:0};
   for (const job of jobs) {
     const date=Number.isFinite(job.received)?statisticsDate(job.received):'';
@@ -25,6 +25,7 @@ function operatorReport(jobs,[from,to]) {
     const billed=group==='Invoiced' && saved;
     let status;
     if (group==='Active') {report.active++; status='Active';}
+    else if (group==='Released') {report.released++; status='Released';}
     else if (group==='Imported') {report.imported++; status='Imported';}
     else {
       report.completed++;
@@ -83,7 +84,7 @@ function renderStatistics() {
   statEl('billed').textContent=cad(s.billed);
   statEl('average').textContent=s.billedCount?s.billedCount+' billed · '+cad(s.billed/s.billedCount)+' average invoice':'No invoices in this period';
   statLines('split',[['Marked paid',cad(s.paid)],['Awaiting payment',cad(s.outstanding)],['Saved drafts',cad(s.drafts)]]);
-  statLines('activityStats',[['Active',s.active],['Completed',s.completed],['Delivered',s.delivered],['Service only',s.service],['Reviewed imports',s.reviewed],
+  statLines('activityStats',[['Active',s.active],['Released',s.released],['Completed',s.completed],['Delivered',s.delivered],['Service only',s.service],['Reviewed imports',s.reviewed],
     ['Completed without invoice',s.unbilled],['Imported without review',s.imported]]);
   const providers=statEl('providers');
   providers.replaceChildren();

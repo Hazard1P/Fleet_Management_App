@@ -45,3 +45,10 @@ test('completed work sums recorded intervals and valid odometers only',()=>{
   assert.equal(report.standby,60000);
   assert.equal(report.recovery,60000);
 });
+
+test('released calls stay visible without inflating completed work or outstanding billing',()=>{
+  const report=operatorReport([{received:Date.parse('2026-01-01T08:00Z'),status:'En route',
+    dispatchChange:{decision:'released'},revenue:{total:100}}],['2026-01-01','2026-01-01']);
+  assert.equal(report.released,1);
+  assert.equal(report.completed+report.active+report.unbilled+report.drafts,0);
+});

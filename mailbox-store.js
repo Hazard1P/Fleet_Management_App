@@ -55,7 +55,7 @@ function mailboxes(pool, protection) {
           await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[owner]);
           const result = await db.query('SELECT COALESCE(MAX(version),0) AS n FROM fleet_private.calls WHERE owner=$1',[owner]);
           let version = Number(result.rows[0].n);
-          const ids=[...new Set(messages.map(message=>message.data.id))];
+          const ids=[...new Set(messages.flatMap(message=>[message.data.id,message.changedId].filter(Boolean)))];
           const {rows}=await db.query('SELECT id,version,body FROM fleet_private.calls WHERE owner=$1 AND (id=ANY($2::text[]) OR id LIKE $3)',[owner,ids,'TEMP-%']);
           const {created,updated:revisions}=reconcileMail(messages,rows.map(record=>decode(owner,record)));
           imported=[...created,...revisions];

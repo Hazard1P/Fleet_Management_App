@@ -363,3 +363,29 @@ test('separate or ambiguous assignments never claim a temporary call',()=>{
   const other={...later,messageId:'other',data:{...later.data,id:'46'}};
   assert.equal(reconcileMail([early,later,other],[],2100).created.length,3);
 });
+
+test('dispatch withdrawal requires review, preserves work and links the replacement once',()=>{
+  const original={...job,status:'En route',events:[{phase:'En route',at:1500}],notes:'Saved',draft:{km:5}};
+  const raw=mail('swap','Cancel call #0042\n174036 RCMP RC::Pickup at Main',2000,{from:dispatch});
+  const swap=dispatchSource(raw,'swap');
+  const {created,updated}=reconcileMail([swap],[original],2500);
+  assert.equal(created[0].id,'174036');
+  const [changed]=updated;
+  assert.deepEqual(changed.dispatchChange,{kind:'Withdrawn',at:2000,replacement:'174036'});
+  for(const key of ['status','events','draft','notes','originalFrom']) assert.deepEqual(changed[key],original[key]);
+  assert.equal(messages(changed,{messages:[raw]}).length,1);
+  changed.dispatchChange.decision='released';
+  assert.deepEqual(reconcileMail([swap],[changed,...created],3000),{created:[],updated:[]});
+  const again=dispatchSource(mail('again','Call #0042 re-dispatched',3100,{from:dispatch}),'again');
+  assert.equal(reconcileMail([again],[changed],3200).updated[0].dispatchChange.kind,'Re-dispatched');
+});
+
+test('only explicit dispatch notices affect an existing current assignment',()=>{
+  const notice=dispatchSource(mail('n','Call 0042 reassigned to another driver',2100,{from:dispatch}),'n');
+  assert.equal(notice.change,'Reassigned');
+  assert.equal(reconcileMail([notice],[],2200).created.length,0);
+  for(const j of [{...job,status:'Completed'},{...job,mailAt:3000},{...job,invoiceStatus:'Paid'}])
+    assert.equal(reconcileMail([notice],[j],3200).updated.length,0);
+  for (const [body,sender] of [['Cancel call 0042',from],['Cancel call 0042?',dispatch],['Do not cancel call 0042',dispatch]])
+    assert.equal(dispatchSource(mail('x',body,2000,{from:sender}),'x')?.change,undefined);
+});

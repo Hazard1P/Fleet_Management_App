@@ -752,7 +752,7 @@ function wireOperatorTools() {
       const link=document.createElement('a');
       link.href='operations.html?call='+encodeURIComponent(job.id)+'#call';
       const meta=document.createElement('small');
-      meta.textContent=(at>job.received?'Updated':'New')+' · '+new Date(at).toLocaleString('en-CA',{weekday:'short',hour:'numeric',minute:'2-digit'});
+      meta.textContent=(job.dispatchChange?.at===at ? job.dispatchChange.kind : at>job.received?'Updated':'New')+' · '+new Date(at).toLocaleString('en-CA',{weekday:'short',hour:'numeric',minute:'2-digit'});
       link.append(meta,job.provider+' #'+(job.dispatchNumber || job.id)+' · '+(job.vehicle || 'Review call'));
       link.onclick=()=>queue.close();
       const done=document.createElement('button');
@@ -777,13 +777,13 @@ function wireOperatorTools() {
     }
     notice.hidden=!updates.length;
     if (!updates.length) return;
-    const {job,at,token}=updates[0];
-    const title=at>job.received ? 'Dispatch updated' : 'New dispatch';
+    const {job,at,token}=updates.find(({job,at})=>job.dispatchChange?.at===at) || updates[0];
+    const title=job.dispatchChange?.at===at ? job.dispatchChange.kind : at>job.received ? 'Dispatch updated' : 'New dispatch';
     const label=title+(updates.length>1?' · +'+(updates.length-1)+' more':'');
     const status=notice.firstElementChild;
     const running=active.find(other=>other.id!==job.id && currentInterval(other));
     const message=label+' · '+job.provider+' #'+(job.dispatchNumber || job.id)+
-      (at>job.received?' · Check Call emails':'')+
+      (job.dispatchChange?.at===at?(job.dispatchChange.replacement?' · Replacement #'+job.dispatchChange.replacement:'')+(currentInterval(job)?' · Timer running':'')+' · Confirm with dispatch':at>job.received?' · Check Call emails':'')+
       (running?' · #'+running.id+' timer still running':'');
     if (status.textContent!==message) status.textContent=message;
     const link=notice.querySelector('a');

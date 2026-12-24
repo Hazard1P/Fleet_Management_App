@@ -25,10 +25,15 @@ self.addEventListener('push',event=>{
     return;
   }
   const updated=data?.updated===true;
-  event.waitUntil(self.registration.showNotification(updated?'Dispatch updated':'New dispatch',{
-    body:'Open Tonks Fleet when safely parked to review your calls.',
-    icon:'/icon-192.png',tag:'fleet-dispatch',renotify:true
-  }));
+  event.waitUntil(Promise.all([
+    self.registration.showNotification(data?.changed?'Assignment changed':updated?'Dispatch updated':'New dispatch',{
+      body:'Open Tonks Fleet when safely parked to review your calls.',
+      icon:'/icon-192.png',tag:'fleet-dispatch',renotify:true
+    }),
+    self.clients.matchAll({type:'window',includeUncontrolled:true}).then(pages=>{
+      for (const page of pages) page.postMessage('refresh-dispatch');
+    })
+  ]));
 });
 self.addEventListener('notificationclick',event=>{
   event.notification.close();

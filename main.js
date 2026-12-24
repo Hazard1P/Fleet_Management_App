@@ -534,6 +534,7 @@ function followIncomingCall() {
 function callGroup(job) {
   if (['Invoiced','Paid'].includes(job.invoiceStatus)) return 'Invoiced';
   if (job.status==='Delivered' || job.status==='Completed' || (job.status==='Historical' && job.revenue)) return 'Completed';
+  if (job.dispatchChange?.decision==='released') return 'Released';
   return job.status==='Historical' ? 'Imported' : 'Active';
 }
 
@@ -541,6 +542,7 @@ function callBadge(job) {
   const group = callGroup(job);
   let text = group;
   if (group==='Active') text = currentInterval(job)?.phase || (job.events?.length ? 'Stopped' : 'Received');
+  if (group==='Active' && job.dispatchChange && !job.dispatchChange.decision) text=job.dispatchChange.kind;
   if (group==='Completed') text = job.revenue ? 'Draft saved' : 'To bill';
   if (group==='Invoiced') text = job.invoiceStatus;
   return createElement('b',{className:'stage '+group,textContent:text});
@@ -551,6 +553,7 @@ function renderJobSelect() {
   const feed = document.querySelector('#callFeed');
   if (!feed) return;
   const groups = ['Active','Completed','Invoiced','Imported'];
+  if (state.jobs.some(j=>callGroup(j)==='Released')) groups.push('Released');
   if (document.querySelector('#calls')) groups.unshift('All');
   const current = getInvoiceJob();
   callFilter ||= groups[0]==='All' ? 'All' : current ? callGroup(current) : 'Active';

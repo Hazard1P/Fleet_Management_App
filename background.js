@@ -97,6 +97,19 @@ async function poll(config,row) {
       params.delete('pageToken');
       return readPage(read,params);
     });
+    // A recovery scan can span several scheduler runs. Keep checking newer mail
+    // without moving its fixed pagination boundary or losing the saved cursor.
+    if (grant.page && grant.until && grant.until<Math.floor(Date.now()/1000)) {
+      try {
+        const live=await readPage(read,new URLSearchParams({maxResults:'20',
+          q:dispatchQuery+' after:'+Math.max(0,grant.until-1)}));
+        const ids=new Set(messages.map(m=>m.messageId));
+        messages.push(...live.messages.filter(m=>!ids.has(m.messageId)));
+      } catch (error) {
+        if (error.reauth) throw error;
+        // The next checkpoint still covers this window.
+      }
+    }
     grant.page = nextPageToken;
     if (!grant.page) delete grant.agencyAfter;
     grant.until = grant.page ? until : undefined;

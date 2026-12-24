@@ -389,6 +389,38 @@ function drawClock() {
   const summary = callCard(job);
   const review = createElement('a', {className:'next-step',
     href:job.revenue ? '#invoice' : '#billing', textContent:job.revenue ? 'View invoice →' : 'Review charges →'});
+  const change=job.dispatchChange;
+  if (change && (!change.decision || change.decision==='released') && !completedCall(job)) {
+    const released=change.decision==='released';
+    panel.append(status,summary,createElement('strong',{textContent:
+      (released?'Released':change.kind)+' · Confirm instructions with dispatch'+(interval?' · Timer still running':'')}));
+    if (change.replacement) panel.append(createElement('a',{className:'next-step',
+      href:'operations.html?call='+encodeURIComponent(change.replacement)+'#call',textContent:'Review replacement #'+change.replacement}));
+    for (const decision of released?['keep']:['release','keep']) {
+      const release=decision==='release';
+      const text=release?(interval?'Stop timer and release call':'Release call'):(released?'Restore call':'Keep assignment');
+      const button=createElement('button',{className:'secondary',textContent:text});
+      button.onclick=()=>{
+        if (!confirm('Confirmed with dispatch? '+text+' #'+(job.dispatchNumber || job.id)+'?')) return;
+        if (release && currentInterval(job)) recordPhase(job,'Stop');
+        change.decision=release?'released':'kept';
+        change.confirmedAt=Date.now();
+        persistState();
+        const next=release && driverQueue(state.jobs);
+        const replacement=next && next.active.find(other=>other.id===change.replacement);
+        selectCall(release ? replacement?.id || next.focus?.id || job.id : job.id);
+        if (release && state.invoiceJobId!==job.id) {
+          window.history.replaceState(null,'','?call='+encodeURIComponent(state.invoiceJobId)+'#call');
+        }
+        renderInvoice();
+        renderJobs();
+        renderSnapshot();
+      };
+      panel.append(button);
+    }
+    panel.append(history);
+    return;
+  }
   if (job.status === 'Historical') {
     panel.append(summary,status,createElement('p',{textContent:'Received ' + new Date(job.received).toLocaleString() +
       ' · Imported from Gmail. Check the original rates and enter actual quantities. No time or charges inferred.'}), review);
