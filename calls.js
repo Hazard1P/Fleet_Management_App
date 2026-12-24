@@ -153,10 +153,6 @@ function milestone(job) {
 
 const sendingUpdates=new Set();
 const updateFeedback=new Map();
-function autoUpdates() {
-  return account.user && localStorage.getItem('progressMail:'+account.user.owner)==='on';
-}
-
 function progressNotice(job) {
   const notice=document.querySelector('#progressNotice');
   if (!notice) return;
@@ -172,7 +168,7 @@ async function sendProgress(job,automatic) {
   if (!account.user || !to || !source || job.statusEmails?.[key] || sendingUpdates.has(attempt)) return;
   const current=()=>getInvoiceJob()===job && milestone(job).key===key &&
     invoiceRecipient(job)===to && (job.mailIds?.[0] || job.messageId)===source &&
-    !job.statusEmails?.[key] && (!automatic || autoUpdates());
+    !job.statusEmails?.[key];
   if (!current()) return;
   const body=['Tonks Towing · Call '+job.id,label+' · '+new Date(at).toLocaleString('en-CA',
     {timeZone:'America/Vancouver',timeZoneName:'short'}),job.vehicle,job.location && 'Pickup · '+job.location,
@@ -198,9 +194,10 @@ async function sendProgress(job,automatic) {
 }
 
 function progressAfterAction(job,target) {
+  const previous=job.status;
   updateFeedback.delete(job.id);
   advanceJob(job.id,target);
-  if (job.status===target && autoUpdates()) sendProgress(job,true);
+  if (job.status===target && previous!==target) return sendProgress(job,true);
 }
 
 function updateButton(job) {
@@ -213,14 +210,7 @@ function updateButton(job) {
     return wrap;
   }
   if (!completedCall(job)) {
-    const toggle=createElement('input',{type:'checkbox',checked:autoUpdates()});
-    const line=createElement('label',{className:'auto-progress'});
-    line.append(toggle,'Auto-email milestones · '+to);
-    toggle.onchange=()=>{
-      if (toggle.checked && !confirm('Automatically email the original sender of each call on this device when you mark en route, on scene, picked up, delivered or service completed?')) toggle.checked=false;
-      localStorage.setItem('progressMail:'+account.user.owner,toggle.checked?'on':'off');
-    };
-    wrap.append(line);
+    wrap.append(createElement('small',{textContent:'Automatic milestone emails · '+to}));
   }
   if (!sent) {
     const button=createElement('button',{className:'secondary',textContent:'Email update · '+label,disabled:sendingUpdates.has(job.id+':'+key)});

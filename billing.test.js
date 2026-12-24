@@ -496,7 +496,6 @@ test('automatic service progress uses the sender, suppresses repeats and leaves 
   run(fs.readFileSync('call-mail.js','utf8'));
   run(`
     const account={user:{email:'driver@example.org',owner:'driver'}};
-    const localStorage={getItem:()=> 'on'};
     const job={id:'007',provider:'Sykes',mailIds:['first','later'],originalFrom:'team@example.org',
       status:'On scene',events:[{phase:'On scene',at:1000}]};
     state.jobs=[job];
@@ -530,4 +529,24 @@ test('automatic service progress uses the sender, suppresses repeats and leaves 
   assert.equal(run('sent[1].threadId'),'original');
   assert.equal(run("job.statusEmails['Completed-4000'].to"),'team@example.org');
   assert.match(Buffer.from(run('sent[1].raw'),'base64url').toString(),/To: team@example.org/);
+});
+
+test('each call automatically sends only after a new milestone without a device preference',async()=>{
+  const run=app();
+  run(`
+    const sent=[];
+    const jobs=[{id:'01',status:'Received'},{id:'02',status:'Received'}];
+    advanceJob=(id,target)=>{if(target!=='Invalid') jobs.find(j=>j.id===id).status=target};
+    sendProgress=(job,automatic)=>sent.push([job.id,job.status,automatic]);
+    for (const job of jobs) {
+      progressAfterAction(job,'En route');
+      progressAfterAction(job,'En route');
+      progressAfterAction(job,'Invalid');
+      progressAfterAction(job,'On scene');
+    }
+  `);
+  assert.deepEqual(JSON.parse(run('JSON.stringify(sent)')),[
+    ['01','En route',true],['01','On scene',true],
+    ['02','En route',true],['02','On scene',true]
+  ]);
 });
