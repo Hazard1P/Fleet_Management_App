@@ -342,7 +342,8 @@ test('internal payment references stay out of customer invoices',()=>{
     invoiceNumber:'T00123',type:'Mastercard',slip:'00456',authorization:'AB0012'
   }};
   job.revenue={details:invoiceDetailsFor(job),lines:[],total:0};`);
-  assert.doesNotMatch(run('JSON.stringify(job.revenue.details)+invoiceText(job)'),/T00123|Mastercard|00456|AB0012/);
+  assert.match(run('invoiceText(job)'),/Tonks invoice #T00123/);
+  assert.doesNotMatch(run('JSON.stringify(job.revenue.details)+invoiceText(job)'),/Mastercard|00456|AB0012/);
 });
 
 test('shift breakdown counts ready invoices once and flags repeated references across pending calls',()=>{
@@ -497,6 +498,7 @@ test('automatic service progress uses the sender, suppresses repeats and leaves 
   run(`
     const account={user:{email:'driver@example.org',owner:'driver'}};
     const job={id:'007',provider:'Sykes',mailIds:['first','later'],originalFrom:'team@example.org',
+      payment:{invoiceNumber:'00123',slip:'SLIP456',authorization:'AUTH123'},
       status:'On scene',events:[{phase:'On scene',at:1000}]};
     state.jobs=[job];
     document.querySelector=()=>null;
@@ -528,7 +530,11 @@ test('automatic service progress uses the sender, suppresses repeats and leaves 
   assert.equal(run('sent.length'),2);
   assert.equal(run('sent[1].threadId'),'original');
   assert.equal(run("job.statusEmails['Completed-4000'].to"),'team@example.org');
-  assert.match(Buffer.from(run('sent[1].raw'),'base64url').toString(),/To: team@example.org/);
+  const completion=Buffer.from(run('sent[1].raw'),'base64url').toString();
+  assert.match(completion,/To: team@example.org/);
+  assert.match(completion,/Tonks invoice #00123/);
+  assert.doesNotMatch(completion,/SLIP456|AUTH123/);
+  assert.doesNotMatch(Buffer.from(run('sent[0].raw'),'base64url').toString(),/00123|SLIP456|AUTH123/);
 });
 
 test('each call automatically sends only after a new milestone without a device preference',async()=>{

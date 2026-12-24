@@ -166,12 +166,14 @@ async function sendProgress(job,automatic) {
   const to=invoiceRecipient(job);
   const source=job.mailIds?.[0] || job.messageId;
   if (!account.user || !to || !source || job.statusEmails?.[key] || sendingUpdates.has(attempt)) return;
+  const invoice=completedCall(job) ? tonksInvoice(job) : '';
   const current=()=>getInvoiceJob()===job && milestone(job).key===key &&
+    (!completedCall(job) || invoice===tonksInvoice(job)) &&
     invoiceRecipient(job)===to && (job.mailIds?.[0] || job.messageId)===source &&
     !job.statusEmails?.[key];
   if (!current()) return;
   const body=['Tonks Towing · Call '+job.id,label+' · '+new Date(at).toLocaleString('en-CA',
-    {timeZone:'America/Vancouver',timeZoneName:'short'}),job.vehicle,job.location && 'Pickup · '+job.location,
+    {timeZone:'America/Vancouver',timeZoneName:'short'}),invoice,job.vehicle,job.location && 'Pickup · '+job.location,
     ['Vehicle picked up','Delivered'].includes(job.status) && job.destination && 'Destination · '+job.destination].filter(Boolean).join('\n');
   sendingUpdates.add(attempt);
   updateFeedback.set(job.id,label+' · Checking Gmail…');
@@ -376,10 +378,10 @@ function drawClock() {
   function action(text,target) {
     const button=createElement('button',{className:'milestone',textContent:text});
     button.onclick=()=>{
+      if (target==='Completed' || target==='Delivered') return finishCallDialog(job,target);
       if (!confirm(text+' for call '+job.id+'?')) return;
       progressAfterAction(job,target);
-      if (completedCall(job)) location.hash=account.user?'#photos':'#billing';
-      else showCallScreen(true);
+      showCallScreen(true);
     };
     buttons.append(button);
   }

@@ -134,10 +134,15 @@ function invoiceProblem(job) {
   return '';
 }
 
+function tonksInvoice(job) {
+  const number=job.payment?.invoiceNumber?.trim();
+  return number ? 'Tonks invoice #'+number : '';
+}
+
 function invoiceText(job) {
   const {details,lines,times,total} = job.revenue;
   const d = details || job;
-  return ['Tonks Towing · Invoice ' + job.id, 'Provider · ' + d.provider,
+  return ['Tonks Towing · Call ' + job.id, tonksInvoice(job), 'Provider · ' + d.provider,
     d.billTo && 'Bill to · '+d.billTo,d.reference,d.customer,d.vehicle,
     d.location && 'Pickup · '+d.location,job.status!=='Completed' && d.destination && 'Destination · '+d.destination,
     ...[...(times || []),...(job.revenue.milestones || [])].map(row=>row.join(' · ')),
@@ -189,7 +194,7 @@ function sendOperatorInvoice(job) {
             if (!res.ok) throw Error('Cannot open the original call email. Nothing sent.');
             return res.json();
           },body,true);
-          if (job!==getInvoiceJob() || invoice!==job.revenue || invoiceProblem(job) || invoiceRecipient(job)!==to)
+          if (job!==getInvoiceJob() || invoice!==job.revenue || body!==invoiceText(job) || invoiceProblem(job) || invoiceRecipient(job)!==to)
             throw Error('Call changed. Review the invoice again.');
           if (!confirmReply(job,reply,body)) return finish();
           const sent = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{
@@ -275,7 +280,7 @@ async function finishShift(output) {
     }
     if (!unchanged() || pendingCalls().length) throw Error('Calls changed or are still syncing. Review again.');
     if (!confirm(['Send separate invoices from '+account.user.email+'?',...batch.map(({job,reply,total})=>
-      '#'+job.id+' · '+formatCurrency(total)+' → '+reply.to)].join('\n'))) {
+      ['#'+job.id,tonksInvoice(job),formatCurrency(total)+' → '+reply.to].filter(Boolean).join(' · '))].join('\n'))) {
       output.textContent='Cancelled. No invoices sent.';
       return;
     }

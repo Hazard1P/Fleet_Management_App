@@ -929,3 +929,8 @@ input[type="number"], input[type="text"], select {
 #progressNotice { color:#bfe7ff; padding:10px 4px; overflow-wrap:anywhere; }
 #billing.rates-pending :is(#autoBilling,#rateGroups,.filters,#rateTable),
 #invoice.rates-pending :is(.checkpoints,#invoiceNext,.attach-to-job,#emailInvoice,#invoiceReview,a[href="#billing"]) { display:none; }
+.finish-call { width:min(92vw,480px); max-height:90dvh; padding:18px; color:#edf6ff; background:#102338; border:1px solid #45647d; border-radius:18px; }
+.finish-call::backdrop { background:#030912cc; }
+.finish-call h2 { font-size:20px; margin:0; }
+.finish-call > button { display:block; width:100%; margin:12px 0 0; min-height:48px; }
+.finish-call .payment-fields :is(input,select) { min-height:46px; }

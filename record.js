@@ -240,7 +240,38 @@ function showTimeEditor(job) {
 }
 
 // Internal references live outside invoiceDetailsFor and customer correspondence.
-function paymentEditor(job) {
+function finishCallDialog(job,target) {
+  const dialog=createElement('dialog',{className:'finish-call'});
+  const title=createElement('h2',{id:'finishTitle',textContent:'Finish call #'+job.id});
+  dialog.setAttribute('aria-labelledby',title.id);
+  const editor=paymentEditor(job,true);
+  const submit=createElement('button',{textContent:target==='Delivered'?'Confirm delivery':'Complete service'});
+  const cancel=createElement('button',{className:'secondary',textContent:'Cancel'});
+  const initial=JSON.stringify(job.payment);
+  const stage=job.status;
+  cancel.onclick=()=>dialog.close();
+  dialog.onclose=()=>dialog.remove();
+  submit.onclick=()=>{
+    if (getInvoiceJob()!==job || stage!==job.status || JSON.stringify(job.payment)!==initial) {
+      dialog.close();
+      return alert('Call changed. Review the current call before completing it.');
+    }
+    const payment=Object.fromEntries([...editor.elements].map(input=>[input.name,input.value.trim()]));
+    if (Object.values(payment).some(value=>value.replace(/\D/g,'').length>=13))
+      return alert('Use short receipt references only.');
+    if (!payment.invoiceNumber && !confirm('Finish without an invoice number? You can add it later for the final invoice.')) return;
+    job.payment=payment;
+    dialog.close();
+    progressAfterAction(job,target);
+    if (completedCall(job)) location.hash=account.user?'#photos':'#billing';
+  };
+  dialog.append(title,editor,submit,cancel);
+  document.body.append(dialog);
+  dialog.showModal();
+  editor.elements.invoiceNumber.focus();
+}
+
+function paymentEditor(job,finishing=false) {
   const box=createElement('fieldset',{className:'payment-fields'});
   box.dataset.call=job.id;
   box.append(createElement('legend',{textContent:'Tonks invoice & payment'}));
@@ -248,7 +279,7 @@ function paymentEditor(job) {
   const inputs={};
   for (const [name,title] of Object.entries({
     invoiceNumber:'Tonks invoice #', type:'Payment type',
-    slip:'Credit card slip #', authorization:'Authentication #'
+    slip:'Pay slip # (optional)', authorization:'Authentication # (optional)'
   })) {
     const label=createElement('label',{textContent:title});
     const input=createElement(name==='type'?'select':'input',{name,autocomplete:'off'});
@@ -260,9 +291,12 @@ function paymentEditor(job) {
     grid.append(label);
     inputs[name]=input;
   }
-  box.append(grid,createElement('small',{textContent:'Optional · Saves when you leave each field. Use receipt references only. Never enter card numbers, PINs or security codes.'}));
+  box.append(grid,createElement('small',{textContent:(finishing ?
+    'The invoice number goes in the completion email and final invoice. ' :
+    'Changes save when you leave each field. The invoice number appears on the final invoice. ')+
+    'Slip and authentication references stay internal. Never enter card numbers, PINs or security codes.'}));
   function showCardFields() {
-    const card=['Visa','Mastercard'].includes(inputs.type.value);
+    const card=inputs.type.value!=='Cash';
     for (const input of [inputs.slip,inputs.authorization]) {
       input.parentElement.hidden=!card;
       if (!card) input.value='';
@@ -278,12 +312,13 @@ function paymentEditor(job) {
       alert('Reference not saved. Enter a short receipt reference only.');
       return;
     }
-    if (target===inputs.type && (previous.slip || previous.authorization) &&
-        !['Visa','Mastercard'].includes(target.value) && !confirm('Clear the card slip and authentication numbers for this call?')) {
+    if (target===inputs.type && (inputs.slip.value || inputs.authorization.value) &&
+        target.value==='Cash' && !confirm('Clear the card slip and authentication numbers for this call?')) {
       target.value=previous.type;
       return;
     }
     showCardFields();
+    if (finishing) return;
     current.payment=Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value.trim()]));
     renderPaymentSummary();
     persistState();
