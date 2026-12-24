@@ -224,3 +224,23 @@ test('police references import separately and replay respects corrected or clear
     assert.equal(reconcileMail([item],[job],1000).updated.length,0);
   }
 });
+
+test('sparse RCMP dispatches appear without an owner or vehicle and preserve the dispatch number',()=>{
+  for (const [subject,body] of [
+    ['New tow','111 00042 TOW RCMP::Pickup at North::File #26-002'],
+    ['RCMP Call #00042','Location: 12 6400 Main Road\nBadge #003\nFile #26-002'],
+    ['Police request','RCMP Call #00042\nScene location: North\nFile #26-002'],
+    ['RCMP dispatch','111 00042 TOW::Pickup Address: North::File #26-002']
+  ]) {
+    const item=dispatchSource(mail('rc',body,1000,{subject}),'rc');
+    const [job]=reconcileMail([item],[],1000).created;
+    assert.equal(job.id,'00042');
+    assert.equal(job.provider,'RCMP');
+    assert.equal(job.fileNumber,'26-002');
+    assert.equal(job.status,'Received');
+    assert.equal(reconcileMail([item],[job],1000).created.length,0);
+  }
+  for (const body of ['File #00042\nLocation: Main','Call #001\nCall #002\nLocation: Main','Call #001']) {
+    assert.equal(dispatchSource(mail('x',body,1000,{subject:'RCMP'}),'x'),null);
+  }
+});

@@ -1,9 +1,13 @@
 // Google Identity Services token model. Keep access tokens in this page only.
-const dispatchQuery = '-in:sent -in:drafts {pickup "pick up" "pick-up"}';
-function parseDispatch(raw) {
-  const text = raw.replace(/\s+/g, ' ').trim();
-  const header = text.match(/\b(\d+)\s+(\d+)\s+([^:]+)::/);
-  const pickup = /^pick[ -]?up(?:\s+(?:at|location)\b|(?=\s*[:-]))\s*[:-]?\s*/i;
+const dispatchQuery = '-in:sent -in:drafts {pickup "pick up" "pick-up" RCMP "Royal Canadian Mounted Police"}';
+function parseDispatch(raw,subject='') {
+  const police=/\bR\.?\s*C\.?\s*M\.?\s*P\b|\bRoyal Canadian Mounted Police\b/i;
+  const text = raw.replace(/\r?\n\s*(?=(?:pick[ -]?up|scene location|location|RO Info|vehicle info|badge|file|bill to|tow to|call (?:#|number))\b)/gi,'::')
+    .replace(/\s+/g, ' ').trim();
+  const heading=text.split(/::+/,1)[0];
+  const header = /^(?:pick[ -]?up|location|scene location)\b/i.test(heading) ? null : heading.match(/\b(\d+)\s+(\d+)\s+([^:]+)$/);
+  const policeHeading=police.test(subject) || police.test(heading) && /^(?:RCMP|R\.C\.|Royal Canadian Mounted Police|TOW\b|Call\b)/i.test(heading);
+  const pickup = /^(?:pick[ -]?up(?:\s+(?:at|location|address)\b|(?=\s*[:-]))|(?:scene )?location(?=\s*[:-]))\s*[:-]?\s*/i;
   // Unit and street numbers can resemble a second dispatch header.
   if (text.split(/::+/).filter(field=>pickup.test(field.trim())).length>1 ||
       (text.match(/\b\d+\s+\d+\s+[^:]+::+\s*(?:\d+\s*::+\s*)?RO Info:/gi) || []).length>1)
@@ -14,15 +18,20 @@ function parseDispatch(raw) {
   const billTo = get(/^Bill to\s*-?\s*/i).replace(/[\]>]+$/, '');
   const icbc=/\bI\.?\s*C\.?\s*B\.?\s*C\b|\bInsurance Corporation of (?:British Columbia|BC)\b/i;
   const identify = value => {
-    if (/\bR\.?\s*C\.?\s*M\.?\s*P\b|\bRoyal Canadian Mounted Police\b/i.test(value)) return 'RCMP';
+    if (police.test(value)) return 'RCMP';
     if (/\bJon['’]?s\b/i.test(value)) return "Jon's";
     if (icbc.test(value)) return 'ICBC';
   };
-  const provider = identify(header?.[3] || '') || identify(billTo) || Object.keys(typeof module === "undefined" ? defaultRates : require("./rates").defaultRates).find(p =>
+  const listed = identify(header?.[3] || '') || identify(billTo) || Object.keys(typeof module === "undefined" ? defaultRates : require("./rates").defaultRates).find(p =>
     (header?.[3] + ' ' + billTo).toLowerCase().includes(p.toLowerCase()));
+  const provider=listed || (policeHeading ? 'RCMP' : '');
+  const labelled=provider==='RCMP' ? [...(subject+'::'+text).matchAll(/\bcall\s*(?:number|no\.?|#|id)\s*[:#-]?\s*(\d{1,24})(?![\w-])/gi)].map(m=>m[1]) : [];
+  if (new Set(labelled).size>1 || (header && labelled.length && labelled[0]!==header[2]))
+    throw Error('Conflicting call numbers.');
+  const id=header?.[2] || labelled[0];
   const i = fields.findIndex(s => pickup.test(s));
   const location = get(pickup).replace(/[\]>]+$/, '').trim();
-  if (!header || !location) throw Error('Expected two reference numbers and a pickup address.');
+  if (!id || !location) throw Error('Expected two reference numbers and a pickup address.');
   const refs={};
   const caseLabel=/^(?:officer\s+)?(badge|file)\s*(?:number|no\.?)?\s*[:#-]*\s*([a-z0-9][a-z0-9./_-]{0,63})[\]>]*$/i;
   if (['RCMP',"Jon's"].includes(provider)) {
@@ -33,7 +42,7 @@ function parseDispatch(raw) {
   }
   return {
     ...refs,
-    id: header[2], reference: header[1] + ' ' + header[3], provider: provider || '',
+    id, reference: header ? header[1] + ' ' + header[3] : 'RCMP', provider: provider || '',
     customer: get(/^RO Info:\s*/i), phone: get(/^PHONE#?\s*:?\s*/i),
     vehicle, vin, location, access: caseLabel.test(fields[i+1]) || /^(?:Tow to|Bill to)/i.test(fields[i+1]) ? '' : fields[i+1] || '',
     destination: get(/^Tow to\s*-?\s*/i), billTo,
@@ -108,7 +117,7 @@ function dispatchSource(mail,id) {
   const mailFrom = mail.payload.headers?.find(h=>h.name.toLowerCase()==='from')?.value || '';
   try {
     const body=decodeBody(mail.payload).split(/\n(?:>+|On [^\n]* wrote:|[- ]+Original Message[- ]+)/i)[0];
-    return {messageId:id,threadId:mail.threadId,mailFrom,received:Number(mail.internalDate),data:parseDispatch(body)};
+    return {messageId:id,threadId:mail.threadId,mailFrom,received:Number(mail.internalDate),data:parseDispatch(body,mail.payload.headers?.find(h=>h.name.toLowerCase()==='subject')?.value)};
   } catch { return null; }
 }
 
@@ -239,7 +248,7 @@ async function callReply(job,read,body,originalSender=false) {
     return value;
   };
   let parsed;
-  try { parsed = parseDispatch(decodeBody(mail.payload)); } catch { throw invalid(); }
+  try { parsed = parseDispatch(decodeBody(mail.payload),header('subject')); } catch { throw invalid(); }
   const from = invoiceRecipient({mailFrom:header('from')});
   const to = originalSender ? from : invoiceRecipient({mailFrom:header('reply-to') || from});
   const parent = header('message-id');

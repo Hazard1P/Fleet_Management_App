@@ -45,7 +45,7 @@ function reconcileMail(messages, jobs, now=Date.now()) {
     for (const message of group) if (message.threadId) threads.add(message.threadId);
     const links = threads.size ? {mailThreadIds:[...threads]} : {};
     if (!job) {
-      if (!data.location || (!data.customer && !(['ICBC','RCMP',"Jon's"].includes(first.data.provider) && (data.vehicle || data.vin)))) continue;
+      if (!data.location || (!data.customer && first.data.provider!=='RCMP' && !(['ICBC',"Jon's"].includes(first.data.provider) && (data.vehicle || data.vin)))) continue;
       const recent = first.received>=now-86400000;
       created.push({...data,id,provider:first.data.provider,received:first.received,mailAt:latest.received,
         mailFrom:latest.mailFrom,originalFrom:first.mailFrom,messageId:latest.messageId,
@@ -112,9 +112,9 @@ function importMail(messages) {
 }
 
 // Finish pagination before grouping so duplicate references across pages stay together.
-function mailboxScanner(read, status, review) {
+function mailboxScanner(read, status, review, after=0) {
   const seen = new Set();
-  let after = 0, busy = false;
+  let busy = false;
   return async function scan() {
     if (busy || account.blocked) return;
     busy = true;
@@ -156,6 +156,39 @@ function wireHistory() {
   const status = text => { el('historyStatus').textContent = text; account.callInbox?.notice(text); };
   el('history').hidden = false;
   let scan, token, timer, manualRead;
+  const recent=el('checkRecent');
+  if (recent) recent.onclick=async()=>{
+    if (account.blocked) return status('Resolve the sync conflict first.');
+    recent.disabled=true;
+    status('Checking the last 24 hours…');
+    try {
+      await syncCalls();
+      if (account.blocked) return status('Resolve the sync conflict first.');
+      if (manualRead) return await mailboxScanner(manualRead,status,undefined,Math.floor(Date.now()/1000)-86400)();
+      const after=Math.floor(Date.now()/1000)-86400;
+      const messages=[];
+      let cursor;
+      do {
+        const page=await api('background',{action:'history',after,cursor});
+        if (!page.messages) return status('Tap Connect Gmail to check for calls.');
+        messages.push(...page.messages);
+        cursor=page.nextPageToken;
+      } while (cursor);
+      const summary=importMail(messages);
+      status('Last 24 hours · '+summary+' · Check Active or search by number.');
+      if (pendingCalls().length) await syncCalls();
+    } catch (error) {
+      status(error.reason==='RECONNECT' ? 'Tap Connect Gmail and approve read access.' : 'Gmail check failed. Check your connection and try again.');
+    } finally {
+      recent.disabled=false;
+      if (state.jobs.some(job=>callGroup(job)==='Active')) {
+        el('findCall').value='';
+        el('lookupCall').hidden=true;
+        callFilter='Active';
+        renderJobSelect();
+      }
+    }
+  };
   const lookup=el('lookupCall');
   if (lookup) {
     const search=el('findCall');
@@ -250,7 +283,7 @@ function wireHistory() {
 // after the account has acknowledged its drafts, so an interrupted save retries.
 function scanOnOpen(panel) {
   const key = 'gmailHistoryV2:' + account.user.owner;
-  const providerScanKey='providerScanV2:'+account.user.owner;
+  const providerScanKey='providerScanV3:'+account.user.owner;
   const status = document.createElement('small');
   status.setAttribute('role','status');
   const rescan=createElement('button',{className:'secondary',textContent:'Rescan all Gmail history',hidden:true});
