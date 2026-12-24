@@ -5,12 +5,45 @@ const callFields = {
   billTo:'Bill to', reference:'Reference', notes:'Work notes',
 };
 
+function caseFields(job) {
+  return ['RCMP',"Jon's"].includes(job?.provider) ?
+    {badgeNumber:'Badge #',fileNumber:'File #'} : {};
+}
+
+function caseEditor(job) {
+  const fields=caseFields(job);
+  if (!Object.keys(fields).length) return null;
+  const box=createElement('fieldset',{className:'payment-fields'});
+  box.append(createElement('legend',{textContent:'Call references · optional'}));
+  const grid=createElement('div');
+  for (const [name,title] of Object.entries(fields)) {
+    const label=createElement('label',{textContent:title});
+    label.append(createElement('input',{name,value:job[name] || '',autocomplete:'off',maxLength:64}));
+    grid.append(label);
+  }
+  box.append(grid);
+  return box;
+}
+
+function saveCaseFields(job,box) {
+  if (!box) return;
+  const fields=caseFields(job);
+  for (const input of box.elements) {
+    const value=input.value.trim();
+    const before=job[input.name] || '';
+    if (value===before) continue;
+    (job.corrections ||= []).push({at:Date.now(),label:fields[input.name],before,after:value});
+    job[input.name]=value;
+  }
+}
+
 function buildFields(form, job) {
-  for (const [name, title] of Object.entries(callFields)) {
+  for (const [name, title] of Object.entries({...callFields,...caseFields(job)})) {
     const label = createElement('label', {textContent:title});
     const input = createElement(name === 'notes' ? 'textarea' : 'input', {
       name, value:job?.[name] || '', required:['customer','location'].includes(name),
     });
+    if (Object.hasOwn(caseFields(job),name)) input.maxLength=64;
     if (name === 'phone') input.type = 'tel';
     if (job) input.onchange = () => {
       const value = input.value.trim();
@@ -245,14 +278,16 @@ function finishCallDialog(job,target) {
   const title=createElement('h2',{id:'finishTitle',textContent:'Finish call #'+job.id});
   dialog.setAttribute('aria-labelledby',title.id);
   const editor=paymentEditor(job,true);
+  const references=caseEditor(job);
   const submit=createElement('button',{textContent:target==='Delivered'?'Confirm delivery':'Complete service'});
   const cancel=createElement('button',{className:'secondary',textContent:'Cancel'});
-  const initial=JSON.stringify(job.payment);
+  const snapshot=()=>JSON.stringify([job.payment,job.badgeNumber,job.fileNumber]);
+  const initial=snapshot();
   const stage=job.status;
   cancel.onclick=()=>dialog.close();
   dialog.onclose=()=>dialog.remove();
   submit.onclick=()=>{
-    if (getInvoiceJob()!==job || stage!==job.status || JSON.stringify(job.payment)!==initial) {
+    if (getInvoiceJob()!==job || stage!==job.status || snapshot()!==initial) {
       dialog.close();
       return alert('Call changed. Review the current call before completing it.');
     }
@@ -260,12 +295,15 @@ function finishCallDialog(job,target) {
     if (Object.values(payment).some(value=>value.replace(/\D/g,'').length>=13))
       return alert('Use short receipt references only.');
     if (!payment.invoiceNumber && !confirm('Finish without an invoice number? You can add it later for the final invoice.')) return;
+    saveCaseFields(job,references);
     job.payment=payment;
     dialog.close();
     progressAfterAction(job,target);
     if (completedCall(job)) location.hash=account.user?'#photos':'#billing';
   };
-  dialog.append(title,editor,submit,cancel);
+  dialog.append(title,editor);
+  if (references) dialog.append(references);
+  dialog.append(submit,cancel);
   document.body.append(dialog);
   dialog.showModal();
   editor.elements.invoiceNumber.focus();

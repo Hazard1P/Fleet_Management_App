@@ -131,6 +131,8 @@ function callCard(job) {
   }
   if (route.childElementCount) card.append(route);
   if (!job.location && job.access) card.append(createElement('span',{textContent:job.access}));
+  const references=[job.badgeNumber && 'Badge #'+job.badgeNumber,job.fileNumber && 'File #'+job.fileNumber].filter(Boolean);
+  if (references.length) card.append(createElement('span',{className:'contact-line',textContent:references.join(' · ')}));
   if (job.notes) card.append(createElement('div',{className:'work-note',textContent:job.notes}));
   const extra = [job.vin && 'VIN '+job.vin,job.reference,job.billTo && 'Bill to '+job.billTo].filter(Boolean);
   if (extra.length) {

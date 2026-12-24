@@ -475,7 +475,7 @@ function renderJobSelect() {
     filters.append(button);
   }
   const jobs = state.jobs.filter(job=>query
-    ? [job.id,job.reference,job.customer,job.phone,job.location,job.destination,job.vehicle,job.vin,job.provider]
+    ? [job.id,job.reference,job.badgeNumber,job.fileNumber,job.customer,job.phone,job.location,job.destination,job.vehicle,job.vin,job.provider]
       .some(field=>String(field ?? '').toLowerCase().includes(query))
     : callFilter==='All' || callGroup(job)===callFilter).sort((a,b)=>b.received-a.received);
   if (!jobs.length) feed.textContent = query ? 'No matching calls' : 'No '+callFilter.toLowerCase()+' calls';

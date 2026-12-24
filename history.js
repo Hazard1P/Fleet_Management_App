@@ -1,5 +1,6 @@
 // Persist parsed fields and Gmail references only. Message text stays in Gmail.
 const mailFields = {
+  badgeNumber:'Badge #', fileNumber:'File #',
   customer:'Customer', phone:'Phone', location:'Pickup', access:'Access / parking',
   destination:'Tow destination', vehicle:'Vehicle', vin:'VIN', billTo:'Bill to', reference:'Reference',
 };

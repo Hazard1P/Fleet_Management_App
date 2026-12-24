@@ -23,10 +23,19 @@ function parseDispatch(raw) {
   const i = fields.findIndex(s => pickup.test(s));
   const location = get(pickup).replace(/[\]>]+$/, '').trim();
   if (!header || !location) throw Error('Expected two reference numbers and a pickup address.');
+  const refs={};
+  const caseLabel=/^(?:officer\s+)?(badge|file)\s*(?:number|no\.?)?\s*[:#-]*\s*([a-z0-9][a-z0-9./_-]{0,63})[\]>]*$/i;
+  if (['RCMP',"Jon's"].includes(provider)) {
+    for (const field of fields) {
+      const match=field.match(caseLabel);
+      if (match && /\d/.test(match[2])) refs[match[1].toLowerCase()+'Number']=match[2];
+    }
+  }
   return {
+    ...refs,
     id: header[2], reference: header[1] + ' ' + header[3], provider: provider || '',
     customer: get(/^RO Info:\s*/i), phone: get(/^PHONE#?\s*:?\s*/i),
-    vehicle, vin, location, access: /^(?:Tow to|Bill to)/i.test(fields[i+1]) ? '' : fields[i+1] || '',
+    vehicle, vin, location, access: caseLabel.test(fields[i+1]) || /^(?:Tow to|Bill to)/i.test(fields[i+1]) ? '' : fields[i+1] || '',
     destination: get(/^Tow to\s*-?\s*/i), billTo,
   };
 }

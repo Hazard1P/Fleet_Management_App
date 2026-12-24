@@ -209,3 +209,18 @@ test('RCMP and Jon’s dispatches match the header or billing name, never a pick
   }
   assert.equal(dispatchSource(mail('n',text.replace('North',"RCMP near Jon's"),1000),'n').data.provider,'Sykes');
 });
+
+test('police references import separately and replay respects corrected or cleared numbers',()=>{
+  for (const provider of ['RCMP',"Jon's"]) {
+    const body='111 009 TOW '+provider+'::RO Info:Test::Pickup at Main::Badge #: 0045::File No. 26-0012::Tow to - Garage';
+    const item=dispatchSource(mail('case',body,1000),'case');
+    const [job]=reconcileMail([item],[],1000).created;
+    assert.equal(job.badgeNumber,'0045');
+    assert.equal(job.fileNumber,'26-0012');
+    assert.equal(item.data.access,'');
+    job.badgeNumber='007';
+    job.fileNumber='';
+    job.corrections=[{label:'Badge #'},{label:'File #'}];
+    assert.equal(reconcileMail([item],[job],1000).updated.length,0);
+  }
+});
