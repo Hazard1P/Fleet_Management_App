@@ -13,7 +13,8 @@
     "@google/genai": "3.12.0",
     "@zxing/library": "0.23.0",
     "google-auth-library": "^10.9.1",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "web-push": "4.0.0"
   },
   "engines": {
     "node": "24.x"

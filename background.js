@@ -110,8 +110,9 @@ async function poll(config,row) {
         if (error.reason==='page') delete grant.historyPage;
       }
     }
-    await boxes.finish(row,grant,grant.page ? row.checkpoint : Math.max(Number(row.checkpoint),until-120),
+    const imported=await boxes.finish(row,grant,grant.page ? row.checkpoint : Math.max(Number(row.checkpoint),until-120),
       messages);
+    if (imported?.length) await config.notify?.(row.owner,imported);
   } catch (error) {
     const issue = ['client','api','forbidden'].includes(error.reason) ? error.reason :
       error.reauth ? 'reconnect' : 'retry';
@@ -119,11 +120,11 @@ async function poll(config,row) {
   }
 }
 
-function background({store,origin,allowed,clientId,secret=process.env.GOOGLE_CLIENT_SECRET,cron=process.env.CRON_SECRET}) {
+function background({store,origin,allowed,clientId,notify,secret=process.env.GOOGLE_CLIENT_SECRET,cron=process.env.CRON_SECRET}) {
   secret = secret?.trim();
   cron = cron?.trim();
   const boxes = store.mailboxes;
-  const config = {boxes,allowed,clientId,secret};
+  const config = {boxes,allowed,clientId,secret,notify};
   const setup = [];
   if (!boxes) setup.push('POSTGRES_REQUIRED');
   if (!secret?.trim()) setup.push('GOOGLE_SECRET_REQUIRED');

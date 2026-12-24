@@ -293,6 +293,7 @@ async function startWorkspace() {
     const activity=document.querySelector('#syncActivity');
     if (activity) activity.hidden=false;
     wireOperatorTools();
+    if (signIn) wireNotifications(panel);
     backgroundSettings();
   }
   if (document.querySelector('#mail')) wireMail();
@@ -712,4 +713,70 @@ function wireOperatorTools() {
     }
   });
   account.refreshDispatch();
+}
+
+function wireNotifications(panel) {
+  const box=document.createElement('details');
+  box.className='phone-install';
+  box.innerHTML=`<summary>Dispatch notifications</summary>
+    <p>Get new and revised call alerts in Android Chrome while signed in. Keep background Gmail sync connected for alerts when the app is closed.</p>
+    <button disabled>Enable notifications</button> <button class="secondary" hidden>Test on this phone</button>
+    <p role="status"></p>`;
+  panel.after(box);
+  const [toggle,test]=box.querySelectorAll('button');
+  const info=box.querySelector('[role=status]');
+  if (!window.isSecureContext || !navigator.serviceWorker || !window.PushManager || !window.Notification) {
+    info.textContent='Open the secure site in Chrome on Android. In-app alerts remain available.';
+    return;
+  }
+  let enabled=false,registration;
+  function show(on) {
+    enabled=on;
+    toggle.disabled=false;
+    toggle.textContent=on?'Turn off notifications':'Enable notifications';
+    test.hidden=!on;
+    info.textContent=on?'On for this session. Enable again after signing in again.':
+      Notification.permission==='denied'?'Allow notifications in Chrome site settings, then retry.':'Off on this device.';
+  }
+  box.ontoggle=async()=>{
+    if (!box.open || registration) return;
+    try {
+      const ready=await navigator.serviceWorker.ready;
+      const sub=await ready.pushManager.getSubscription();
+      const active=sub && (await api('push',{action:'status',endpoint:sub.endpoint})).enabled;
+      registration=ready;
+      show(active && Notification.permission==='granted');
+    } catch { info.textContent='Unable to check alerts. Reopen this panel to retry.'; }
+  };
+  toggle.onclick=async()=>{
+    toggle.disabled=true;
+    try {
+      if (enabled) {
+        await api('push',{action:'off'});
+        show(false);
+        const sub=await registration.pushManager.getSubscription();
+        if (sub) await sub.unsubscribe();
+        return;
+      }
+      if (await Notification.requestPermission()!=='granted') return show(false);
+      const {publicKey}=await api('push',{action:'key'});
+      let sub=await registration.pushManager.getSubscription();
+      const key=Uint8Array.from(atob(publicKey.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+      if (sub && String(new Uint8Array(sub.options.applicationServerKey))!==String(key)) {
+        await sub.unsubscribe();
+        sub=null;
+      }
+      sub ||= await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+      await api('push',{action:'on',subscription:sub.toJSON()});
+      show(true);
+    } catch {
+      info.textContent='Could not update notifications. Check your connection and Chrome permissions, then retry.';
+    } finally { toggle.disabled=false; }
+  };
+  test.onclick=async()=>{
+    try {
+      await registration.showNotification('Tonks Fleet · Test',{body:'Device notifications are working.',icon:'/icon-192.png'});
+      info.textContent='Local test sent. This checks device permissions only.';
+    } catch { info.textContent='Check notification permissions in Chrome and Android settings.'; }
+  };
 }

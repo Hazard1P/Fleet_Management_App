@@ -1,0 +1,85 @@
+const webpush=require('web-push');
+const {randomUUID}=require('node:crypto');
+
+// Reuse the encrypted, versioned store under server-only namespaces.
+async function update(store,namespace,change) {
+  for (let i=0;i<4;i++) {
+    const {changes}=await store.sync(namespace,0,[]);
+    const previous=changes[0];
+    const value=change(previous?.call.value);
+    if (value===undefined) return previous?.call.value;
+    const call={id:'push',value,revision:randomUUID()};
+    const saved=await store.sync(namespace,0,[{version:previous?.version || 0,call}]);
+    if (!saved.conflict) return value;
+  }
+  throw Error('Push storage busy');
+}
+
+function valid(subscription) {
+  const {endpoint,keys}=subscription || {};
+  // Android Chrome only. Never let a browser provide an arbitrary network target.
+  return typeof endpoint==='string' && endpoint.length<2048 &&
+    /^https:\/\/fcm\.googleapis\.com\/(?:fcm\/send|wp)\/[\w:-]+$/.test(endpoint) &&
+    typeof keys?.auth==='string' && /^[\w-]{22}$/.test(keys.auth) &&
+    typeof keys.p256dh==='string' && /^[\w-]{87}$/.test(keys.p256dh);
+}
+
+function notifications(store,origin,send=webpush.sendNotification) {
+  const devices=(owner,fn)=>update(store,'push:'+owner,fn);
+  const keys=()=>update(store,'system:push-keys',old=>old?undefined:webpush.generateVAPIDKeys());
+  async function request(owner,token,body,json) {
+    if (body?.action==='status') {
+      const list=await devices(owner,()=>undefined);
+      return json(200,{enabled:!!list?.some(d=>d.token===token && d.subscription.endpoint===body.endpoint)});
+    }
+    if (body?.action==='off') {
+      await devices(owner,(list=[])=>list.filter(d=>d.token!==token));
+      return json(200);
+    }
+    if (body?.action==='key') return json(200,{publicKey:(await keys()).publicKey});
+    if (body?.action!=='on' || !valid(body.subscription)) return json(400);
+    const {endpoint,keys:{auth,p256dh}}=body.subscription;
+    const subscription={endpoint,keys:{auth,p256dh}};
+    await devices(owner,(list=[])=>[
+      ...list.filter(d=>d.token!==token && d.subscription.endpoint!==endpoint).slice(-7),
+      {token,subscription,since:Date.now(),seen:[]}
+    ]);
+    return json(200);
+  }
+
+  async function deliver(owner,calls) {
+    const now=Date.now();
+    const recent=calls.filter(c=>typeof c.messageId==='string' && c.messageId.length>0 && c.messageId.length<=256 && c.mailAt>now-86400000 && c.mailAt<=now+300000 &&
+      !c.invoiceSent && !['Paid','Invoiced'].includes(c.invoiceStatus) &&
+      ['Received','En route','On scene','Vehicle picked up','Standby','Recovery'].includes(c.status));
+    if (!recent.length) return;
+    let targets;
+    await devices(owner,(list=[])=>{
+      targets=[];
+      for (const device of list) {
+        const fresh=recent.filter(c=>c.mailAt>=device.since && !device.seen.includes(c.messageId));
+        if (!fresh.length) continue;
+        device.seen=[...device.seen,...fresh.map(c=>c.messageId)].slice(-200);
+        targets.push({device,updated:fresh.every(c=>c.mailAt>c.received)});
+      }
+      return targets.length?list:undefined;
+    });
+    if (!targets.length) return;
+    const vapidDetails={subject:origin,...await keys()};
+    await Promise.allSettled(targets.map(async ({device,updated})=>{
+      const user=await store.session(device.token);
+      if (user?.owner===owner) {
+        try {
+          await send(device.subscription,JSON.stringify({updated}),{vapidDetails,TTL:900,urgency:'high',timeout:4000});
+          return;
+        } catch (error) {
+          if (![404,410].includes(error.statusCode)) return;
+        }
+      }
+      await devices(owner,(list=[])=>list.filter(d=>d.token!==device.token || d.since!==device.since));
+    }));
+  }
+  // A notification failure must never undo a call save or Gmail checkpoint.
+  return {request,notify:(owner,calls)=>deliver(owner,calls).catch(()=>{})};
+}
+module.exports={notifications};

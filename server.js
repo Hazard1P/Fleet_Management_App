@@ -111,7 +111,8 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
     (await google.verifyIdToken({idToken, audience:clientId})).getPayload());
   store ||= sqliteStore(database);
   const help=require("./gemini").createHelp(process.env,store);
-  const mailbox = require("./background").background({store,origin,allowed,clientId});
+  const push=require('./notifications').notifications(store,origin);
+  const mailbox = require("./background").background({store,origin,allowed,clientId,notify:push.notify});
   const cookie = (token, age) => 'fleet=' + token + '; HttpOnly; Path=/; SameSite=Lax; Max-Age=' + age +
     (origin.startsWith('https:') ? '; Secure' : '');
 
@@ -190,6 +191,7 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
       const {owner} = user;
       // A tab opened under a previous account must never write into a new session.
       if (req.headers['x-fleet-account'] !== owner) return json(401);
+      if (path==='/api/push' && post) return await push.request(owner,token,body,json);
       if (path==='/api/help') return post ? await help(owner,body,json) : json(405);
       if (path==='/api/timeclock') return await require('./timeclock').clockRequest(store,owner,post?body:null,json);
       if (path==='/api/schedule') {
@@ -218,6 +220,7 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
         !Number.isSafeInteger(item.version))) return json(400);
       const result = await store.sync(owner,since,changes);
       if (result.conflict) return json(409,{id:result.conflict});
+      if (changes.length) await push.notify(owner,changes.map(item=>item.call));
       return json(200,result);
     } catch (error) {
       // Never include raw database errors, email addresses or tokens in responses.

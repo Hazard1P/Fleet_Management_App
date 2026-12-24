@@ -73,3 +73,12 @@ Routine questions such as “How do I send an invoice?” use built-in Fleet gui
 The default fleet allowance is 100 provider attempts per UTC day per database. Set `GEMINI_DAILY_LIMIT` in Vercel to a nonnegative integer and redeploy to change it. Zero disables cloud replies while keeping guides and review available. Attempts count even on failure. A single encrypted counter uses existing storage under a separate namespace across instances. No SQL migration is needed. Separate databases and other applications using the same Google key have independent usage.
 
 Each request includes at most 3 complete preceding AI exchanges within 3,200 characters, plus the current question and fixed instructions. Generation is capped at 1,024 tokens. Thinking is disabled on the default Gemini 2.5 Flash model. The allowance limits requests, not dollars. Check Google project usage, quotas and billing alerts against your budget.
+
+### Android dispatch notifications
+
+1. After deployment, open Home in Chrome on Android or the installed app over HTTPS. Sign in. Under the account, expand **Dispatch notifications** and tap **Enable notifications**. Allow the Chrome prompt. Repeat on each device and after a new sign-in.
+2. Tap **Test on this phone** to check local notification permissions. If blocked, check both Android notification settings and Chrome site permissions.
+3. For closed-app delivery, complete the Gmail background connection and scheduler in BACKGROUND.md. Confirm the latest background check is recent. With the app closed, verify the next authorized dispatch arrives after a scheduled sync. The local test alone does not verify push delivery.
+4. Tap the notification to open My call or resume the existing call screen. Use **Review** to inspect the new assignment. **Turn off notifications** stops this device's alerts. Signing out or session expiry stops future sends for that session.
+
+The server generates Web Push keys and saves them and device subscriptions in existing encrypted storage. No new SQL migration, Firebase project or Gemini request is required. Up to eight sessions per account are retained. Only Android Chrome FCM endpoints are supported. The notification contains no call details. Multiple arrivals may share one alert. Alerts are best effort, expire after 15 minutes in transit and may be delayed by the scheduler, device settings or connectivity. Check the in-app queue if an alert is missed.

@@ -44,6 +44,7 @@ function mailboxes(pool, protection) {
     async finish(row,grant,checkpoint,messages) {
       const db = await pool.connect();
       const {owner,lease} = row;
+      let imported=[];
       try {
         await db.query('BEGIN');
         const updated = await db.query(`UPDATE fleet_private.mailboxes SET checked_at=now(),
@@ -57,7 +58,8 @@ function mailboxes(pool, protection) {
           const ids=[...new Set(messages.map(message=>message.data.id))];
           const {rows}=await db.query('SELECT id,version,body FROM fleet_private.calls WHERE owner=$1 AND id=ANY($2::text[])',[owner,ids]);
           const {created,updated:revisions}=reconcileMail(messages,rows.map(record=>decode(owner,record)));
-          for (const call of [...created,...revisions]) {
+          imported=[...created,...revisions];
+          for (const call of imported) {
             version++;
             const body = protection.seal(JSON.stringify(call),['call',owner,call.id,version]);
             await db.query(`INSERT INTO fleet_private.calls(owner,id,version,body) VALUES($1,$2,$3,$4)
@@ -65,6 +67,7 @@ function mailboxes(pool, protection) {
           }
         }
         await db.query('COMMIT');
+        return imported;
       } catch (error) {
         await db.query('ROLLBACK');
         throw error;

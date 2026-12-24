@@ -1,5 +1,8 @@
 if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('/sw.js').catch(()=>{});
+  navigator.serviceWorker.addEventListener('message',event=>{
+    if (event.data==='refresh-dispatch' && typeof account!=='undefined' && account.user) syncCalls();
+  });
 }
 if (!matchMedia('(display-mode: standalone)').matches && !navigator.standalone) {
   const panel = document.createElement('details');
