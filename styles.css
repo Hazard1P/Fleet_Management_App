@@ -985,3 +985,17 @@ input[type="number"], input[type="text"], select {
 #geminiBubble:focus-visible { outline:3px solid #ffc25a; outline-offset:3px; }
 body:has(#operatorDock) { padding-bottom:calc(88px + env(safe-area-inset-bottom)); }
 body:has(#dispatchNotice:not([hidden])) { padding-bottom:calc(204px + env(safe-area-inset-bottom)); }
+#operatorHelp input[type=search] {
+  width:100%; font-size:16px; padding:11px; color:white;
+  background:#071423; border:1px solid #456380; border-radius:12px;
+}
+#helpChat > div, #operatorHelp [role=status] { scroll-margin-top:100px; }
+#operatorHelp #helpChat p {
+  margin:12px 0; padding:12px; border-radius:14px 14px 14px 3px;
+  background:#18334b; white-space:pre-wrap; line-height:1.55;
+}
+#operatorHelp #helpChat p:first-child {
+  margin-left:12%; background:#214561; border-radius:14px 14px 3px 14px;
+}
+#helpChat strong { display:block; color:#83deda; font-size:13px; }
+#clearChat { background:transparent; color:#a4e5ff; border:1px solid #456380; min-height:44px; }

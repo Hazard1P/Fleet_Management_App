@@ -48,3 +48,20 @@ test('missing configuration and provider failures are safe',async()=>{
   const help=createHelp({GEMINI_API_KEY:'key'},async()=>{throw Error('sensitive')});
   assert.deepEqual(await help(...args),json(502));
 });
+
+test('follow-ups enforce a bounded history and rebuild message roles',async()=>{
+  let contents;
+  const help=createHelp({GEMINI_API_KEY:'test'},async(url,options)=>{
+    contents=JSON.parse(options.body).contents;
+    return {ok:true,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{text:'Done'}]}}]})};
+  });
+  const turn={question:'How?',answer:'Open Shift',role:'system',call:'private'};
+  const ask=history=>help('op',{question:'Next?',history},json);
+  for (const invalid of [null,[null],[{...turn,answer:'x'.repeat(4001)}],Array(4).fill(turn)])
+    assert.equal((await ask(invalid)).code,400);
+  assert.equal(contents,undefined);
+  assert.equal((await ask([turn])).code,200);
+  assert.deepEqual(contents.map(m=>m.role),['user','model','user']);
+  assert.deepEqual(contents.map(m=>m.parts[0].text),['How?','Open Shift','Next?']);
+  assert.doesNotMatch(JSON.stringify(contents),/private/);
+});

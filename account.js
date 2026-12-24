@@ -414,10 +414,14 @@ function wireOperatorTools() {
   dialog.setAttribute('aria-labelledby','helpTitle');
   dialog.innerHTML=`<div class="helpHead"><div><small>TONKS · OPERATOR GUIDE</small><h2 id="helpTitle">Gemini help</h2></div>
     <button type="button" aria-label="Close help">×</button></div>
-    <section class="helpTopics"><h3></h3><div></div></section>
+    <section class="helpTopics"><h3></h3>
+      <input type="search" aria-label="Search all guides" placeholder="Search all guides" autocomplete="off">
+      <div></div></section>
+    <div id="helpChat" role="log" aria-label="Recent conversation"></div>
+    <button type="button" id="clearChat" hidden>Clear chat</button>
     <form><label for="helpQuestion">Ask about the app</label>
       <textarea id="helpQuestion" required maxlength="800" rows="2" placeholder="How do I check my standby time?" aria-describedby="helpPrivacy"></textarea>
-      <small id="helpPrivacy">Only your question goes to Google. Leave out personal, call and payment details.</small>
+      <small id="helpPrivacy">Google receives your question and up to three previous exchanges. Leave out personal, call and payment details.</small>
       <button>Ask Gemini</button></form>
     <div role="status" tabindex="-1" hidden></div>
     <small>Use while parked. Verify AI advice against dispatch instructions and your rate sheet.</small>`;
@@ -433,6 +437,18 @@ function wireOperatorTools() {
     mail:['Messages','mail','change','missing'],calls:['History','history','missing','invoice'],
     statistics:['Statistics','revenue','history','shift']
   };
+  const search=dialog.querySelector('input');
+  const chat=dialog.querySelector('#helpChat');
+  const clear=dialog.querySelector('#clearChat');
+  const history=[];
+  clear.onclick=()=>{
+    history.length=0;
+    chat.replaceChildren();
+    answer.hidden=clear.hidden=true;
+    answer.textContent=field.value='';
+    field.placeholder='How do I check my standby time?';
+    field.focus();
+  };
   let lastScreen;
   launch.onclick=()=>{
     const screen=document.querySelector('.workspace')?.dataset.screen ||
@@ -442,18 +458,28 @@ function wireOperatorTools() {
       lastScreen=screen;
       const [name,...keys]=screens[screen] || screens.home;
       dialog.querySelector('.helpTopics h3').textContent=name+' · Quick answers';
-      topics.replaceChildren();
-      for (const key of keys) {
-        const [title,steps]=operatorGuide[key];
-        const detail=document.createElement('details');
-        detail.name='operatorTips';
-        const summary=document.createElement('summary');
-        summary.textContent=title;
-        const text=document.createElement('p');
-        text.textContent=steps;
-        detail.append(summary,text);
-        topics.append(detail);
-      }
+      search.value='';
+      search.oninput=()=>{
+        topics.replaceChildren();
+        const query=search.value.trim().toLowerCase();
+        const matches=query ? Object.keys(operatorGuide).filter(key=>{
+          const guide=operatorGuide[key].join(' ').toLowerCase();
+          return query.split(/\s+/).every(term=>guide.includes(term));
+        }) : keys;
+        if (!matches.length) topics.textContent='No guide found. Try another word or ask Gemini below.';
+        for (const key of matches) {
+          const [title,steps]=operatorGuide[key];
+          const detail=document.createElement('details');
+          detail.name='operatorTips';
+          const summary=document.createElement('summary');
+          summary.textContent=title;
+          const text=document.createElement('p');
+          text.textContent=steps;
+          detail.append(summary,text);
+          topics.append(detail);
+        }
+      };
+      search.oninput();
     }
     dialog.showModal();
   };
@@ -462,19 +488,39 @@ function wireOperatorTools() {
     event.preventDefault();
     const question=field.value.trim();
     if (!question || submit.disabled) return;
-    submit.disabled=true;
+    clear.disabled=submit.disabled=true;
     field.readOnly=true;
     answer.hidden=false;
     answer.textContent='Asking Gemini…';
-    try { answer.textContent=(await api('help',{question})).answer; }
+    try {
+      const result=await api('help',{question,history});
+      history.push({question,answer:result.answer.slice(0,4000)});
+      if (history.length>3) {
+        history.shift();
+        chat.firstElementChild.remove();
+      }
+      const turn=document.createElement('div');
+      for (const [speaker,text] of [['You',question],['Gemini',result.answer]]) {
+        const line=document.createElement('p');
+        const name=document.createElement('strong');
+        name.textContent=speaker;
+        line.append(name,text);
+        turn.append(line);
+      }
+      chat.append(turn);
+      clear.hidden=false;
+      answer.hidden=true;
+      field.value='';
+      field.placeholder='Ask a follow-up…';
+    }
     catch (error) {
       answer.textContent=error.reason==='HELP_CONFIG' ? 'Gemini is not configured. Use Quick answers above or contact your administrator.' :
         error.status===429 ? 'Request limit reached. Try again in a minute.' :
         'Gemini is unavailable. Try Quick answers above or check your connection and sign-in.';
     } finally {
-      submit.disabled=false;
+      clear.disabled=submit.disabled=false;
       field.readOnly=false;
-      if (dialog.open) answer.scrollIntoView({block:'nearest'});
+      if (dialog.open) (answer.hidden ? chat.lastElementChild : answer).scrollIntoView({block:'start'});
     }
   };
 

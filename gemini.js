@@ -10,6 +10,15 @@ function createHelp(env=process.env, request=fetch) {
   return async (owner,body,json)=>{
     const question=typeof body?.question==='string' ? body.question.trim() : '';
     if (!question || question.length>800) return json(400);
+    const history=body.history===undefined ? [] : body.history;
+    if (!Array.isArray(history) || history.length>3) return json(400);
+    const contents=[];
+    for (const turn of history) {
+      if (typeof turn?.question!=='string' || !turn.question.trim() || turn.question.length>800 ||
+          typeof turn.answer!=='string' || !turn.answer.trim() || turn.answer.length>4000) return json(400);
+      contents.push({role:'user',parts:[{text:turn.question}]},{role:'model',parts:[{text:turn.answer}]});
+    }
+    contents.push({role:'user',parts:[{text:question}]});
     const model=env.GEMINI_MODEL || 'gemini-2.5-flash';
     if (!env.GEMINI_API_KEY || !/^gemini-[a-z0-9.-]+$/.test(model))
       return json(503,{error:'HELP_CONFIG'});
@@ -23,7 +32,7 @@ function createHelp(env=process.env, request=fetch) {
         method:'POST',signal:AbortSignal.timeout(20000),
         headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},
         body:JSON.stringify({systemInstruction:{parts:[{text:guidance}]},
-          contents:[{role:'user',parts:[{text:question}]}],generationConfig:{maxOutputTokens:2048}})
+          contents,generationConfig:{maxOutputTokens:2048}})
       });
       if (!response.ok) return json(response.status===429?429:502);
       const candidate=(await response.json()).candidates?.[0];
