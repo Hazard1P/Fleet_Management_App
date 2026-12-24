@@ -1,13 +1,51 @@
 // Account mode keeps call data in memory and uses a server-only session cookie.
 const account = {user:null, clientId:'', revision:0, base:new Map(), busy:false, blocked:false};
-const accountStatus = text => { document.querySelector('#accountStatus').textContent = text; };
+function accountStatus(text) {
+  document.querySelector('#accountStatus').textContent = text;
+  const activity=document.querySelector('#callActivity');
+  if (activity) activity.textContent=text;
+}
+
+function watchCalls() {
+  const flush=()=>{
+    if (!pendingCalls().length) return;
+    clearTimeout(account.timer);
+    if (account.inFlight) {
+      account.inFlight.then(()=>{ if (pendingCalls().length) syncCalls(); });
+    } else syncCalls();
+  };
+  const resume=async()=>{
+    if (document.hidden || account.resuming) return;
+    account.resuming=true;
+    try {
+      if (typeof tick==='function' && document.querySelector('#clock, #heroTime')) tick();
+      // The outstanding request may predate the entire time spent away.
+      if (account.inFlight) await account.inFlight;
+      await syncCalls();
+      if (!document.hidden) account.refreshMailbox?.();
+    } finally { account.resuming=false; }
+  };
+  document.addEventListener('visibilitychange',()=>document.hidden ? flush() : resume());
+  window.addEventListener('pagehide',flush);
+  window.addEventListener('online',resume);
+  window.addEventListener('offline',()=>{
+    if (!account.blocked) accountStatus('Offline · Keep open to sync when connected');
+  });
+  setInterval(()=>{
+    if (document.hidden || account.resuming || navigator.onLine===false) return;
+    if (state.jobs.some(job=>callGroup(job)==='Active') || pendingCalls().length || Date.now()-account.lastCheck>=10000) syncCalls();
+  },5000);
+}
 
 async function api(path, data) {
   const headers = {};
   if (account.user) headers['X-Fleet-Account'] = account.user.owner;
   if (data) headers['Content-Type'] = 'application/json';
+  const body=data ? JSON.stringify(data) : undefined;
+  // Keep small call edits alive during Android app switches. Larger batches use normal fetch.
+  const keepalive=Boolean(body && path.startsWith('calls?') && new Blob([body]).size<60000);
   const response = await fetch('/api/' + path, {
-    method:data ? 'POST' : 'GET', headers, body:data ? JSON.stringify(data) : undefined, cache:'no-store',
+    method:data ? 'POST' : 'GET', headers, body, keepalive, cache:'no-store',
   });
   if (!response.ok) {
     const error = new Error('Request failed');
@@ -54,6 +92,7 @@ function syncCalls() {
 async function syncBatch() {
   if (!account.user || account.busy || account.blocked) return;
   account.busy = true;
+  account.lastCheck=Date.now();
   const changes = pendingCalls().slice(0,50);
   const sent = new Map(changes.map(({call}) => [call.id,JSON.stringify(call)]));
   try {
@@ -236,8 +275,8 @@ async function startWorkspace() {
       }
       if (account.destination===destination && !account.blocked && !pendingCalls().length) location.assign(destination);
     });
-    setInterval(syncCalls,10000);
-    document.addEventListener('visibilitychange',()=>{ if (!document.hidden) syncCalls(); });
+    account.lastCheck=Date.now();
+    watchCalls();
     accountStatus('Calls loaded');
   } else accountStatus('Local mode · Google sign-in is not configured.');
   if (signIn) document.querySelector('#driverAccount').prepend(panel);
@@ -246,7 +285,11 @@ async function startWorkspace() {
   if (typeof wireTimeclock==='function') wireTimeclock();
   if (typeof wireSchedule==='function') wireSchedule();
   if (typeof wireCallMail === "function") account.callInbox = wireCallMail();
-  if (account.user) backgroundSettings();
+  if (account.user) {
+    const activity=document.querySelector('#syncActivity');
+    if (activity) activity.hidden=false;
+    backgroundSettings();
+  }
   if (document.querySelector('#mail')) wireMail();
   if (account.user && document.querySelector('#history')) wireHistory();
 }
@@ -257,6 +300,16 @@ async function backgroundSettings() {
   panel.className = 'background-mail';
   document.querySelector('.account').after(panel);
   const title = createElement('summary',{textContent:'Background Gmail sync'});
+  const indicator=document.querySelector('#gmailActivity');
+  function showMailbox(label) {
+    title.textContent='Background Gmail sync · '+label;
+    if (indicator) indicator.textContent='Gmail · '+label;
+  }
+  if (indicator) indicator.onclick=()=>{
+    panel.open=true;
+    title.focus();
+    panel.scrollIntoView({block:'center'});
+  };
   const note = createElement('p',{textContent:'Gmail read access fills call history, shows related emails and imports calls while the app is closed, even after sign-out. Disconnect here to stop imports and remove stored access.'});
   const connect = createElement('button',{textContent:'Enable background sync'});
   const stop = createElement('button',{textContent:'Disconnect background sync',className:'secondary'});
@@ -294,7 +347,7 @@ async function backgroundSettings() {
     HTTPS_REQUIRED:'Set APP_ORIGIN to the HTTPS production address.',
   };
   const scan = typeof scanOnOpen === 'function' && scanOnOpen(panel);
-  let busy = false, linked = false, waitingSince = Date.now();
+  let busy = false, waitingSince = Date.now();
   async function update(action) {
     if (busy) return;
     busy = true;
@@ -307,7 +360,6 @@ async function backgroundSettings() {
       account.callInbox?.background(Boolean(ready));
       account.dispatchInbox?.(Boolean(ready));
       if (scan && !ready) scan.stop();
-      linked = Boolean(ready);
       stop.hidden = !status;
       connect.hidden = !enabled || Boolean(status && status.issue!=='reconnect');
       const last = status?.checked_at && new Date(status.checked_at);
@@ -317,7 +369,7 @@ async function backgroundSettings() {
       const label = !enabled ? 'Setup required' : !status ? 'Off' :
         status.issue==='reconnect' ? 'Reconnect Gmail' : status.issue ? 'Retry pending' :
         stale ? 'Check scheduler' : !last ? 'Waiting for first check' : status.historyDone===false ? 'Importing older calls' : 'Last checked ' + last.toLocaleString();
-      title.textContent = 'Background Gmail sync · ' + label;
+      showMailbox(label);
       const steps = (result.setup || []).map(code=>guidance[code]).filter(Boolean);
       const hint = stale ? 'No successful scheduled check in five minutes. Verify fleet-gmail-minute in Supabase Cron and look for HTTP 200 on /api/mail-sync in Vercel. For 403, check CRON_SECRET against Supabase Vault.' :
         status?.issue==='reconnect' ? 'Google authorization expired or was revoked. Reconnect to resume imports.' :
@@ -327,7 +379,7 @@ async function backgroundSettings() {
         'Vercel Production • ' + steps.join(' ') + ' Save and redeploy.' :
         'Check GOOGLE_CLIENT_SECRET and CRON_SECRET in Vercel Production and redeploy.';
     } catch (error) {
-      title.textContent = 'Background Gmail sync · Check server setup';
+      showMailbox('Check server setup');
       note.textContent = error.reason==='DB_SCHEMA' ? 'Run background.sql in Supabase SQL Editor to create mailbox storage.' :
         'Unable to check mailbox storage. Refresh the page and check Vercel logs if this continues.';
       connect.hidden = stop.hidden = true;
@@ -338,10 +390,7 @@ async function backgroundSettings() {
     if (confirm('Allow read-only background imports from ' + account.user.email + ' until disconnected?')) update('connect');
   };
   stop.onclick = ()=>update('disconnect');
+  account.refreshMailbox=()=>update();
   await update();
-  document.addEventListener('visibilitychange',()=>{
-    if (!document.hidden && linked) update();
-  });
-  window.addEventListener('online',()=>{ syncCalls(); update(); });
   setInterval(()=>{ if (!document.hidden) update(); },60000);
 }

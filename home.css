@@ -79,3 +79,7 @@
 #calendarHelp a { display:inline-block; color:#80dcff; text-decoration:underline; padding:10px 12px 10px 0; }
 
 @media(max-width:900px) { .driver-links { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+#syncActivity:not([hidden]) { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0 12px; margin:10px 0; color:#bcd0e3; font-size:13px; }
+#gmailActivity { background:none; border:none; padding:8px 0; color:#80dcff; font:inherit; min-height:44px; text-align:left; }
+#syncActivity:not([hidden]) + .driver-links { margin-top:0; }

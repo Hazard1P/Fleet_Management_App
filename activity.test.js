@@ -1,0 +1,61 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const fs=require('node:fs');
+
+function workspace() {
+  const events={}, calls=[], status={};
+  const listen=(event,callback)=>events[event]=callback;
+  const context=vm.createContext({
+    state:{jobs:[]},navigator:{onLine:true},Blob,clearTimeout,
+    document:{hidden:false,addEventListener:listen,querySelector:()=>status},
+    window:{addEventListener:listen},callGroup:()=> 'Active',
+    setInterval:(callback,ms)=>{ assert.equal(ms,5000); events.poll=callback; },
+    fetch:async(url,options)=>{
+      calls.push({url,...options});
+      const changes=options.body ? JSON.parse(options.body).changes : [];
+      return {ok:true,json:async()=>({revision:calls.length,changes})};
+    },
+  });
+  const run=code=>vm.runInContext(code,context);
+  run(fs.readFileSync('account.js','utf8'));
+  run("account.user={owner:'driver'};account.lastCheck=Date.now();watchCalls()");
+  return {context,calls,events,status,run};
+}
+
+test('switching away flushes pending call edits once, then resume fetches changes before checking Gmail',async()=>{
+  const {context,calls,events,run}=workspace();
+  run("state.jobs.push({id:'47',draft:{}});account.refreshMailbox=()=>account.mailRevision=account.revision");
+  context.document.hidden=true;
+  events.visibilitychange();
+  events.pagehide();
+  await run('account.inFlight');
+  events.poll();
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].keepalive,true);
+  assert.equal(calls[0].headers['X-Fleet-Account'],'driver');
+  context.document.hidden=false;
+  await events.visibilitychange();
+  assert.equal(calls[1].url,'/api/calls?since=1');
+  assert.equal(run('account.mailRevision'),2);
+  events.poll();
+  await run('account.inFlight');
+  assert.equal(calls.length,3);
+});
+
+test('idle polling backs off, offline resumes immediately and large edits avoid keepalive limits',async()=>{
+  const {context,calls,events,status,run}=workspace();
+  events.poll();
+  assert.equal(calls.length,0);
+  context.navigator.onLine=false;
+  events.offline();
+  assert.match(status.textContent,/Offline/);
+  run("state.jobs.push({id:'47',draft:{},note:'é'.repeat(33000)})");
+  events.poll();
+  assert.equal(calls.length,0);
+  context.navigator.onLine=true;
+  await events.online();
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].keepalive,false);
+  assert.match(status.textContent,/Calls synced/);
+});
