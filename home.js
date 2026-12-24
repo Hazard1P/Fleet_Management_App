@@ -11,7 +11,7 @@ function renderDriverHome() {
     timer.dataset.started = interval.at;
     updateInterval(timer);
   }
-  byId('heroLabel').textContent = job ? job.provider+'  /  Call '+job.id : 'Driver dashboard';
+  byId('heroLabel').textContent = job ? job.provider+'  /  Call '+(job.dispatchNumber || job.id) : 'Driver dashboard';
   byId('heroTitle').textContent = !job ? 'Ready for the road' :
     billing && ratesPending(job) ? 'Awaiting '+job.provider+' rates' :
     billing ? (job.revenue ? 'Invoice review' : 'Ready to bill') :

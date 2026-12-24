@@ -24,7 +24,7 @@ const callMail = (() => {
       const parsed = source(mail,mail.id)?.data;
       const refs = [...(subject+'\n'+text).matchAll(/\b(?:call|invoice|job)\s*(?:no\.?|number|id)?\s*[:#-]?\s*(\d+)\b/gi),
         ...text.matchAll(/\b\d+\s+(\d+)\s+[^:\n]+::/g)].map(m=>m[1]);
-      if (refs.some(id=>id!==job.id) || (parsed && (parsed.id!==job.id || parsed.provider!==job.provider ||
+      if (refs.some(id=>id!==job.id) || (parsed && (parsed.id!==job.id || (parsed.provider!=='Unassigned' && parsed.provider!==job.provider) ||
           (parsed.vin && job.vin && parsed.vin.toUpperCase()!==job.vin.toUpperCase())))) {
         mixed=true;
         continue;
@@ -54,7 +54,8 @@ const callMail = (() => {
   }
 
   async function page(job,read,cursor) {
-    if (!/^\d{1,32}$/.test(job.id)) return {messages:[]};
+    const temporary=/^TEMP-[a-zA-Z0-9_-]+$/.test(job.id);
+    if (!temporary && !/^\d{1,32}$/.test(job.id)) return {messages:[]};
     const threads = [...new Set((job.mailThreadIds || []).filter(valid))];
     const sourceId = job.mailIds?.[0] || job.messageId;
     if (!threads.length && valid(sourceId)) {
@@ -66,7 +67,7 @@ const callMail = (() => {
     // Separate emails with the exact call number can be outside the original thread.
     const params = new URLSearchParams({q:'-in:drafts "'+job.id+'"',maxResults:'4'});
     if (cursor?.token) params.set('pageToken',cursor.token);
-    const list = cursor?.done ? {} : await read('threads?'+params);
+    const list = temporary || cursor?.done ? {} : await read('threads?'+params);
     for (const t of list.threads || []) if (valid(t.id) && !threads.includes(t.id)) ids.push(t.id);
     const found = new Map();
     for (let i=0;i<ids.length;i+=4) {

@@ -82,9 +82,9 @@ async function poll(config,row) {
     const until = grant.until || Math.floor(Date.now()/1000);
     // Replay the last day once for connected accounts after the agency parser upgrade.
     // Keep a fixed lower bound for every page of that replay.
-    if (!grant.page && !grant.agencyScan) {
+    if (!grant.page && !grant.partialDispatchScan) {
       grant.agencyAfter=Math.min(Number(row.checkpoint),until-86400);
-      grant.agencyScan=true;
+      grant.partialDispatchScan=true;
     }
     const params = new URLSearchParams({maxResults:'20',
       q:dispatchQuery+' after:'+(grant.agencyAfter ?? row.checkpoint)+' before:'+until});

@@ -682,3 +682,13 @@ test('shift assistant targets a pending invoice and rechecks duplicate numbers',
   assert.match(run("jobs[1].payment.invoiceNumber='001'; workflowHint('shift',null,jobs).text"),/duplicate/);
   assert.equal(run("workflowHint('shift',null,[])"),null);
 });
+
+test('temporary dispatches stay on billing hold until number and provider are confirmed',()=>{
+  const run=app();
+  run("const partial={id:'TEMP-msg',provider:'Unassigned',draft:{}}");
+  assert.equal(run('ratesPending(partial)'),true);
+  assert.equal(run("partial.provider='ICBC'; ratesPending(partial)"),true);
+  assert.equal(run("partial.dispatchNumber='007'; ratesPending(partial)"),false);
+  assert.equal(run("invoiceDetailsFor(partial).id"),'007');
+  assert.equal(run("partial.id"),'TEMP-msg');
+});

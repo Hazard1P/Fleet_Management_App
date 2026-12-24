@@ -335,19 +335,19 @@ function photoSent(job,photo) {
 
 function dispatchSubject(job,odo) {
   const vehicle=String(job.vehicle || 'Vehicle unspecified').replace(/[\x00-\x1f\x7f]/g,' ').trim();
-  return 'Call #'+job.id+' - '+vehicle+' - '+(odo?'Odometer':'Vehicle photos');
+  return 'Call #'+(job.dispatchNumber || job.id)+' - '+vehicle+' - '+(odo?'Odometer':'Vehicle photos');
 }
 
 function dispatchEmail(job,files) {
   const odo=files.length===1 && files[0].slot==='odometer';
-  if (!/^[a-zA-Z0-9_-]+$/.test(job.id) || !files.length ||
+  if (!/^[a-zA-Z0-9_-]+$/.test(job.id) || (job.dispatchNumber && !/^\d{1,24}$/.test(job.dispatchNumber)) || !files.length ||
       files.some(file=>!Object.hasOwn(photoSlots,file.slot) || (!odo && file.slot==='odometer') || !file.image))
     throw Error('Check call number and attachments.');
   const encode=str=>btoa(Array.from(new TextEncoder().encode(str),n=>String.fromCharCode(n)).join(''));
   const wrap=str=>str.match(/.{1,76}/g).join('\r\n');
   const {start,end}=job.mileage || {};
   const km=drivenKm(start,end);
-  const text=['Tonks Towing · Call '+job.id,job.provider,job.vehicle,
+  const text=['Tonks Towing · Call '+(job.dispatchNumber || job.id),job.provider,job.vehicle,
     job.location && 'Pickup: '+job.location,job.destination && 'Destination: '+job.destination,
     odo && start!=null && 'Start: '+start+' km',odo && end!=null && 'End: '+end+' km',
     odo && km!==null && 'Driven: '+km+' km','Attachments: '+files.map(f=>photoSlots[f.slot]).join(', ')
@@ -360,7 +360,7 @@ function dispatchEmail(job,files) {
     'Content-Type: multipart/mixed; boundary="'+boundary+'"','','--'+boundary,'Content-Type: text/plain; charset=UTF-8',
     'Content-Transfer-Encoding: base64','',wrap(encode(text))];
   for (const {slot,image} of files) parts.push('--'+boundary,'Content-Type: image/jpeg',
-    'Content-Disposition: attachment; filename="'+slot+'-'+job.id+'.jpg"','Content-Transfer-Encoding: base64','',wrap(image));
+    'Content-Disposition: attachment; filename="'+slot+'-'+(job.dispatchNumber || job.id)+'.jpg"','Content-Transfer-Encoding: base64','',wrap(image));
   parts.push('--'+boundary+'--','');
   return btoa(parts.join('\r\n')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
@@ -371,11 +371,12 @@ function odometerEmail(job,image) {
 
 async function sendDispatchPhotos(job,items,request,active,info) {
   if (!window.google?.accounts?.oauth2) throw Error('Google is loading. Try again.');
+  if (job.id.startsWith('TEMP-') && !job.dispatchNumber) throw Error('Confirm the dispatch number in Call before sending photos.');
   const groups=[items.filter(p=>p.slot!=='odometer'),items.filter(p=>p.slot==='odometer')].filter(g=>g.length);
   const preview=groups.map(group=>dispatchSubject(job,group[0].slot==='odometer')+'\n'+group.map(p=>photoSlots[p.slot]).join(', '));
   if (job.photoSending && !confirm('Previous photo send unconfirmed for #'+job.id+'. Check Gmail Sent first. Retry only if missing.')) return;
   if (!confirm(['From '+account.user.email+' to '+odometerAddress, ...preview,job.location,job.destination,'Send saved photos?'].filter(Boolean).join('\n'))) return;
-  const details=()=>JSON.stringify([job.id,job.vehicle,job.provider,job.location,job.destination,job.mileage]);
+  const details=()=>JSON.stringify([job.id,job.dispatchNumber,job.vehicle,job.provider,job.location,job.destination,job.mileage]);
   const original=details();
   const check=()=>{
     if (!active() || getInvoiceJob()!==job || account.blocked || original!==details())

@@ -576,15 +576,15 @@ function renderJobSelect() {
     filters.append(button);
   }
   const jobs = state.jobs.filter(job=>query
-    ? [job.id,job.reference,job.badgeNumber,job.fileNumber,job.customer,job.phone,job.location,job.destination,job.vehicle,job.vin,job.provider]
+    ? [job.id,job.dispatchNumber,job.reference,job.badgeNumber,job.fileNumber,job.customer,job.phone,job.location,job.destination,job.vehicle,job.vin,job.provider]
       .some(field=>String(field ?? '').toLowerCase().includes(query))
     : callFilter==='All' || callGroup(job)===callFilter).sort((a,b)=>b.received-a.received);
   if (!jobs.length) feed.textContent = query ? 'No matching calls' : 'No '+callFilter.toLowerCase()+' calls';
   for (const job of jobs) {
     const row = createElement('button',{className:'secondary'});
     const heading = createElement('span',{className:'feed-heading'});
-    heading.append(createElement('strong',{textContent:job.provider+' · #'+job.id}),callBadge(job));
-    row.append(heading, createElement('span',{textContent:[job.customer,job.location].filter(Boolean).join(' · ')}),
+    heading.append(createElement('strong',{textContent:job.provider+' · #'+(job.dispatchNumber || job.id)}),callBadge(job));
+    row.append(heading, createElement('span',{textContent:[job.customer,job.location || 'Pickup pending'].filter(Boolean).join(' · ')}),
       createElement('small',{textContent:[new Date(job.received).toLocaleString(),
         job.revenue && formatCurrency(job.revenue.total)].filter(Boolean).join(' · ')}));
     row.setAttribute('aria-pressed',String(job.id===state.invoiceJobId));
@@ -1421,7 +1421,8 @@ function workflowHint(step,job,jobs,photos) {
   }
   if (step==='call') {
     const phase=currentInterval(job)?.phase || job.status;
-    const text=job.mailAt>job.received?'Check revised instructions in Call emails':
+    const text=!job.location && ['Received','En route'].includes(job.status)?'Confirm pickup with dispatch':
+      job.mailAt>job.received?'Check revised instructions in Call emails':
       completedCall(job)?'Check recorded time and charges':
       phase==='En route'?'When parked at pickup, start service':
       ['Standby','Recovery'].includes(phase)?phase+' running · Return to service when finished':

@@ -1,9 +1,9 @@
 // Google Identity Services token model. Keep access tokens in this page only.
 const dispatchQuery = '-in:sent -in:drafts {pickup "pick up" "pick-up" RCMP "Royal Canadian Mounted Police" ICBC "Insurance Corporation of British Columbia" from:dispatch@rustystowingltd.com}';
-function parseDispatch(raw,subject='') {
+function parseDispatch(raw,subject='',dispatchMessageId='') {
   const police=/\bR\.?\s*C\.?\s*M\.?\s*P\b|\bRoyal Canadian Mounted Police\b/i;
   const icbc=/\bI\.?\s*C\.?\s*B\.?\s*C\b|\bInsurance Corporation of (?:British Columbia|BC)\b/i;
-  const text = raw.replace(/\r?\n\s*(?=(?:pick[ -]?up|scene location|location|RO Info|vehicle info|badge|file|bill to|tow to|call (?:#|number))\b)/gi,'::')
+  const text = raw.replace(/\r?\n\s*(?=(?:pick[ -]?up|scene location|location|GPS|coordinates|RO Info|vehicle info|badge|file|bill to|tow to|call (?:#|number))\b)/gi,'::')
     .replace(/\s+/g, ' ').trim();
   const heading=text.split(/::+/,1)[0];
   const header = /^(?:pick[ -]?up|location|scene location)\b/i.test(heading) ? null : heading.match(/\b(\d+)\s+(\d+)\s+([^:]+)$/);
@@ -33,17 +33,27 @@ function parseDispatch(raw,subject='') {
   const agency=value=>police.test(value)?'RCMP':icbc.test(value)?'ICBC':'';
   const headingAgency=/^(?:RCMP|R\.C\.|Royal Canadian Mounted Police|ICBC|I\.C\.|Insurance Corporation|TOW\b|Call\b)/i.test(heading) ? agency(heading) : '';
   const provider=listed || headingAgency || agency(subject);
-  const labelled=['RCMP','ICBC'].includes(provider) ? [...(subject+'::'+text).matchAll(/\bcall\s*(?:number|no\.?|#|id)\s*[:#-]?\s*(\d{1,24})(?![\w-])/gi)].map(m=>m[1]) : [];
+  const structured=fields.some(field=>pickup.test(field) ||
+    /^(?:(?:vehicle info|ro info|gps|coordinates|bill to|tow to)\s*[:\-]|phone#)/i.test(field));
+  const agencyNotice=[heading,subject].some(value=>/^(?:new\s+)?(?:RCMP|ICBC)(?:\s+(?:call|dispatch|tow|RC|IC))?$/i.test(value.trim()));
+  const dispatch=!!dispatchMessageId && !/^\s*(?:re|fw|fwd):/i.test(subject) &&
+    (structured || agencyNotice || /\b(?:new (?:call|dispatch)|tow request|dispatch(?:ed)? call|call\s*(?:number|no\.?|#|id)\s*[:#-]?\s*\d+)\b/i.test(subject+' '+heading));
+  const labelled=(provider || dispatch) ? [...(subject+'::'+text).matchAll(/\bcall\s*(?:number|no\.?|#|id)\s*[:#-]?\s*(\d{1,24})(?![\w-])/gi)].map(m=>m[1]) : [];
   if (subjectId) labelled.push(subjectId);
   const dispatchId=header?.[2] || single?.[1];
   if (new Set(labelled).size>1 || (dispatchId && labelled.length && labelled[0]!==dispatchId))
     throw Error('Conflicting call numbers.');
-  const id=dispatchId || labelled[0];
+  const id=dispatchId || labelled[0] || (dispatch ? 'TEMP-'+dispatchMessageId : '');
   const i = fields.findIndex(s => pickup.test(s));
   const location = get(pickup).replace(/[\]>]+$/, '').trim();
-  if (!id || !location) throw Error('Expected a call number and a pickup address.');
+  if ((!provider && !dispatch && !structured) || !id || !(location || dispatchId || dispatch || structured || (dispatchMessageId && provider)))
+    throw Error('Expected a recognizable dispatch.');
+  const coordinates=get(/^(?:GPS|coordinates)\s*[:=]\s*/i);
+  const point=coordinates.match(/^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/);
+  const validPoint=point && Math.abs(+point[1])<=90 && Math.abs(+point[2])<=180 && (+point[1] || +point[2]);
+  const pickupAddress=/^(?:gps (?:unavailable|not available)|not provided|not available|n\/?a|none|unknown|tbd|pending|null|undefined|[-.?]+|0(?:\.0+)?,\s*0(?:\.0+)?)$/i.test(location) ? '' : location;
   const refs={};
-  const bareFile=provider==='RCMP' && /^\d{2,4}-\d{1,12}$/.test(fields[i+1]);
+  const bareFile=i>=0 && provider==='RCMP' && /^\d{2,4}-\d{1,12}$/.test(fields[i+1]);
   if (bareFile) refs.fileNumber=fields[i+1];
   const caseLabel=/^(?:officer\s+)?(badge|file)\s*(?:number|no\.?)?\s*[:#-]*\s*([a-z0-9][a-z0-9./_-]{0,63})[\]>]*$/i;
   if (['RCMP',"Jon's"].includes(provider)) {
@@ -54,9 +64,9 @@ function parseDispatch(raw,subject='') {
   }
   return {
     ...refs,
-    id, reference: header ? header[1] + ' ' + header[3] : single?.[0] || provider, provider: provider || '',
+    id, reference: header ? header[1] + ' ' + header[3] : single?.[0] || provider, provider: provider || 'Unassigned',
     customer: get(/^RO Info:\s*/i), phone: get(/^PHONE#?\s*:?\s*/i),
-    vehicle, vin, location, access: bareFile || caseLabel.test(fields[i+1]) || /^(?:Tow to|Bill to)/i.test(fields[i+1]) ? '' : fields[i+1] || '',
+    vehicle, vin, location:pickupAddress || (validPoint ? coordinates : ''), access: i<0 || bareFile || caseLabel.test(fields[i+1]) || /^(?:Tow to|Bill to)/i.test(fields[i+1]) ? '' : fields[i+1] || '',
     destination: get(/^Tow to\s*-?\s*/i), billTo,
   };
 }
@@ -133,7 +143,8 @@ function dispatchSource(mail,id) {
     // Some dispatch systems put the entire structured call in the subject.
     const subjectCall=subject.includes('::') && !/^\s*(?:re|fw|fwd):/i.test(subject);
     const source=subjectCall && !/\b(?:pick[ -]?up|location|call\s*(?:number|id|no\.?|#))\b/i.test(body) && !/call\s*#/i.test(body) ? subject : body;
-    return {messageId:id,threadId:mail.threadId,mailFrom,received:Number(mail.internalDate),data:parseDispatch(source,subject)};
+    return {messageId:id,threadId:mail.threadId,mailFrom,received:Number(mail.internalDate),data:parseDispatch(source,subject,
+      invoiceRecipient({mailFrom}).toLowerCase()==='dispatch@rustystowingltd.com' ? id : '')};
   } catch { return null; }
 }
 
@@ -181,7 +192,7 @@ function tonksInvoice(job) {
 function invoiceText(job) {
   const {details,lines,times,total} = job.revenue;
   const d = details || job;
-  return ['Tonks Towing · Call ' + job.id, tonksInvoice(job), 'Provider · ' + d.provider,
+  return ['Tonks Towing · Call ' + (job.dispatchNumber || job.id), tonksInvoice(job), 'Provider · ' + d.provider,
     d.billTo && 'Bill to · '+d.billTo,d.reference,d.customer,d.vehicle,
     d.location && 'Pickup · '+d.location,job.status!=='Completed' && d.destination && 'Destination · '+d.destination,
     ...[...(times || []),...(job.revenue.milestones || [])].map(row=>row.join(' · ')),
@@ -263,12 +274,12 @@ async function callReply(job,read,body,originalSender=false) {
     if (/[\r\n\0]/.test(value)) throw invalid();
     return value;
   };
-  let parsed;
-  try { parsed = parseDispatch(decodeBody(mail.payload),header('subject')); } catch { throw invalid(); }
+  const parsed=dispatchSource(mail,sourceId)?.data;
+  if (!parsed || (job.id.startsWith('TEMP-') && !job.dispatchNumber)) throw invalid();
   const from = invoiceRecipient({mailFrom:header('from')});
   const to = originalSender ? from : invoiceRecipient({mailFrom:header('reply-to') || from});
   const parent = header('message-id');
-  if (parsed.id!==job.id || (parsed.provider && parsed.provider!==job.provider) ||
+  if (parsed.id!==job.id || (parsed.provider && parsed.provider!=='Unassigned' && parsed.provider!==job.provider) ||
       !from || from.toLowerCase()!==invoiceRecipient(job).toLowerCase() || !to ||
       !/^<[^<>\s@]+@[^<>\s@]+>$/.test(parent)) throw invalid();
   const refs = header('references').match(/<[^<>\s@]+@[^<>\s@]+>/g) || [];

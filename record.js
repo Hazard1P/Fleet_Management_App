@@ -38,10 +38,51 @@ function saveCaseFields(job,box) {
 }
 
 function buildFields(form, job) {
+  // Keep the storage ID stable so photos, timers and Gmail links stay attached.
+  if (job?.provider==='Unassigned' || job?.id?.startsWith('TEMP-')) {
+    const add=(name,title,input)=>{
+      const label=createElement('label',{textContent:title});
+      input.name=name;
+      input.onchange=()=>{
+        const current=getInvoiceJob();
+        if (current?.id!==job.id) return;
+        const value=input.value.trim();
+        if (value===current[name]) return;
+        if (name==='dispatchNumber' && (!/^\d{1,24}$/.test(value) ||
+            state.jobs.some(j=>j.id!==job.id && (j.id===value || j.dispatchNumber===value)))) {
+          input.value=current[name] || '';
+          document.querySelector('#saved').textContent='Enter a unique numeric call number. Check My Call for an existing record.';
+          return;
+        }
+        if (name==='provider' && (!Object.hasOwn(state.rates,value) || value==='Unassigned' ||
+            !confirm('Use '+value+' rates for this call?'))) {
+          input.value=current.provider;
+          return;
+        }
+        (current.corrections ||= []).push({at:Date.now(),label:title,before:current[name] || '',after:value});
+        current[name]=value;
+        persistState();
+        selectCall(current.id);
+        renderInvoice();
+        renderJobs();
+      };
+      label.append(input);
+      form.append(label);
+    };
+    if (job.id.startsWith('TEMP-')) add('dispatchNumber','Confirmed dispatch number',
+      createElement('input',{inputMode:'numeric',maxLength:24}));
+    if (job.provider==='Unassigned') {
+      const select=document.createElement('select');
+      for (const name of Object.keys(state.rates))
+        select.append(createElement('option',{value:name,textContent:name}));
+      add('provider','Confirm service provider',select);
+    }
+  }
+
   for (const [name, title] of Object.entries({...callFields,...caseFields(job)})) {
     const label = createElement('label', {textContent:title});
     const input = createElement(name === 'notes' ? 'textarea' : 'input', {
-      name, value:job?.[name] || '', required:['customer','location'].includes(name),
+      name, value:job?.[name] || '', required:!job && ['customer','location'].includes(name),
     });
     if (Object.hasOwn(caseFields(job),name)) input.maxLength=64;
     if (name === 'phone') input.type = 'tel';
@@ -77,7 +118,8 @@ function showRecord(job) {
   panel.querySelector(".payment-fields")?.remove();
   if (completedCall(job)) panel.append(paymentEditor(job));
   const form = document.querySelector('#callFields');
-  if (panel.dataset.call !== job.id) {
+  if (panel.dataset.call !== job.id || panel.dataset.provider !== job.provider) {
+    panel.dataset.provider=job.provider;
     panel.dataset.call = job.id;
     form.replaceChildren();
     buildFields(form,job);
@@ -93,7 +135,7 @@ function showRecord(job) {
 
 function invoiceDetailsFor(job) {
   const keys = ['id','provider',...Object.keys(callFields)];
-  return Object.fromEntries(keys.map(key => [key,job[key] || '']));
+  return Object.fromEntries(keys.map(key => [key,key==='id' ? job.dispatchNumber || job.id : job[key] || '']));
 }
 
 function invoiceChanged(job, lines) {
@@ -139,7 +181,7 @@ function showBilling(job, lines) {
   next.href = '#'+progress.next;
   next.textContent = progress.next==='call' ? 'Return to call →' : 'Choose charges →';
   document.querySelector('#rateTitle').textContent = job.provider + ' charges · ' + job.id;
-  document.querySelector('#invoiceTitle').textContent = 'Invoice ' + job.id + ' · ' + (job.billTo || job.customer || job.provider);
+  document.querySelector('#invoiceTitle').textContent = 'Invoice ' + (job.dispatchNumber || job.id) + ' · ' + (job.billTo || job.customer || job.provider);
   const save = panel.querySelector('.attach-to-job');
   save.textContent = saved ? 'Update invoice ' + job.id : 'Save invoice ' + job.id;
   save.disabled = save.hidden = progress.next!=='save';

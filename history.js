@@ -36,7 +36,9 @@ function reconcileMail(messages, jobs, now=Date.now()) {
       const original = allLinked && corrected.has(mailFields[key]) ? '' : job?.[key];
       return new Set([original,...group.map(m=>m.data[key])].map(norm).filter(Boolean)).size>1;
     };
-    if (['provider','vin','customer'].some(conflict) || latest.received-first.received>week) continue;
+    const providers=new Set([job?.provider,...group.map(m=>m.data.provider)].filter(p=>p && p!=='Unassigned'));
+    if (providers.size>1 || ['vin','customer'].some(conflict) || latest.received-first.received>week) continue;
+    const provider=providers.values().next().value || 'Unassigned';
     const data = {};
     for (const message of group) {
       for (const field of Object.keys(mailFields)) if (message.data[field]) data[field]=message.data[field];
@@ -45,9 +47,8 @@ function reconcileMail(messages, jobs, now=Date.now()) {
     for (const message of group) if (message.threadId) threads.add(message.threadId);
     const links = threads.size ? {mailThreadIds:[...threads]} : {};
     if (!job) {
-      if (!data.location || (!data.customer && !['ICBC','RCMP'].includes(first.data.provider) && !(first.data.provider==="Jon's" && (data.vehicle || data.vin)))) continue;
       const recent = first.received>=now-86400000;
-      created.push({...data,id,provider:first.data.provider,received:first.received,mailAt:latest.received,
+      created.push({...data,id,provider,received:first.received,mailAt:latest.received,
         mailFrom:latest.mailFrom,originalFrom:first.mailFrom,messageId:latest.messageId,
         mailIds:group.map(m=>m.messageId),...links,status:recent?'Received':'Historical',
         invoiceStatus:'Draft',notes:'',eta:recent?'Pending':'',draft:{}});
@@ -55,12 +56,14 @@ function reconcileMail(messages, jobs, now=Date.now()) {
     }
 
     const known = ids.some(key=>byMessage.has(key));
-    const identity = ['vin','customer'].some(key=>data[key] && norm(job[key])===norm(data[key])) ||
+    const matchingThread=job.mailThreadIds?.some(thread=>group.some(m=>m.threadId===thread &&
+      m.mailFrom && m.mailFrom===job.mailFrom));
+    const identity = matchingThread || ['vin','customer'].some(key=>data[key] && norm(job[key])===norm(data[key])) ||
       (/^\d+\s/.test(data.reference || '') && norm(job.reference)===norm(data.reference));
     const anchor = job.received || job.mailAt;
     if (!known && (!identity || !Number.isFinite(anchor))) continue;
     if (Number.isFinite(anchor) && group.some(m=>!ids.includes(m.messageId) && Math.abs(m.received-anchor)>week)) continue;
-    const merged = {...job,...links};
+    const merged = {...job,provider,...links};
     for (const [field,value] of Object.entries(data)) {
       if (!job[field] && !corrected.has(mailFields[field])) merged[field]=value;
     }
@@ -283,7 +286,7 @@ function wireHistory() {
 // after the account has acknowledged its drafts, so an interrupted save retries.
 function scanOnOpen(panel) {
   const key = 'gmailHistoryV2:' + account.user.owner;
-  const providerScanKey='providerScanV5:'+account.user.owner;
+  const providerScanKey='providerScanV6:'+account.user.owner;
   const status = document.createElement('small');
   status.setAttribute('role','status');
   const rescan=createElement('button',{className:'secondary',textContent:'Rescan all Gmail history',hidden:true});

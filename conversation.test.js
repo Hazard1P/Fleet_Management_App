@@ -287,3 +287,38 @@ test('agency dispatches with a single call number, subject header or sparse HTML
   for (const body of ['Claim #123\nLocation: Main','File #123\nLocation: Main','Call #123','Call #123::Call #345::Pickup at Main'])
     assert.equal(dispatchSource(mail('x',body,5000,{subject:'ICBC'}),'x'),null);
 });
+
+test('incomplete calls import without a pickup or GPS, keep source and reject unrelated mail',()=>{
+  for (const [body,provider,number] of [
+    ['RCMP Call #0001','RCMP','0001'],
+    ['ICBC Call #0002::GPS: not mapped','ICBC','0002'],
+    ['123 0003 TOW SYKES::Pickup at N/A::Bill to - Sykes','Sykes','0003'],
+    ['0004 RCMP RC::Pickup at ::Vehicle Info: Sedan','RCMP','0004'],
+    ['Call #0005','Unassigned','0005'],
+    ['ICBC dispatch','ICBC','TEMP-raw'],
+    ['New dispatch','Unassigned','TEMP-raw']
+  ]) {
+    const item=dispatchSource(mail('raw',body,1000,{from:dispatch}),'raw');
+    assert.ok(item,body);
+    const [job]=reconcileMail([item],[],1000).created;
+    assert.equal(job.id,number);
+    assert.equal(job.provider,provider);
+    assert.equal(job.originalFrom,dispatch);
+    assert.equal(job.status,'Received');
+    assert.ok(!job.location);
+    assert.equal(reconcileMail([item],[job],1000).created.length,0);
+  }
+  for(const body of ['Please confirm pickup tomorrow','Thanks','Any GPS issues?','Call #12::Call #14'])
+    assert.equal(dispatchSource(mail('m',body,1000,{from:dispatch}),'m'),null);
+});
+
+test('same-thread dispatch details fill missing fields without replacing operator edits',()=>{
+  const item=(id,body,at)=>dispatchSource(mail(id,body,at,{from:dispatch}),id);
+  const [job]=reconcileMail([item('one','Call #0005',1000)],[],1000).created;
+  job.vehicle='Manual edit';
+  const [updated]=reconcileMail([item('two','ICBC Call #0005::Vehicle Info: Sedan::GPS: 49.25,-123.1',2000)],[job],2000).updated;
+  assert.equal(updated.vehicle,'Manual edit');
+  assert.equal(updated.provider,'ICBC');
+  assert.equal(updated.location,'49.25,-123.1');
+  assert.deepEqual(updated.mailIds,['one','two']);
+});

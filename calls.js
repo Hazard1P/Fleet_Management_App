@@ -93,7 +93,7 @@ function callCard(job) {
   const card = createElement('div',{className:'call-info'});
   const heading = createElement('div',{className:'call-heading'});
   const title = createElement('div');
-  title.append(createElement('small',{textContent:job.provider+'  /  #'+job.id}),
+  title.append(createElement('small',{textContent:job.provider+'  /  #'+(job.dispatchNumber || job.id)}),
     createElement('strong',{textContent:job.vehicle || job.customer || 'Vehicle details pending'}));
   heading.append(title);
   const actions=createElement('div',{className:'contact-actions'});
@@ -114,6 +114,23 @@ function callCard(job) {
   }
   if (actions.childElementCount) heading.append(actions);
   card.append(heading);
+  const missing=[];
+  if (job.id.startsWith('TEMP-') && !job.dispatchNumber) missing.push('call number');
+  if (job.provider==='Unassigned') missing.push('provider');
+  if (!job.location) missing.push('pickup');
+  if (!job.vehicle && !job.vin) missing.push('vehicle');
+  if (missing.length) {
+    const edit=createElement('button',{type:'button',className:'secondary',textContent:'Add missing details · '+missing.join(', ')});
+    edit.onclick=()=>{
+      const info=document.querySelector('#info');
+      info.open=true;
+      const form=document.querySelector('#callFields');
+      const target=['dispatchNumber','provider','location','vehicle'].find(name=>form.elements[name] && (!job[name] || job[name]==='Unassigned'));
+      form.elements[target]?.focus();
+      info.scrollIntoView({block:'center'});
+    };
+    card.append(edit);
+  }
   const contact = [job.vehicle && job.customer,job.phone,job.eta && job.eta!=='Pending' && 'ETA '+job.eta].filter(Boolean);
   if (contact.length) title.append(createElement('span',{className:'contact-line',textContent:contact.join(' · ')}));
 
@@ -164,6 +181,7 @@ function progressNotice(job) {
 
 async function sendProgress(job,automatic) {
   const {key,label,at}=milestone(job);
+  if (job.id.startsWith('TEMP-') && !job.dispatchNumber) return;
   const attempt=job.id+':'+key;
   const to=invoiceRecipient(job);
   const source=job.mailIds?.[0] || job.messageId;
@@ -174,7 +192,7 @@ async function sendProgress(job,automatic) {
     invoiceRecipient(job)===to && (job.mailIds?.[0] || job.messageId)===source &&
     !job.statusEmails?.[key];
   if (!current()) return;
-  const body=['Tonks Towing · Call '+job.id,label+' · '+new Date(at).toLocaleString('en-CA',
+  const body=['Tonks Towing · Call '+(job.dispatchNumber || job.id),label+' · '+new Date(at).toLocaleString('en-CA',
     {timeZone:'America/Vancouver',timeZoneName:'short'}),invoice,job.vehicle,job.location && 'Pickup · '+job.location,
     ['Vehicle picked up','Delivered'].includes(job.status) && job.destination && 'Destination · '+job.destination].filter(Boolean).join('\n');
   sendingUpdates.add(attempt);
