@@ -6,8 +6,44 @@ function sheet(rows) {
   }));
 }
 
+// ICBC August 2024. Each column is linear only inside the printed 6–46 km table.
+const icbcBands=[
+  ['I · Day · 1–2,999 kg',8217,248],
+  ['I · Night · 1–2,999 kg',8732,248],
+  ['II · Day · 3,000–6,300 kg',8678,311],
+  ['II · Night · 3,000–6,300 kg',9222,311],
+];
+
+function icbcTow(band,km) {
+  if (!Number.isInteger(band) || !icbcBands[band] || !Number.isInteger(km) || km<6 || km>46) return null;
+  const [name,start,step]=icbcBands[band];
+  return {key:'icbcTow',label:'Tow · Cat '+name+' · '+km+' km',amount:(start+(km-6)*step)/100,type:'flat'};
+}
+
+function invoiceRates(provider,draft) {
+  const rates=state.rates[provider] || [];
+  if (provider!=='ICBC') return rates;
+  const tow=icbcTow(draft?.icbcTow?.band,draft?.icbcTow?.km);
+  return tow ? [tow,...rates] : rates;
+}
+
+function icbcExtras() {
+  const rows=[
+    ['Dollies',36.05],['Triage photos',38.93],
+    ['Storage · Up to 20 ft',24.03,'per_unit'],
+    ['Storage · Over 20 to 35 ft',48.06,'per_unit'],
+    ['Storage · Over 35 ft',72.09,'per_unit'],
+    ['Fuel surcharge · 25% of eligible amount',0.25,'percent']
+  ];
+  for (const [category,hour] of [['I',77.85],['II',86.78],['III',137.57],['IV',182.97]]) {
+    for (const service of ['Standby','Recovery','Clean up','Load and secure'])
+      rows.push(['Cat '+category+' · '+service,hour,'per_hour']);
+  }
+  return sheet(rows);
+}
+
 const defaultRates = {
-  ICBC: [],
+  ICBC: icbcExtras(),
   RCMP: [],
   "Jon's": [],
   // Schedule A, November 1 2026, PDF page 3
@@ -143,6 +179,7 @@ function billingPlan(job,t=measure(job)) {
     plan[key]={qty,include:true,automatic:true,reason};
   }
   if (job.status==='Historical') return {plan,notes:['Imported call · Verify the original rates and enter charges manually.']};
+  if (provider==='ICBC') return {plan,notes:['Confirm the approved distance, category, time and any eligible fuel charges.']};
   if (mode==='manual') return {plan,notes:['Manual billing · Check time, base charge and distance.']};
   if (standard && (tow || job.status==='Completed')) {
     const key=rule[tow?0:1];

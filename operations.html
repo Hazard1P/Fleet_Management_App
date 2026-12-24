@@ -84,6 +84,18 @@
     </section>
     <section id="billing" class="card configure-card" hidden>
       <h2 id="rateTitle">Charges</h2>
+      <section id="icbcRates" class="billing-guide" hidden>
+        <strong>ICBC · August 2024</strong>
+        <p>Day 7 am–6 pm · Night 6 pm–7 am</p>
+        <label>Vehicle category and rate period<select id="icbcBand"><option value="">Choose a rate</option></select></label>
+        <label>Approved tow distance<select id="icbcDistance"><option value="">Choose 6–46 km</option></select></label>
+        <button type="button" class="secondary" id="icbcPrice" hidden></button>
+        <label>Fuel surcharge · eligible amount in CAD
+          <input type="number" id="icbcFuel" min="0" step="0.01" inputmode="decimal" placeholder="Leave blank if ineligible">
+        </label>
+        <small id="icbcFuelTotal"></small>
+        <strong id="icbcTotal"></strong>
+      </section>
       <section id="autoBilling" class="billing-guide">
         <label>Draft billing
           <select id="billingMode">

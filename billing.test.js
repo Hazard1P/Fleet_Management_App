@@ -557,18 +557,35 @@ test('each call automatically sends only after a new milestone without a device 
   ]);
 });
 
-test('ICBC keeps recorded work on hold without blocking other shift invoices',()=>{
+test('ICBC tow prices match the August 2024 sheet and reject unsupported distances',()=>{
   const run=app();
-  run(`const held={provider:'ICBC',id:'001',status:'Delivered',received:2,shiftPending:true,
-    events:[{phase:'On scene',at:1000},{phase:'Recovery',at:3000},{phase:'Stop',at:3600000}]};
-    const other={provider:'Sykes',id:'002',status:'Completed',received:1,shiftPending:true};
-    refreshAutoCharges(held);`);
-  assert.equal(run('ratesPending(held)'),true);
-  assert.equal(run('Object.keys(held.draft.ICBC).length'),0);
-  assert.equal(run('held.events.length'),3);
-  assert.match(run('invoiceProblem(held)'),/rates pending/);
-  assert.equal(run('shiftRows([held,other]).map(row=>row.job.id).join()'),'002');
-  assert.equal(run('driverQueue([held,other]).focus.id'),'002');
+  for (const [km,prices] of [[6,[82.17,87.32,86.78,92.22]],[15,[104.49,109.64,114.77,120.21]],
+      [30,[141.69,146.84,161.42,166.86]],[46,[181.37,186.52,211.18,216.62]]]) {
+    prices.forEach((price,i)=>assert.equal(run('icbcTow('+i+','+km+').amount'),price));
+  }
+  for (const args of ['0,5','1,6.5','2,47','4,10','null,6']) assert.equal(run('icbcTow('+args+')'),null);
+});
+
+test('ICBC time, extras and fuel remain call specific through shift review',()=>{
+  const run=app();
+  run(`const job={provider:'ICBC',id:'001',status:'Delivered',shiftPending:true,originalFrom:'a@example.org',
+    mailIds:['original'],events:[{phase:'Stop',at:3600000}],draft:{ICBC:{}}};
+    const draft=job.draft.ICBC;
+    const charge={include:true,qty:1};
+    draft.icbcTow={...charge,band:1,km:6};
+    draft.Dollies=charge;
+    draft['Cat I · Recovery']={...charge,qty:0.5};
+    draft[state.rates.ICBC.find(r=>r.type==='percent').key]={...charge,base:87.32};
+    refreshAutoCharges(job);
+    const invoice=calculateTotal('ICBC',job.draft);
+    job.revenue=invoice;`);
+  assert.equal(run('ratesPending(job)'),false);
+  assert.equal(run('invoice.total'),184.13);
+  assert.equal(run('shiftRows([job])[0].problem'),'');
+  assert.equal(run("calculateTotal('ICBC',{}).total"),0);
+  assert.equal(run("draft.icbcTow.overridePrice=90;calculateTotal('ICBC',job.draft).total"),186.81);
+  assert.match(run('shiftRows([job])[0].problem'),/Review/);
+  assert.equal(run("state.rates.ICBC.filter(r=>r.label.endsWith('Standby')).map(r=>rateSubtotal('ICBC',r,0.5,r.amount)).join()"),'38.93,43.39,68.79,91.49');
 });
 
 test('RCMP and Jon’s queue behind active work and ahead of unfinished billing',()=>{

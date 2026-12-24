@@ -25,11 +25,17 @@ Invoice progress follows completion, saving and email. **Sent** reflects a recor
 
 Change a quantity, uncheck a charge, or tap a unit price and record a reason for the change. These choices apply to the selected call and take priority over automatic charges. **Reset** removes that manual choice and recalculates eligible charges. **Manual** keeps current quantities and pauses automatic billing. **Clear draft** switches to manual and clears selections. Imported historical calls use manual billing. Review any warnings and save an updated invoice to replace an earlier snapshot.
 
+## ICBC · August 2024 sheet
+
+Under Charges choose Category I (1–2,999 kg) or II (3,000–6,300 kg), day (7 am–6 pm) or night (6 pm–7 am), then the approved whole-kilometre distance from 6 through 46. The table stops at 46 km. Verify the applicable period and distance manually. Tap the tow price to record an authorized override. Changing the distance or band restores the published price.
+
+Use the category filters for standby, recovery, clean up and load and secure. Add approved half hours or hours manually. Storage quantities are approved units. The optional fuel field expects the eligible dollar amount before the 25% surcharge. No surcharge is added by default. Verify eligibility and any handwritten exceptions before issuing an invoice. ICBC calls without charges stay on hold in Shift until priced.
+
 ## Rate assumptions to confirm before issuing invoices
 
 - BCAA follows PDF page 3 Schedule A (Richmond including Sea Island, effective November 1, 2026). RE suggests complete quarter hours of recorded recovery after minute 30 on scene. Confirm partial blocks manually. No BCAA standalone standby rate is listed.
 - PDG standby starts after 15 minutes on scene. PDG recovery excludes 20 minutes of recovery. Sykes requires winching confirmation and excludes the first 15 minutes of recovery. Automatic hourly charges use completed half hours. PDG per-minute rates prorate seconds. AXA requires a class choice. Rusty’s service price requires manual review. Override quantities if contract rules differ.
-- Prices come from the supplied sheet. Blank prices, variable fuel, ICBC and ambiguous Post Garage rules are excluded. Verify the handwritten annotation on Rusty's printed $75 service before use. Cash calls, membership overages, taxes, eligibility and mileage require separate operator review. Totals sum selected lines only. Old attached invoices are retained. Unattached selections from the old shared calculator are cleared.
+- Prices come from the supplied sheet. Blank prices, variable fuel and ambiguous Post Garage rules are excluded. Verify the handwritten annotation on Rusty's printed $75 service before use. Cash calls, membership overages, taxes, eligibility and mileage require separate operator review. Totals sum selected lines only. Old attached invoices are retained. Unattached selections from the old shared calculator are cleared.
 
 ## Accounts and Gmail
 
