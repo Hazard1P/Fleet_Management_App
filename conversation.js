@@ -10,6 +10,7 @@ const callMail = (() => {
   const allowed = message=>!message.labelIds?.some(label=>['DRAFT','SPAM','TRASH'].includes(label));
 
   function messages(job,thread) {
+    const number=job.dispatchNumber || job.id;
     const anchors = new Set([job.messageId,...(job.mailIds || [])].filter(Boolean));
     const participants = new Set(['dispatch@rustystowingltd.com',address(job).toLowerCase()]);
     const rows = [];
@@ -24,20 +25,20 @@ const callMail = (() => {
       const parsed = source(mail,mail.id)?.data;
       const refs = [...(subject+'\n'+text).matchAll(/\b(?:call|invoice|job)\s*(?:no\.?|number|id)?\s*[:#-]?\s*(\d+)\b/gi),
         ...text.matchAll(/\b\d+\s+(\d+)\s+[^:\n]+::/g)].map(m=>m[1]);
-      if (refs.some(id=>id!==job.id) || (parsed && (parsed.id!==job.id || (parsed.provider!=='Unassigned' && parsed.provider!==job.provider) ||
+      if (refs.some(id=>id!==number) || (parsed && ((parsed.id!==job.id && parsed.id!==number) || (parsed.provider!=='Unassigned' && parsed.provider!==job.provider) ||
           (parsed.vin && job.vin && parsed.vin.toUpperCase()!==job.vin.toUpperCase())))) {
         mixed=true;
         continue;
       }
-      const anchor = !sent && anchors.has(mail.id) && parsed?.id===job.id;
+      const anchor = !sent && anchors.has(mail.id) && (parsed?.id===job.id || parsed?.id===number);
       if (anchor) {
         linked=true;
         participants.add(mailbox(field(mail,'from')));
         participants.add(mailbox(field(mail,'reply-to')));
       }
       const parties = (sent ? field(mail,'to').split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/) : [field(mail,'from')]).map(mailbox);
-      const explicit = refs.includes(job.id) || subject.split(/[^a-z0-9]+/i).includes(job.id) ||
-        [...text.matchAll(/#(\d+)\b/g)].some(match=>match[1]===job.id);
+      const explicit = refs.includes(number) || subject.split(/[^a-z0-9]+/i).includes(number) ||
+        [...text.matchAll(/#(\d+)\b/g)].some(match=>match[1]===number);
       rows.push({id:mail.id,subject,at,text,parties,explicit,anchor,direction:sent?'Sent':'Received'});
     }
     const result=[];
@@ -65,9 +66,10 @@ const callMail = (() => {
     const offset = Number.isSafeInteger(cursor?.offset) && cursor.offset>=0 ? cursor.offset : 0;
     const ids = threads.slice(offset,offset+4);
     // Separate emails with the exact call number can be outside the original thread.
-    const params = new URLSearchParams({q:'-in:drafts "'+job.id+'"',maxResults:'4'});
+    const number=job.dispatchNumber || job.id;
+    const params = new URLSearchParams({q:'-in:drafts "'+number+'"',maxResults:'4'});
     if (cursor?.token) params.set('pageToken',cursor.token);
-    const list = temporary || cursor?.done ? {} : await read('threads?'+params);
+    const list = !/^\d{1,32}$/.test(number) || cursor?.done ? {} : await read('threads?'+params);
     for (const t of list.threads || []) if (valid(t.id) && !threads.includes(t.id)) ids.push(t.id);
     const found = new Map();
     for (let i=0;i<ids.length;i+=4) {

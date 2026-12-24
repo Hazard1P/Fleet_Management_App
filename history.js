@@ -5,15 +5,69 @@ const mailFields = {
   destination:'Tow destination', vehicle:'Vehicle', vin:'VIN', billTo:'Bill to', reference:'Reference',
 };
 
+// A temporary call keeps its internal ID because photos and active timers use it.
+// A Gmail thread alone is insufficient evidence: dispatch may reuse a thread.
+function dispatchAliases(messages,existing) {
+  const temporary=new Map([...existing].filter(([id])=>id.startsWith('TEMP-')));
+  const numbers=new Map();
+  for (const m of messages) {
+    const id=m.data?.id;
+    if (!id || !m.messageId || !m.data.provider || !Number.isFinite(m.received)) continue;
+    if (id.startsWith('TEMP-')) {
+      if (!temporary.has(id)) temporary.set(id,{...m.data,received:m.received,
+        mailFrom:m.mailFrom,mailThreadIds:[m.threadId]});
+    } else if (/^\d{1,24}$/.test(id) && !existing.has(id)) {
+      if (!numbers.has(id)) numbers.set(id,[]);
+      numbers.get(id).push(m);
+    }
+  }
+  const norm=value=>String(value || '').trim().replace(/\s+/g,' ').toUpperCase();
+  const aliases=new Map(), counts=new Map();
+  for (const [number,items] of numbers) {
+    const matches=[];
+    for (const job of temporary.values()) {
+      if (job.dispatchNumber && job.dispatchNumber!==number) continue;
+      if (!job.dispatchNumber && (job.revenue || ['Historical','Completed','Delivered'].includes(job.status))) continue;
+      const delay=job.dispatchNumber ? 7*86400000 : 86400000;
+      if (!items.every(m=>{
+        const same=key=>norm(job[key])===norm(m.data[key]);
+        const agrees=key=>!norm(job[key]) || !norm(m.data[key]) || same(key);
+        const elapsed=m.received-job.received;
+        if (!(elapsed>=0 && elapsed<=delay) || !m.mailFrom || !sameSender(job,m)) return false;
+        if (!['vin','customer'].every(agrees) ||
+            (job.provider!=='Unassigned' && m.data.provider!=='Unassigned' && !same('provider'))) return false;
+        if (job.dispatchNumber) return true;
+        if (!elapsed || !agrees('fileNumber') || !m.threadId || !job.mailThreadIds?.includes(m.threadId)) return false;
+        return (norm(job.vin) && same('vin')) || (norm(job.fileNumber) && same('fileNumber')) ||
+          (norm(job.location) && same('location') && agrees('vehicle')) ||
+          (norm(job.vehicle) && same('vehicle') && agrees('location'));
+      })) continue;
+      matches.push(job.id);
+    }
+    if (matches.length===1) {
+      aliases.set(number,matches[0]);
+      counts.set(matches[0],(counts.get(matches[0]) || 0)+1);
+    }
+  }
+  for (const [number,id] of aliases) if (counts.get(id)>1) aliases.delete(number);
+  return aliases;
+
+  function sameSender(job,m) {
+    return norm(job.originalFrom || job.mailFrom)===norm(m.mailFrom);
+  }
+}
+
 function reconcileMail(messages, jobs, now=Date.now()) {
   const existing = new Map(jobs.map(job=>[job.id,job]));
+  const batch=Array.from(messages);
+  const aliases=dispatchAliases(batch,existing);
   const claimed = new Map();
   for (const job of jobs) {
     for (const id of [...(job.mailIds || []),job.messageId]) if (id) claimed.set(id,job.id);
   }
   const groups = new Map();
-  for (const message of messages) {
-    const id = message.data?.id;
+  for (const message of batch) {
+    const id = aliases.get(message.data?.id) || message.data?.id;
     if (!id || !message.messageId || !Number.isFinite(message.received) || !message.data.provider) continue;
     if (claimed.has(message.messageId) && claimed.get(message.messageId)!==id) continue;
     claimed.set(message.messageId,id);
@@ -46,6 +100,8 @@ function reconcileMail(messages, jobs, now=Date.now()) {
     const threads = new Set(job?.mailThreadIds || []);
     for (const message of group) if (message.threadId) threads.add(message.threadId);
     const links = threads.size ? {mailThreadIds:[...threads]} : {};
+    const numbered=group.find(m=>aliases.get(m.data.id)===id);
+    if (numbered) links.dispatchNumber=numbered.data.id;
     if (!job) {
       const recent = first.received>=now-86400000;
       created.push({...data,id,provider,received:first.received,mailAt:latest.received,
@@ -58,7 +114,7 @@ function reconcileMail(messages, jobs, now=Date.now()) {
     const known = ids.some(key=>byMessage.has(key));
     const matchingThread=job.mailThreadIds?.some(thread=>group.some(m=>m.threadId===thread &&
       m.mailFrom && m.mailFrom===job.mailFrom));
-    const identity = matchingThread || ['vin','customer'].some(key=>data[key] && norm(job[key])===norm(data[key])) ||
+    const identity = numbered || matchingThread || ['vin','customer'].some(key=>data[key] && norm(job[key])===norm(data[key])) ||
       (/^\d+\s/.test(data.reference || '') && norm(job.reference)===norm(data.reference));
     const anchor = job.received || job.mailAt;
     if (!known && (!identity || !Number.isFinite(anchor))) continue;

@@ -671,7 +671,7 @@ function renderInvoice() {
 
     const header = createElement('div', { className: 'job-card-header' });
     header.append(
-      createElement('strong', { textContent: job.id }),
+      createElement('strong', { textContent: (job.dispatchNumber || job.id) }),
       createElement('span', { className: 'badge', textContent: job.invoiceStatus || 'Draft' }),
     );
 
@@ -814,7 +814,7 @@ function attachChargesToJob() {
     return alert('Enter whole 15-minute BCAA blocks.');
   const conflicts=billingConflicts(job,lines);
   if (conflicts.length && !confirm(conflicts.join('\n')+'\nSave these charges together?')) return;
-  if (job.revenue && !confirm('Replace attached charges for ' + job.id + ' and return to Draft?')) return;
+  if (job.revenue && !confirm('Replace attached charges for ' + (job.dispatchNumber || job.id) + ' and return to Draft?')) return;
   state.invoiceJobId = jobId;
   if (job.revenue) (job.previousInvoices ||= []).push({invoice:job.revenue,status:job.invoiceStatus,sent:job.invoiceSent,at:Date.now()});
   job.invoiceStatus = 'Draft';
@@ -1101,12 +1101,12 @@ function renderShift() {
     const row=createElement('article');
     const pending=ratesPending(job);
     row.append(createElement('a',{href:'operations.html?call='+encodeURIComponent(job.id)+(pending?'#call':'#billing'),
-      textContent:job.provider+' · #'+job.id+(pending?' · Awaiting rates →':' · On hold · Add charges →')}));
+      textContent:job.provider+' · #'+(job.dispatchNumber || job.id)+(pending?' · Awaiting rates →':' · On hold · Add charges →')}));
     list.append(row);
   }
   for (const {job,lines,total,to,problem} of rows) {
     const row=createElement('article');
-    row.append(createElement('a',{textContent:job.provider+' · #'+job.id+' →',href:'operations.html?call='+encodeURIComponent(job.id)+'#invoice'}),
+    row.append(createElement('a',{textContent:job.provider+' · #'+(job.dispatchNumber || job.id)+' →',href:'operations.html?call='+encodeURIComponent(job.id)+'#invoice'}),
       createElement('small',{textContent:to || 'No verified sender'}));
     for (const line of lines) {
       const item=createElement('div',{className:'summary-line'});
@@ -1118,7 +1118,7 @@ function renderShift() {
     if (job.shiftSending && !invoiceSending) {
       const retry=createElement('button',{textContent:'I checked Gmail Sent · Allow retry'});
       retry.onclick=()=>{
-        if (!confirm('Confirm invoice '+job.id+' was NOT sent. If already sent, mark it invoiced in History instead.')) return;
+        if (!confirm('Confirm invoice '+(job.dispatchNumber || job.id)+' was NOT sent. If already sent, mark it invoiced in History instead.')) return;
         delete job.shiftSending;
         persistState();
         renderShift();
@@ -1446,5 +1446,5 @@ function updateWorkflowHelp() {
   button.hidden=!hint;
   if (!hint) return;
   button.dataset.call=hint.job.id;
-  button.querySelector('span').textContent='#'+hint.job.id+' · '+hint.text;
+  button.querySelector('span').textContent='#'+(hint.job.dispatchNumber || hint.job.id)+' · '+hint.text;
 }

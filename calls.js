@@ -322,7 +322,7 @@ function drawClock() {
     panel.textContent = 'Connect Gmail to load your calls.';
     return;
   }
-  document.querySelector('#photoContext').textContent='Photos · #'+job.id+' · '+(job.vehicle || job.provider);
+  document.querySelector('#photoContext').textContent='Photos · #'+(job.dispatchNumber || job.id)+' · '+(job.vehicle || job.provider);
   document.querySelector('#invoiceTimes').replaceChildren(timeline(job));
   const nextStep=document.querySelector('#photoNext');
   nextStep.href=completedCall(job)?'#billing':'#call';
@@ -399,7 +399,7 @@ function drawClock() {
     const button=createElement('button',{className:'milestone',textContent:text});
     button.onclick=()=>{
       if (target==='Completed' || target==='Delivered') return finishCallDialog(job,target);
-      if (!confirm(text+' for call '+job.id+'?')) return;
+      if (!confirm(text+' for call '+(job.dispatchNumber || job.id)+'?')) return;
       progressAfterAction(job,target);
       showCallScreen(true);
     };

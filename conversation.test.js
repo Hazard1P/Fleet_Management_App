@@ -129,6 +129,13 @@ if (process.env.TEST_POSTGRES_SOCKET) test('scheduled mail enriches an encrypted
   assert.deepEqual(linked.revenue,original.revenue);
   assert.equal(await boxes.call(randomUUID(),'0042'),null);
   assert.equal((await check()).revision,first.revision);
+  const [temp]=reconcileMail([early],[],1100).created;
+  await store.sync(owner,0,[{version:0,call:temp}]);
+  await boxes.connect({owner,email:"driver@example.org"},"grant");
+  const pending=(await boxes.claim()).find(r=>r.owner===owner);
+  await boxes.finish(pending,boxes.credentials(pending),2100,[later]);
+  assert.equal((await boxes.call(owner,temp.id)).dispatchNumber,"00045");
+  assert.equal(await boxes.call(owner,"00045"),null);
 });
 
 test('a device with an old checkpoint backfills all pages and waits for the last batch to sync',async()=>{
@@ -321,4 +328,34 @@ test('same-thread dispatch details fill missing fields without replacing operato
   assert.equal(updated.provider,'ICBC');
   assert.equal(updated.location,'49.25,-123.1');
   assert.deepEqual(updated.mailIds,['one','two']);
+});
+
+const partial=mail('tmp','ICBC dispatch::Vehicle Info: Example Sedan::Pickup at Main',1000,{from:dispatch});
+const numbered=mail('new','ICBC Call #00045::Vehicle Info: Example Sedan::Pickup at Main::Tow to - Shop',2000,{from:dispatch});
+const early=dispatchSource(partial,'tmp'), later=dispatchSource(numbered,'new');
+
+test('numbered follow-up retains the temporary call, original reply source and work in progress',()=>{
+  const {created:[initial]}=reconcileMail([early],[],1100);
+  const active={...initial,status:'En route',events:[{at:1200,phase:'En route'}],notes:'Driver',draft:{ICBC:{km:3}}};
+  const {created,updated:[linked]}=reconcileMail([later],[active],2100);
+  assert.equal(created.length,0);
+  assert.equal(linked.id,'TEMP-tmp');
+  assert.equal(linked.dispatchNumber,'00045');
+  assert.equal(linked.destination,'Shop');
+  for (const key of ['received','events','notes','draft','status']) assert.deepEqual(linked[key],active[key]);
+  assert.deepEqual(linked.mailIds,['tmp','new']);
+  assert.equal(messages(linked,{messages:[partial,numbered]}).length,2);
+  assert.deepEqual(reconcileMail([later,early],[linked],2200),{created:[],updated:[]});
+  const batch=reconcileMail([later,early],[],2100);
+  assert.equal(batch.created.length,1);
+  assert.equal(batch.created[0].dispatchNumber,'00045');
+});
+
+test('separate or ambiguous assignments never claim a temporary call',()=>{
+  for (const change of [{threadId:'elsewhere'},{mailFrom:from},{received:90000000},
+    {data:{...later.data,vehicle:'Van'}}]) {
+    assert.equal(reconcileMail([early,{...later,...change}],[],2100).created.length,2);
+  }
+  const other={...later,messageId:'other',data:{...later.data,id:'46'}};
+  assert.equal(reconcileMail([early,later,other],[],2100).created.length,3);
 });

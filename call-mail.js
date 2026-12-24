@@ -14,7 +14,7 @@ function wireCallMail() {
   const feedback=form.querySelector('output');
   const messages=new Map();
   let manual,background=false,key,revision=0,busy=false,cursor;
-  const identity=job=>JSON.stringify([job?.id,job?.provider,job?.mailIds,job?.messageId,job?.mailThreadIds,job?.originalFrom,job?.mailFrom]);
+  const identity=job=>JSON.stringify([job?.id,job?.dispatchNumber,job?.provider,job?.mailIds,job?.messageId,job?.mailThreadIds,job?.originalFrom,job?.mailFrom]);
   const connected=()=>Boolean(manual || background);
   connect.onclick=()=>document.querySelector('#scan, #connect')?.click();
 
@@ -40,7 +40,7 @@ function wireCallMail() {
     if (!panel.open || !connected() || !job || busy) return;
     const run=revision;
     busy=refresh.disabled=older.disabled=true;
-    status.textContent='Checking Gmail for call '+job.id+'…';
+    status.textContent='Checking Gmail for call '+(job.dispatchNumber || job.id)+'…';
     try {
       const pageToken=more ? cursor : undefined;
       const page=manual ? await callMail.page(job,manual,pageToken) :
@@ -63,7 +63,7 @@ function wireCallMail() {
     const job=getInvoiceJob();
     if (!force && key===identity(job)) return;
     key=identity(job);
-    panel.querySelector('summary').textContent=job ? 'Call emails · #'+job.id : 'Call emails';
+    panel.querySelector('summary').textContent=job ? 'Call emails · #'+(job.dispatchNumber || job.id) : 'Call emails';
     revision++;
     cursor=null;
     messages.clear();

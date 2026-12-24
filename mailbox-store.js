@@ -56,7 +56,7 @@ function mailboxes(pool, protection) {
           const result = await db.query('SELECT COALESCE(MAX(version),0) AS n FROM fleet_private.calls WHERE owner=$1',[owner]);
           let version = Number(result.rows[0].n);
           const ids=[...new Set(messages.map(message=>message.data.id))];
-          const {rows}=await db.query('SELECT id,version,body FROM fleet_private.calls WHERE owner=$1 AND id=ANY($2::text[])',[owner,ids]);
+          const {rows}=await db.query('SELECT id,version,body FROM fleet_private.calls WHERE owner=$1 AND (id=ANY($2::text[]) OR id LIKE $3)',[owner,ids,'TEMP-%']);
           const {created,updated:revisions}=reconcileMail(messages,rows.map(record=>decode(owner,record)));
           imported=[...created,...revisions];
           for (const call of imported) {

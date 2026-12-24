@@ -450,7 +450,7 @@ function wireOperatorTools() {
     const job=reviewTarget();
     review.hidden=!job;
     if (!job) return;
-    reviewTitle.textContent='Review '+job.provider+' #'+job.id;
+    reviewTitle.textContent='Review '+job.provider+' #'+(job.dispatchNumber || job.id);
     if (!review.open) return;
     reviewList.replaceChildren();
     const intro=document.createElement('small');
@@ -702,11 +702,11 @@ function wireOperatorTools() {
       link.href='operations.html?call='+encodeURIComponent(job.id)+'#call';
       const meta=document.createElement('small');
       meta.textContent=(at>job.received?'Updated':'New')+' · '+new Date(at).toLocaleString('en-CA',{weekday:'short',hour:'numeric',minute:'2-digit'});
-      link.append(meta,job.provider+' #'+job.id+' · '+(job.vehicle || 'Review call'));
+      link.append(meta,job.provider+' #'+(job.dispatchNumber || job.id)+' · '+(job.vehicle || 'Review call'));
       link.onclick=()=>queue.close();
       const done=document.createElement('button');
       done.textContent='Got it';
-      done.setAttribute('aria-label','Dismiss alert for call '+job.id);
+      done.setAttribute('aria-label','Dismiss alert for call '+(job.dispatchNumber || job.id));
       done.onclick=()=>acknowledge(token);
       row.append(link,done);
       list.append(row);
@@ -731,7 +731,7 @@ function wireOperatorTools() {
     const label=title+(updates.length>1?' · +'+(updates.length-1)+' more':'');
     const status=notice.firstElementChild;
     const running=active.find(other=>other.id!==job.id && currentInterval(other));
-    const message=label+' · '+job.provider+' #'+job.id+
+    const message=label+' · '+job.provider+' #'+(job.dispatchNumber || job.id)+
       (at>job.received?' · Check Call emails':'')+
       (running?' · #'+running.id+' timer still running':'');
     if (status.textContent!==message) status.textContent=message;
