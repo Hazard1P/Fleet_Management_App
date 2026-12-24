@@ -292,6 +292,7 @@ async function startWorkspace() {
   if (account.user) {
     const activity=document.querySelector('#syncActivity');
     if (activity) activity.hidden=false;
+    wireOperatorTools(panel);
     backgroundSettings();
   }
   if (document.querySelector('#mail')) wireMail();
@@ -397,4 +398,85 @@ async function backgroundSettings() {
   account.refreshMailbox=()=>update();
   await update();
   setInterval(()=>{ if (!document.hidden) update(); },60000);
+}
+
+function wireOperatorTools(panel) {
+  const launch=document.createElement('button');
+  launch.textContent='Gemini help';
+  panel.querySelector('#logout').before(launch);
+  const dialog=document.createElement('dialog');
+  dialog.id='operatorHelp';
+  dialog.setAttribute('aria-labelledby','helpTitle');
+  dialog.innerHTML=`<button type="button">Close</button><h2 id="helpTitle">Gemini help</h2>
+    <p>Use while parked. Only your question goes to Google. Leave out names, locations, call numbers and payment details.</p>
+    <form><label>How can I help?<textarea required maxlength="800" rows="3" placeholder="How do I review a changed dispatch?"></textarea></label>
+    <button>Ask Gemini</button></form><p role="status"></p>
+    <small>AI can make mistakes. Confirm changes with dispatch and check charges against the rate sheet.</small>`;
+  document.body.append(dialog);
+  launch.onclick=()=>dialog.showModal();
+  dialog.querySelector('button').onclick=()=>dialog.close();
+  const answer=dialog.querySelector('[role=status]');
+  dialog.querySelector('form').onsubmit=async event=>{
+    event.preventDefault();
+    const question=dialog.querySelector('textarea').value.trim();
+    const submit=dialog.querySelector('form button');
+    if (!question || submit.disabled) return;
+    submit.disabled=true;
+    answer.textContent='Asking Gemini…';
+    try { answer.textContent=(await api('help',{question})).answer; }
+    catch (error) {
+      answer.textContent=error.reason==='HELP_CONFIG' ? 'Gemini needs a server API key. Contact your administrator.' :
+        error.status===429 ? 'Request limit reached. Try again in a minute.' :
+        'Help unavailable. Check your connection and sign-in, then try again.';
+    } finally { submit.disabled=false; }
+  };
+
+  const notice=document.createElement('aside');
+  notice.id='dispatchNotice';
+  notice.hidden=true;
+  notice.innerHTML='<div role="status"></div><a></a><button>Got it</button>';
+  document.body.append(notice);
+  const key='fleet.dispatch.'+account.user.owner;
+  let seen=[];
+  try {
+    const stored=JSON.parse(localStorage.getItem(key));
+    if (Array.isArray(stored)) seen=stored;
+  } catch {}
+  account.refreshDispatch=()=>{
+    const {active}=driverQueue(state.jobs);
+    const updates=active
+      .filter(job=>job.messageId || job.mailIds?.length)
+      .map(job=>({job,at:job.mailAt || job.received,token:JSON.stringify([job.id,job.mailAt || job.received])}))
+      .filter(item=>item.at>Date.now()-86400000 && !seen.includes(item.token))
+      .sort((a,b)=>b.at-a.at);
+    notice.hidden=!updates.length;
+    if (!updates.length) return;
+    const {job,at,token}=updates[0];
+    const title=at>job.received ? 'Dispatch updated' : 'New dispatch';
+    const label=title+(updates.length>1?' · +'+(updates.length-1)+' more':'');
+    const status=notice.firstElementChild;
+    const running=active.find(other=>other.id!==job.id && currentInterval(other));
+    const message=label+' · '+job.provider+' #'+job.id+
+      (at>job.received?' · Check Call emails':'')+
+      (running?' · #'+running.id+' timer still running':'');
+    if (status.textContent!==message) status.textContent=message;
+    const link=notice.querySelector('a');
+    link.href='operations.html?call='+encodeURIComponent(job.id)+'#call';
+    link.textContent='Review';
+    notice.querySelector('button').onclick=()=>{
+      seen=[...seen.slice(-199),token];
+      try { localStorage.setItem(key,JSON.stringify(seen)); } catch {}
+      account.refreshDispatch();
+    };
+  };
+  window.addEventListener('storage',event=>{
+    if (event.key===key) {
+      try {
+        const next=JSON.parse(event.newValue);
+        if (Array.isArray(next)) seen=next;
+      } catch {}
+      account.refreshDispatch();
+    }
+  });
+  account.refreshDispatch();
 }

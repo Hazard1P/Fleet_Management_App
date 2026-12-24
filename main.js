@@ -698,6 +698,7 @@ function renderInvoice() {
 }
 
 function renderSnapshot() {
+  if (typeof account !== "undefined") account.refreshDispatch?.();
   if (document.querySelector('#timeclock')) document.dispatchEvent(new Event('shiftchange'));
   if (typeof renderStatistics==="function") renderStatistics();
   renderShift();

@@ -936,3 +936,21 @@ input[type="number"], input[type="text"], select {
 .finish-call .payment-fields :is(input,select) { min-height:46px; }
 #upcomingCall { display:block; padding:12px 4px; color:#80dcff; font-weight:700; overflow-wrap:anywhere; }
 #upcomingCall[hidden], .workspace[data-screen="shift"] #upcomingCall { display:none; }
+
+#operatorHelp, #dispatchNotice {
+  color:#f1f7ff; background:#10253b; border:1px solid #45758b;
+  border-radius:16px; box-shadow:0 6px 30px #0006; overflow-wrap:anywhere;
+}
+#operatorHelp { width:min(92vw,460px); padding:20px; margin:auto; }
+#operatorHelp::backdrop { background:#020b18ba; }
+#operatorHelp > button { float:right; }
+#operatorHelp p { white-space:pre-wrap; line-height:1.5; margin:16px 0; }
+#operatorHelp textarea { display:block; width:100%; margin:8px 0; font-size:16px; }
+#dispatchNotice:not([hidden]) {
+  position:fixed; bottom:calc(10px + env(safe-area-inset-bottom)); inset-inline:0;
+  width:min(96%,620px); margin:auto; z-index:50; border-color:#ffc25a;
+  display:flex; align-items:center; gap:10px; padding:10px 14px; font-size:14px;
+}
+#dispatchNotice a { color:#ffd279; padding:14px 0; margin-left:auto; }
+#dispatchNotice button { width:auto; flex:none; min-height:44px; padding:8px 12px; }
+body:has(#dispatchNotice:not([hidden])) { padding-bottom:calc(126px + env(safe-area-inset-bottom)); }

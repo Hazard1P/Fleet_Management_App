@@ -106,6 +106,7 @@ function sqliteStore(database, protection = require('./protection').recordProtec
 }
 
 function createApp({clientId, origin, database, store, verify, allowed = [], handlerOnly = false}) {
+  const help=require("./gemini").createHelp();
   const google = new OAuth2Client(clientId);
   const authenticate = verify || (async idToken =>
     (await google.verifyIdToken({idToken, audience:clientId})).getPayload());
@@ -189,6 +190,7 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
       const {owner} = user;
       // A tab opened under a previous account must never write into a new session.
       if (req.headers['x-fleet-account'] !== owner) return json(401);
+      if (path==='/api/help') return post ? await help(owner,body,json) : json(405);
       if (path==='/api/timeclock') return await require('./timeclock').clockRequest(store,owner,post?body:null,json);
       if (path==='/api/schedule') {
         // Reuse encrypted, versioned storage under a separate server-only namespace.

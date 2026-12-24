@@ -1,0 +1,50 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {createHelp}=require('./gemini');
+const {createApp}=require('./server');
+const json=(code,body)=>({code,body});
+
+test('help requires the current account and a same-origin POST',async()=>{
+  const origin='https://fleet.example.org';
+  const handler=createApp({origin,handlerOnly:true,clientId:'test',
+    store:{session:async()=>({owner:'operator'})}});
+  const headers={origin,'content-type':'application/json','x-fleet-account':'operator'};
+  const req={url:'/api/help',method:'POST',headers,body:{question:''}};
+  const res={setHeader(){},writeHead(code){this.code=code},end(){}};
+  await handler(req,res);
+  assert.equal(res.code,401);
+  headers.cookie='fleet=aaaa';
+  headers['x-fleet-account']='other';
+  await handler(req,res);
+  assert.equal(res.code,401);
+  headers['x-fleet-account']='operator';
+  await handler(req,res);
+  assert.equal(res.code,400);
+  headers.origin='https://other.example.org';
+  await handler(req,res);
+  assert.equal(res.code,403);
+});
+
+test('only a bounded question goes to Gemini and throttling is per operator',async()=>{
+  let calls=0;
+  const help=createHelp({GEMINI_API_KEY:'test-secret'},async(url,options)=>{
+    calls++;
+    assert.equal(options.headers['x-goog-api-key'],'test-secret');
+    assert.doesNotMatch(url+options.body,/test-secret|private-value/);
+    assert.deepEqual(JSON.parse(options.body).contents,[{role:'user',parts:[{text:'How?'}]}]);
+    return {ok:true,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{text:'Steps'}]}}]})};
+  });
+  const body={question:' How? ',call:'private-value'};
+  assert.equal((await help('a',{question:'a'.repeat(801)},json)).code,400);
+  for(let i=0;i<6;i++) assert.deepEqual(await help('private-value',body,json),json(200,{answer:'Steps'}));
+  assert.equal((await help('private-value',body,json)).code,429);
+  assert.equal((await help('b',body,json)).code,200);
+  assert.equal(calls,7);
+});
+
+test('missing configuration and provider failures are safe',async()=>{
+  const args=['a',{question:'How?'},json];
+  assert.equal((await createHelp({})(...args)).code,503);
+  const help=createHelp({GEMINI_API_KEY:'key'},async()=>{throw Error('sensitive')});
+  assert.deepEqual(await help(...args),json(502));
+});
