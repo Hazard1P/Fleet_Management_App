@@ -35,7 +35,7 @@ test('only a bounded question goes to Gemini and throttling is per operator',asy
     assert.deepEqual(JSON.parse(options.body).contents,[{role:'user',parts:[{text:'How?'}]}]);
     return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:'Steps'}]}}]});
   });
-  const body={question:' How? ',call:'private-value'};
+  const body={question:' How? ',call:'private-value',screen:'private-value'};
   assert.equal((await help('a',{question:'a'.repeat(801)},json)).code,400);
   for(let i=0;i<6;i++) assert.deepEqual(await help('private-value',body,json),json(200,{answer:'Steps'}));
   assert.equal((await help('private-value',body,json)).code,429);
@@ -124,6 +124,8 @@ test('fleet budget is shared across concurrent handlers, counts failed attempts 
 test('routine questions match locally without guessing at complex symptoms',()=>{
   const context=require('node:vm').createContext({});
   require('node:vm').runInContext(require('node:fs').readFileSync('operator-guide.js','utf8'),context);
+  for (const question of ['Production sync','Is Gmail syncing?', 'Why are my calls not syncing?','Check sync'])
+    assert.match(context.localHelp(question),/Background Gmail|Gmail to see/);
   assert.match(context.localHelp('How do I start a call?'),/En route/);
   assert.match(context.localHelp('How do I send an invoice?'),/Save invoice/);
   assert.match(context.localHelp('How can I send photos to dispatch?'),/odometer/);

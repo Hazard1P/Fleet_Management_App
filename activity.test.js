@@ -82,3 +82,12 @@ test('a locked tab keeps edits private and resumes only for the original account
   assert.equal(context.document.body.inert,false);
   assert.deepEqual(sent,['driver']);
 });
+
+test('assistant separates scheduled Gmail, in-app imports and call save failures',()=>{
+  const {run}=workspace();
+  const report=run("syncReport({syncFailed:true,lastSavedSync:1000,mailboxLabel:'Check scheduler',scanProgress:()=> 'Gmail checked'},true,0)");
+  assert.match(report,/Calls · Check failed/);
+  assert.match(report,/Background Gmail · Check scheduler/);
+  assert.match(report,/In-app scan · Gmail checked/);
+  assert.match(run('syncReport({},true,2)'),/2 pending/);
+});

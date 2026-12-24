@@ -174,6 +174,10 @@ test('a device with an old checkpoint backfills all pages and waits for the last
   await vm.runInContext('scan.start(true)',context);
   assert.equal(requests.at(-1).after,0);
   assert.equal(context.state.jobs.length,60);
+  context.localStorage.getItem=()=>{throw Error('Storage unavailable');};
+  await vm.runInContext('scan.start(false,true)',context);
+  assert.ok(requests.at(-1).after>0);
+  assert.match(vm.runInContext('scan.progress',context),/Gmail checked/);
 });
 
 test('pickup variants and unit numbers import one call while combined dispatches stay excluded',()=>{

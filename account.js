@@ -140,10 +140,13 @@ async function syncBatch() {
     account.revision = result.revision;
     if (remote.length) replaceCalls(remote);
     const pending = pendingCalls().length;
+    account.syncFailed=false;
+    if (!pending) account.lastSavedSync=Date.now();
     accountStatus(pending ? 'Saving calls…' : 'Calls synced · ' + new Date().toLocaleTimeString());
     if (pending) queueSync();
     else account.historySaved?.();
   } catch (error) {
+    account.syncFailed=true;
     if (error.status === 409) {
       account.blocked = true;
       document.querySelector('#resolve').hidden = false;
@@ -343,14 +346,16 @@ async function backgroundSettings() {
   const title = createElement('summary',{textContent:'Background Gmail sync'});
   const indicator=document.querySelector('#gmailActivity');
   function showMailbox(label) {
+    account.mailboxLabel=label;
     title.textContent='Background Gmail sync · '+label;
     if (indicator) indicator.textContent='Gmail · '+label;
   }
-  if (indicator) indicator.onclick=()=>{
+  account.openMailbox=()=>{
     panel.open=true;
     title.focus();
     panel.scrollIntoView({block:'center'});
   };
+  if (indicator) indicator.onclick=account.openMailbox;
   const note = createElement('p',{textContent:'Gmail read access fills call history, shows related emails and imports calls while the app is closed, even after sign-out. Disconnect here to stop imports and remove stored access.'});
   const connect = createElement('button',{textContent:'Enable background sync'});
   const stop = createElement('button',{textContent:'Disconnect background sync',className:'secondary'});
@@ -388,6 +393,7 @@ async function backgroundSettings() {
     HTTPS_REQUIRED:'Set APP_ORIGIN to the HTTPS production address.',
   };
   const scan = typeof scanOnOpen === 'function' && scanOnOpen(panel);
+  account.scanProgress=()=>scan?.progress;
   let busy = false, waitingSince = Date.now();
   async function update(action) {
     if (busy) return;
@@ -436,6 +442,18 @@ async function backgroundSettings() {
   setInterval(()=>{ if (!document.hidden) update(); },60000);
 }
 
+function syncReport(session,online,unsaved) {
+  const calls=!online ? 'Offline · Keep the app open to retry' :
+    session.blocked ? 'Resolve the conflict before leaving' :
+    unsaved ? unsaved+' pending · Keep the app open' :
+    session.syncFailed ? 'Check failed · Keep open to retry' :
+    session.lastSavedSync ? 'Last successful check '+new Date(session.lastSavedSync).toLocaleString() :
+    'No successful check confirmed';
+  const progress=session.scanProgress?.();
+  return ['Calls · '+calls,'Background Gmail · '+(session.mailboxLabel || 'Check pending'),
+    progress && 'In-app scan · '+progress].filter(Boolean).join('\n');
+}
+
 function wireOperatorTools() {
   const launch=document.createElement('button');
   launch.id='geminiBubble';
@@ -452,7 +470,7 @@ function wireOperatorTools() {
     <div class="helpHead"><span>${launch.innerHTML}</span><h2 id="helpTitle">Gemini <small>Operator assistant</small></h2>
       <button id="clearChat" hidden>Clear chat</button><button id="closeHelp" aria-label="Close help" autofocus>×</button></div>
     <div class="helpBody">
-      <p id="helpStart">Ask me about Fleet or describe a vehicle symptom.</p>
+      <p id="helpStart">Ask “Is Gmail syncing?” or “What’s next?”</p>
       <details id="callReview" hidden><summary></summary><div></div></details>
       <details id="helpGuides"><summary>App and vehicle guides</summary>
         <p id="vehicleWarning">Check only when safely parked. For smoke, fire, fuel leaks or suspected EV battery damage, move away and call 911 from safety.</p>
@@ -473,11 +491,13 @@ function wireOperatorTools() {
   const review=find('#callReview');
   const reviewTitle=review.querySelector('summary');
   const reviewList=review.querySelector('div');
-  const screen=()=>document.querySelector('.workspace')?.dataset.screen;
+  const screen=()=>document.querySelector('.steps')?.parentElement.dataset.screen ||
+    (document.querySelector('#activityStats') ? 'statistics' :
+     document.querySelector('#mail') ? (location.hash==='#calls' ? 'history' : 'messages') : 'home');
   function refreshReview() {
     const stage=screen();
     const selected=document.querySelector('#clock') ? getInvoiceJob() : driverQueue(state.jobs).focus;
-    const hint=stage ? workflowHint(stage,selected,state.jobs,account.photoProgress) : null;
+    const hint=document.querySelector('.steps') ? workflowHint(stage,selected,state.jobs,account.photoProgress) : null;
     const job=stage==='shift' ? hint?.job : selected;
     review.hidden=!job;
     if (!job) return;
@@ -629,16 +649,22 @@ function wireOperatorTools() {
       body.scrollTop=body.scrollHeight;
       return;
     }
-    const local=!forceAI && localHelp(question);
+    let local=!forceAI && localHelp(question);
+    const syncQuestion=local===operatorGuide.sync[1];
     pending=clear.disabled=field.readOnly=true;
     field.blur();
     field.value='';
     const turn=message(question);
     review.open=false;
-    status.textContent='Gemini is responding…';
+    status.textContent=syncQuestion?'Checking call and Gmail sync…':'Gemini is responding…';
     refreshChat();
     body.scrollTop=body.scrollHeight;
     try {
+      if (syncQuestion) {
+        await syncCalls();
+        await account.refreshMailbox?.();
+        local=syncReport(account, navigator.onLine, pendingCalls().length)+'\n\n'+local;
+      }
       const {answer}=local ? {answer:local} : await api('help',{question,history,screen:screen()});
       if (typeof answer!=='string' || !answer.trim()) throw Error('Empty reply');
       if (!local) history.push({question,answer:answer.slice(0,4000)});
@@ -649,7 +675,12 @@ function wireOperatorTools() {
       name.textContent=local?'Fleet guide · On device':'Gemini';
       reply.append(name,answer);
       turn.append(reply);
-      if (local) {
+      if (syncQuestion) {
+        const check=document.createElement('button');
+        check.textContent='Open Gmail sync settings';
+        check.onclick=()=>{dialog.close(); account.openMailbox?.();};
+        turn.append(check);
+      } else if (local) {
         const expand=document.createElement('button');
         expand.textContent='Ask Gemini for more detail';
         expand.onclick=()=>{
@@ -675,7 +706,7 @@ function wireOperatorTools() {
         error.reason==='HELP_DAILY'?'Daily AI limit reached. App guides and call review are still available.':
         error.status===429?'Request limit reached. Try again in a minute.':
         'No reply. Check your connection and sign-in, then resend your question.';
-      const topic={photos:'photos',billing:'charges',invoice:'invoice',shift:'shift',call:'service'}[screen()];
+      const topic={photos:'photos',billing:'charges',invoice:'invoice',shift:'shift',call:'service',history:'history',messages:'messages',statistics:'revenue',home:'sync'}[screen()];
       if (topic) status.textContent+='\n'+operatorGuide[topic][1];
     } finally {
       pending=clear.disabled=field.readOnly=false;

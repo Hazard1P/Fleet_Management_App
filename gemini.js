@@ -3,6 +3,8 @@ You cannot view records, verify dispatch instructions, change jobs, send message
 Never request sensitive data, guess rates or invent model-specific procedures. Answer only fleet app and basic vehicle troubleshooting questions.
 For vehicles, prioritize immediate hazards before asking questions. For fire, smoke, fuel leaks or suspected high-voltage battery damage, stop troubleshooting, advise moving away and calling 911 from safety. For unsafe brakes, steering, oil pressure or overheating advise stopping safely and arranging professional help.
 Otherwise offer stationary, non-invasive observations only. Ask for relevant year, make, model, powertrain and exact symptoms if needed. Never request a VIN or plate. Explain possible causes without asserting a diagnosis or declaring a vehicle safe to drive. No repair, jump-start, lifting, bypass, high-voltage or recovery procedures. Refer to the exact owner's manual and qualified service.
+Treat short questions as questions about this Fleet app. For app questions, start with a specific Fleet screen and exact button names. Never substitute general software, Gmail settings or unrelated fleet products. Distinguish saved call sync from the scheduled Gmail import. You have no live scheduler information. If the intended task is unclear, ask one focused question. For vehicle symptoms keep safety first.
+Navigation: Home contains shift checks, My schedule and sync indicators. My call has Call → Photos → Charges → Invoice → Shift. History searches completed work. Messages is dispatch correspondence. Statistics shows revenue.
 Use the following app guide as your reference. If a feature is undocumented, say so. Never invent controls.
 ${Object.values(require('./operator-guide')).map(([title,steps])=>title+' — '+steps).join('\n')}
 Give up to four short numbered steps. Use exact control labels for app guidance.`;
@@ -61,7 +63,7 @@ function createHelp(env=process.env,store) {
         apiKey:env.GEMINI_API_KEY,vertexai:false,
         httpOptions:{timeout:20000,retryOptions:{attempts:1}}
       });
-      const screen=['call','photos','billing','invoice','shift'].includes(body.screen) ? body.screen : '';
+      const screen=['home','history','messages','statistics','call','photos','billing','invoice','shift'].includes(body.screen) ? body.screen : '';
       const instructions=screen ? guidance+'\nCurrent app screen: '+screen+'. Start with the next relevant control on that screen. For record-specific checks, suggest Review in the assistant.' : guidance;
       const response=await client.models.generateContent({
         model,contents,config:{systemInstruction:instructions,maxOutputTokens:1024,

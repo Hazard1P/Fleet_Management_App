@@ -359,9 +359,14 @@ function scanOnOpen(panel) {
     const messages = new Map();
     let cursor;
     try {
-      const saved = Number(localStorage.getItem(key)) || (recentOnly ? started-86400 : 0);
+      // Storage restrictions must not prevent a connected operator from checking Gmail.
+      let saved=recentOnly ? started-86400 : 0, upgraded=false;
+      try {
+        saved=Number(localStorage.getItem(key)) || saved;
+        upgraded=Boolean(localStorage.getItem(providerScanKey));
+      } catch { /* Use the server's history completion state. */ }
       const after = !full && saved > 0 && saved < started ?
-        (localStorage.getItem(providerScanKey) ? saved : Math.min(saved,started-86400)) : 0;
+        (upgraded ? saved : Math.min(saved,started-86400)) : 0;
       status.textContent = 'Checking Gmail history… ';
       do {
         const page = await api('background',{action:'history',after,cursor});
@@ -390,5 +395,5 @@ function scanOnOpen(panel) {
         'History scan paused. Reopen to retry or connect Gmail manually. ';
     } finally { rescan.disabled=busy=false; }
   }
-  return {start,stop(){ account.historySaved=null; rescan.hidden=true; generation++; status.textContent=''; }};
+  return {start,get progress(){return status.textContent;},stop(){ account.historySaved=null; rescan.hidden=true; generation++; status.textContent=''; }};
 }

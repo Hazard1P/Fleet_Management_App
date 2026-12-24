@@ -21,7 +21,7 @@ Before deploying, follow [the certificate, encryption and migration guide](SECUR
 ## 2. Deploy the GitHub project to Vercel
 
 1. Sign in at [Vercel](https://vercel.com/new) and connect GitHub. Use a company team on a plan that permits commercial use. Vercel Hobby is for personal, non-commercial projects.
-2. Import **Hazard1P/Fleet_Management_App**. Make sure the production branch contains this version. These changes are on **codex/call-billing-gmail**. The simplest route is to review and merge that branch into main before importing. Alternatively, configure the production branch in **Project Settings → Environments → Production → Branch Tracking** and redeploy that branch. Do not give unrelated preview deployments access to the production database.
+2. Import **Hazard1P/Fleet_Management_App** and set **Project Settings → Environments → Production → Branch Tracking** to **main**. Verify the latest successful production deployment matches the intended commit. Keep production database credentials out of unrelated previews.
 3. Choose **Other** as the framework preset, leave the root at the repository root and select Node.js 24.x. The included vercel.json sets the build command to `npm run build` and output directory to `dist`. The api directory is deployed as a Node Function. Do not start a long-running server or upload the dist folder alone.
 4. Under **Environment Variables**, set these for **Production** only. Mark the database URL sensitive. Do not include quotation marks.
 
@@ -63,6 +63,8 @@ Signed-in pages show unacknowledged active dispatches from the past 24 hours aft
 3. Sign in and tap the floating **Gemini help** sparkle in the lower right. Ask “How do I check a changed call?” Verify a reply labelled **Gemini**. A **Fleet guide** reply verifies only the local guides. No extra Google account permissions are needed.
 
 Operators share the project quota. Each server instance limits each signed-in operator to six requests per minute. For cloud replies Google receives the typed question, the current workflow screen name when available, up to three prior exchanges and fixed app guidance. Chat stays in page memory until cleared or reloaded. Guide searches run locally. Keep customer and incident data out of questions. Fleet does not save chat history. Review Google's data terms for the chosen project.
+
+Ask **Is Gmail syncing?** in the assistant. Compare the last successful call save check, the scheduled Gmail check and the in-app scan separately. A successful in-app scan can coexist with a stalled scheduler. Choose **Open Gmail sync settings** to inspect the connection. See [background Gmail](BACKGROUND.md) for scheduler checks.
 
 In Gemini help, expand **Review** to check the selected job on My call or the queue’s priority call elsewhere. Reopen the review to refresh it. The app reads saved photo slot names and versions from the signed-in account. It calculates draft totals and checks on the device, separately from chat. No review data is appended to Google requests. Follow the links to verify items before changing charges or sending an invoice.
 

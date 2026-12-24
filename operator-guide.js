@@ -10,6 +10,9 @@ const vehicleGuide = {
 };
 const operatorGuide = {
   ...vehicleGuide,
+  sync:['Check production sync','On Home, Calls synced reports saved job changes. Tap Gmail to see the last scheduled mailbox check. If it says Off, choose Enable background sync. For Check scheduler, ask the administrator to verify fleet-gmail-minute in Supabase Cron. For a missing job, open My call → Find a call → Check last 24 hours.'],
+  schedule:['Edit my schedule','Open Home → My schedule → Plan or edit a shift. Choose the date and Shift type. Use Vancouver time and the date the shift starts, including overnight shifts.'],
+  messages:['Send a dispatch message','Choose Messages → Connect Gmail if needed. Enter Subject and Message, then choose Review and send. For the original call sender, use My call → Call emails instead.'],
   service:['Work through a call','Confirm the pickup, then choose Start · En route. When safely parked, choose On location · Start service. Record standby or recovery as it happens. Choose Vehicle picked up for a tow or Complete service · No tow for roadside work. Review charges before invoicing.'],
   missing:['Find a missing call','Open My call and expand the call list. Check the signed-in Gmail account, then choose Check last 24 hours. Enter the call number and use Search Gmail for this call number if offered.'],
   change:['Dispatch changed my job','Tap Review on the alert. Check Call emails for the latest instructions. Reviewing a new call leaves the previous timer running. Confirm the change with dispatch before ending work on the original call.'],
@@ -30,6 +33,9 @@ function localHelp(question) {
   const text=question.toLowerCase().trim().replace(/[?.!]+$/,'').replace(/\s+/g,' ')
     .replace(/^(how (do|can|should) i |how to |help me with this topic — )/,'');
   const aliases=[
+    ['sync',/^(?:(?:check|fix|refresh|is|why is|why isn't) )?(?:my |the )?(?:production |gmail |call |background |app )?(?:sync|syncing|not syncing)(?: status| working| running)?$|^(?:why (?:are|is) )?(?:my )?(?:gmail|production|calls|the app) (?:is |are |isn't |aren't )?(?:not )?syncing$/],
+    ['schedule',/^(?:edit|view|change|find|see) (?:my |the )?schedule$/],
+    ['messages',/^(?:send (?:a )?message to|email|message) dispatch$/],
     ['service',/^(start|complete|work through) (a |my |the )?(call|tow|service call)$/],
     ['change',/^(dispatch changed my call|my call changed|my call was reassigned)$/],
     ['missing',/^(find (a |my )?missing call|my call is missing|missing call)$/],
