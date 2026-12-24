@@ -12,7 +12,11 @@ module.exports = async function fleetApi(req, res) {
       handler = configuredApp(true);
     } catch (error) {
       res.writeHead(503, {'Cache-Control':'no-store','Content-Type':'application/json'});
-      res.end(JSON.stringify({error:publicErrors.has(error.code) ? error.code : 'SERVER_CONFIG'}));
+      // Avoid returning paths, connection strings or raw startup messages.
+      const code=publicErrors.has(error.code) ? error.code :
+        ['ERR_REQUIRE_ESM','ERR_MODULE_NOT_FOUND','MODULE_NOT_FOUND'].includes(error.code) ? 'SERVER_MODULE' :
+        error.code==='ENOENT' ? 'SERVER_FILE' : 'SERVER_CONFIG';
+      res.end(JSON.stringify({error:code}));
       return;
     }
   }

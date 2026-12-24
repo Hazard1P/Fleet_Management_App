@@ -98,3 +98,20 @@ test('health identifies invalid hosted settings without returning their values',
     assert.deepEqual(JSON.parse(res.body),{error});
   }
 });
+
+test('hosted session starts without CommonJS support for loading ESM push dependencies',()=>{
+  const {execFileSync}=require('node:child_process');
+  const script=`
+    const api=require('./api/[action]');
+    const res={setHeader(){},writeHead(code){this.code=code},end(text){console.log(this.code,JSON.parse(text).error || 'ok')}};
+    api({method:'GET',url:'/api/session',headers:{}},res);
+  `;
+  // No session cookie, so initialization uses the bundled CA without opening a DB connection.
+  const result=execFileSync(process.execPath,['--no-experimental-require-module','-e',script],{
+    cwd:__dirname,encoding:'utf8',env:{
+      APP_ORIGIN:'https://fleet.example.test',FLEET_ALLOWED_EMAILS:'test@example.org',
+      FLEET_DATA_KEY:'a'.repeat(64),DATABASE_URL:'postgresql://example:example@test.pooler.supabase.com:6543/postgres'
+    }
+  });
+  assert.equal(result.trim(),'200 ok');
+});

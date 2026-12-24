@@ -1,4 +1,8 @@
-const webpush=require('web-push');
+// Web Push is ESM-only. Sign-in and health checks must not load it.
+async function sendPush(...args) {
+  const {sendNotification}=await import('web-push');
+  return sendNotification(...args);
+}
 const {randomUUID}=require('node:crypto');
 
 // Reuse the encrypted, versioned store under server-only namespaces.
@@ -24,9 +28,12 @@ function valid(subscription) {
     typeof keys.p256dh==='string' && /^[\w-]{87}$/.test(keys.p256dh);
 }
 
-function notifications(store,origin,send=webpush.sendNotification) {
+function notifications(store,origin,send=sendPush) {
   const devices=(owner,fn)=>update(store,'push:'+owner,fn);
-  const keys=()=>update(store,'system:push-keys',old=>old?undefined:webpush.generateVAPIDKeys());
+  const keys=async()=>{
+    const {generateVAPIDKeys}=await import('web-push');
+    return update(store,'system:push-keys',old=>old?undefined:generateVAPIDKeys());
+  };
   async function request(owner,token,body,json) {
     if (body?.action==='test') {
       if (typeof body.id!=='string' || !/^[a-f0-9-]{36}$/.test(body.id)) return json(400);
