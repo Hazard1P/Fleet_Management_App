@@ -58,6 +58,6 @@ Signed-in pages show unacknowledged active dispatches from the past 24 hours aft
 
 1. Create a project key in [Google AI Studio](https://aistudio.google.com/apikey). Restrict it to the Generative Language API and configure project quotas. Confirm the fleet account allowlist before enabling paid access.
 2. In Vercel project settings → Environment Variables add sensitive server variable `GEMINI_API_KEY` for Production. Optionally set `GEMINI_MODEL` to an available Gemini text model (default `gemini-2.5-flash`). Redeploy.
-3. Sign in and select **Gemini help** beside Sign out. Ask “How do I check a changed call?” Verify a reply. No extra Google account permissions are needed.
+3. Sign in and tap the floating **Gemini help** sparkle in the lower right. Ask “How do I check a changed call?” Verify a reply. No extra Google account permissions are needed.
 
 Operators share the project quota. Each server instance limits each signed-in operator to six requests per minute. Only a typed question and fixed app guidance go to Google. Keep customer and incident data out of questions. Fleet does not save chat history. Review Google's data terms for the chosen project.

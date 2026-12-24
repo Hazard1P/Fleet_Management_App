@@ -292,7 +292,7 @@ async function startWorkspace() {
   if (account.user) {
     const activity=document.querySelector('#syncActivity');
     if (activity) activity.hidden=false;
-    wireOperatorTools(panel);
+    wireOperatorTools();
     backgroundSettings();
   }
   if (document.querySelector('#mail')) wireMail();
@@ -400,10 +400,15 @@ async function backgroundSettings() {
   setInterval(()=>{ if (!document.hidden) update(); },60000);
 }
 
-function wireOperatorTools(panel) {
+function wireOperatorTools() {
   const launch=document.createElement('button');
-  launch.textContent='Gemini help';
-  panel.querySelector('#logout').before(launch);
+  launch.id='geminiBubble';
+  launch.type='button';
+  launch.title='Gemini help';
+  launch.setAttribute('aria-label',launch.title);
+  launch.setAttribute('aria-haspopup','dialog');
+  launch.setAttribute('aria-controls','operatorHelp');
+  launch.innerHTML='<svg width="30" height="30" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M14 3Q15 15 27 17Q15 18 14 31Q12 19 1 17Q12 15 14 3M25 0Q26 6 32 7Q26 8 25 14Q24 8 18 7Q24 6 25 0"/></svg>';
   const dialog=document.createElement('dialog');
   dialog.id='operatorHelp';
   dialog.setAttribute('aria-labelledby','helpTitle');
@@ -435,7 +440,10 @@ function wireOperatorTools(panel) {
   notice.id='dispatchNotice';
   notice.hidden=true;
   notice.innerHTML='<div role="status"></div><a></a><button>Got it</button>';
-  document.body.append(notice);
+  const dock=document.createElement('div');
+  dock.id='operatorDock';
+  dock.append(launch,notice);
+  document.body.append(dock);
   const key='fleet.dispatch.'+account.user.owner;
   let seen=[];
   try {

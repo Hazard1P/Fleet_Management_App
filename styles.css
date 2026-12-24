@@ -947,10 +947,23 @@ input[type="number"], input[type="text"], select {
 #operatorHelp p { white-space:pre-wrap; line-height:1.5; margin:16px 0; }
 #operatorHelp textarea { display:block; width:100%; margin:8px 0; font-size:16px; }
 #dispatchNotice:not([hidden]) {
-  position:fixed; bottom:calc(10px + env(safe-area-inset-bottom)); inset-inline:0;
+  pointer-events:auto;
   width:min(96%,620px); margin:auto; z-index:50; border-color:#ffc25a;
   display:flex; align-items:center; gap:10px; padding:10px 14px; font-size:14px;
 }
 #dispatchNotice a { color:#ffd279; padding:14px 0; margin-left:auto; }
 #dispatchNotice button { width:auto; flex:none; min-height:44px; padding:8px 12px; }
-body:has(#dispatchNotice:not([hidden])) { padding-bottom:calc(126px + env(safe-area-inset-bottom)); }
+#operatorDock {
+  position:fixed; inset-inline:0; bottom:calc(14px + env(safe-area-inset-bottom));
+  z-index:50; display:grid; gap:10px; pointer-events:none;
+}
+#geminiBubble {
+  justify-self:end; margin-right:calc(16px + env(safe-area-inset-right));
+  pointer-events:auto; display:grid; place-items:center; padding:0;
+  width:56px; height:56px; border-radius:50%; border:1px solid #ffffff80;
+  color:white; background:linear-gradient(145deg,#148ea6,#3458d8 55%,#823dc5);
+  box-shadow:0 4px 16px #08132166;
+}
+#geminiBubble:focus-visible { outline:3px solid #ffc25a; outline-offset:3px; }
+body:has(#operatorDock) { padding-bottom:calc(88px + env(safe-area-inset-bottom)); }
+body:has(#dispatchNotice:not([hidden])) { padding-bottom:calc(204px + env(safe-area-inset-bottom)); }
