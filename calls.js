@@ -391,7 +391,8 @@ function drawClock() {
   panel.append(status,summary);
   if (!completedCall(job)) panel.append(buttons);
   panel.append(updateButton(job));
-  if (scene && !ended) panel.append(sceneDraft(job),createElement('div',{id:'liveEstimate',className:'billing-guide'}));
+  if (ratesPending(job)) panel.append(createElement('p',{className:'billing-guide',textContent:pendingRateMessage}));
+  else if (scene && !ended) panel.append(sceneDraft(job),createElement('div',{id:'liveEstimate',className:'billing-guide'}));
   const timings=createElement('details',{className:'timings',open:Boolean(timingsOpen)});
   timings.append(createElement('summary',{textContent:'Call times & activity'}),timeline(job));
   if (scene || towing || completedCall(job)) timings.append(createElement('div', {id:'ticks'}));

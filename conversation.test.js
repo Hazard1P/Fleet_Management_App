@@ -178,3 +178,17 @@ test('pickup variants and unit numbers import one call while combined dispatches
     assert.equal(dispatchSource(mail('two',body+'::'+text,1000),'two'),null);
   }
 });
+
+test('ICBC dispatches retain original email, leading zeros and vehicle when the owner is absent',()=>{
+  for (const provider of ['ICBC','I.C.B.C.','Insurance Corporation of British Columbia']) {
+    const body='123 0042 TOW::Vehicle Info:Example / VIN123::Pickup at Main::Bill to - '+provider;
+    const source=dispatchSource(mail('icbc1',body,1000),'icbc1');
+    const {created}=reconcileMail([source],[],1000);
+    assert.equal(created[0].provider,'ICBC');
+    assert.equal(created[0].id,'0042');
+    assert.equal(created[0].status,'Received');
+    assert.equal(created[0].originalFrom,from);
+    assert.equal(created[0].vehicle,'Example');
+    assert.equal(reconcileMail([source],created,1000).created.length,0);
+  }
+});

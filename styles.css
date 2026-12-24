@@ -927,3 +927,5 @@ input[type="number"], input[type="text"], select {
 #timeclock .shift-entry > summary { font-weight:700; }
 #timeclock output:empty { display:none; }
 #progressNotice { color:#bfe7ff; padding:10px 4px; overflow-wrap:anywhere; }
+#billing.rates-pending :is(#autoBilling,#rateGroups,.filters,#rateTable),
+#invoice.rates-pending :is(.checkpoints,#invoiceNext,.attach-to-job,#emailInvoice,#invoiceReview,a[href="#billing"]) { display:none; }

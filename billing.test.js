@@ -550,3 +550,17 @@ test('each call automatically sends only after a new milestone without a device 
     ['02','En route',true],['02','On scene',true]
   ]);
 });
+
+test('ICBC keeps recorded work on hold without blocking other shift invoices',()=>{
+  const run=app();
+  run(`const held={provider:'ICBC',id:'001',status:'Delivered',received:2,shiftPending:true,
+    events:[{phase:'On scene',at:1000},{phase:'Recovery',at:3000},{phase:'Stop',at:3600000}]};
+    const other={provider:'Sykes',id:'002',status:'Completed',received:1,shiftPending:true};
+    refreshAutoCharges(held);`);
+  assert.equal(run('ratesPending(held)'),true);
+  assert.equal(run('Object.keys(held.draft.ICBC).length'),0);
+  assert.equal(run('held.events.length'),3);
+  assert.match(run('invoiceProblem(held)'),/rates pending/);
+  assert.equal(run('shiftRows([held,other]).map(row=>row.job.id).join()'),'002');
+  assert.equal(run('driverQueue([held,other]).focus.id'),'002');
+});

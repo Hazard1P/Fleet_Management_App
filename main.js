@@ -152,7 +152,7 @@ function nextHourlyQuantity(hours,delta) {
 
 function renderRateTable() {
   const guidance = document.querySelector('#guidance');
-  if (guidance) guidance.textContent = ({
+  if (guidance) guidance.textContent = ratesPending(state) ? pendingRateMessage : ({
     BCAA: 'Schedule A · Nov 1, 2026 · Richmond incl. Sea Island. Enter only one-way km beyond 5. Cash calls use retail less 10% separately.',
     Sykes: 'Use curb weight. Enter km beyond 5. Start at Lansdowne Mall west of 5 Rd, otherwise the yard to the east.',
     PDG: 'Km start at Lansdowne. Enter only km beyond 3.',
@@ -371,7 +371,7 @@ function renderSummary() {
   showDraftReview(getInvoiceJob(),lines,total);
   const draftTotal = document.querySelector("#draftTotal");
   if (draftTotal) {
-    draftTotal.textContent = formatCurrency(total);
+    draftTotal.textContent = ratesPending(getInvoiceJob()) ? 'On hold' : formatCurrency(total);
     document.querySelector('#stepLines').textContent = lines.length + (lines.length===1 ? ' item' : ' items');
   }
   showBilling(getInvoiceJob(), lines);
@@ -382,7 +382,7 @@ function renderSummary() {
     container.innerHTML = '';
 
     if (!lines.length) {
-      container.textContent = 'No charges selected';
+      container.textContent = ratesPending(getInvoiceJob()) ? 'Awaiting ICBC rates' : 'No charges selected';
       return;
     }
 
@@ -411,7 +411,7 @@ function driverQueue(jobs) {
   const running = active.filter(j=>currentInterval(j))
     .sort((a,b)=>currentInterval(b).at-currentInterval(a).at);
   const started=active.find(j=>['En route','On scene','Vehicle picked up'].includes(j.status));
-  return {ordered, active, completed, focus:running[0] || started || active[0] || completed[0]};
+  return {ordered, active, completed, focus:running[0] || started || active[0] || completed.find(j=>!ratesPending(j)) || completed[0]};
 }
 
 function preferredCall(jobs) {
@@ -696,6 +696,7 @@ function attachChargesToJob() {
   const job = state.jobs.find((j) => j.id === jobId);
   if (!job) return;
   if (job.id !== state.invoiceJobId || state.provider !== job.provider) return;
+  if (ratesPending(job)) return alert(pendingRateMessage);
   if (!completedCall(job)) return alert('Finish the call before saving an invoice.');
   if (job.status==='Historical' && !confirm('Confirm this historical job was completed and the selected rates apply on the service date.')) return;
   if (job.events?.length && job.events.at(-1).phase !== 'Stop')
@@ -966,8 +967,11 @@ function init() {
     document.getElementById(location.hash.slice(1))?.scrollIntoView();
 }
 
+function pendingShiftInvoice(j) {
+  return j.shiftPending && completedCall(j) && !j.invoiceSent && !['Paid','Invoiced'].includes(j.invoiceStatus);
+}
 function shiftRows(jobs) {
-  return jobs.filter(j=>j.shiftPending && completedCall(j) && !j.invoiceSent && !['Paid','Invoiced'].includes(j.invoiceStatus)).map(job=>{
+  return jobs.filter(j=>pendingShiftInvoice(j) && !ratesPending(j)).map(job=>{
     const {lines,total}=calculateTotal(job.provider,job.draft || {});
     const to=invoiceRecipient(job);
     const problem=job.shiftSending ? 'Check Gmail Sent before retrying' :
@@ -984,6 +988,13 @@ function renderShift() {
   const rows=shiftRows(state.jobs);
   const list=panel.querySelector('.shift-items');
   list.replaceChildren();
+  const held=state.jobs.filter(j=>pendingShiftInvoice(j) && ratesPending(j));
+  for (const job of held) {
+    const row=createElement('article');
+    row.append(createElement('a',{href:'operations.html?call='+encodeURIComponent(job.id)+'#call',
+      textContent:'ICBC · #'+job.id+' · Awaiting rates →'}));
+    list.append(row);
+  }
   for (const {job,lines,total,to,problem} of rows) {
     const row=createElement('article');
     row.append(createElement('a',{textContent:job.provider+' · #'+job.id+' →',href:'operations.html?call='+encodeURIComponent(job.id)+'#invoice'}),
@@ -1024,7 +1035,7 @@ function renderShift() {
   const ready=rows.filter(r=>!r.problem);
   renderPaymentSummary(rows);
   panel.querySelector('.shift-total').textContent=rows.length ?
-    ready.length+' of '+rows.length+' ready · '+formatCurrency(ready.reduce((sum,r)=>sum+r.total,0))+' CAD' : 'No pending shift invoices';
+    ready.length+' of '+rows.length+' ready · '+formatCurrency(ready.reduce((sum,r)=>sum+r.total,0))+' CAD' : held.length ? 'ICBC invoices on hold' : 'No pending shift invoices';
   const finish=panel.querySelector(':scope > button');
   finish.disabled=!account.user || invoiceSending || !ready.length || ready.length!==rows.length;
   finish.onclick=()=>finishShift(panel.querySelector('output'));

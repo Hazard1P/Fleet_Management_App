@@ -7,6 +7,7 @@ function sheet(rows) {
 }
 
 const defaultRates = {
+  ICBC: [],
   // Schedule A, November 1 2026, PDF page 3
   BCAA: sheet([
     ['T · Tow incl. 5 km and 30 min on scene', 53.58],
@@ -88,6 +89,11 @@ const defaultRates = {
     ['Motorcycle km after 5', 3.15, 'per_km'], ['Motorcycle bridge 2–6 pm', 20],
   ]),
 };
+
+function ratesPending(job) {
+  return job?.provider==='ICBC' && !defaultRates.ICBC.length;
+}
+const pendingRateMessage='ICBC rates pending · Keep recording time, mileage and photos. Billing is on hold.';
 
 if (typeof module !== 'undefined') module.exports = {defaultRates};
 

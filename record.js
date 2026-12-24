@@ -142,7 +142,10 @@ function showBilling(job, lines) {
     review:savedLabel,
     sent:savedLabel,
   };
-  panel.querySelector('#billingState').textContent = guidance[progress.next];
+  const held=ratesPending(job);
+  document.querySelector('#billing').classList.toggle('rates-pending',held);
+  panel.classList.toggle('rates-pending',held);
+  panel.querySelector('#billingState').textContent = held ? pendingRateMessage : guidance[progress.next];
 }
 
 // Keep the call being viewed local to this tab when the other workspace saves.

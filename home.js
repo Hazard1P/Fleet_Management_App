@@ -13,6 +13,7 @@ function renderDriverHome() {
   }
   byId('heroLabel').textContent = job ? job.provider+'  /  Call '+job.id : 'Driver dashboard';
   byId('heroTitle').textContent = !job ? 'Ready for the road' :
+    billing && ratesPending(job) ? 'Awaiting ICBC rates' :
     billing ? (job.revenue ? 'Invoice review' : 'Ready to bill') :
     job.status==='Vehicle picked up' ? 'Drive to drop-off' :
     interval?.phase || (job.status==='On scene' ? 'Finish service' : 'Next pickup');
@@ -26,7 +27,7 @@ function renderDriverHome() {
   byId('activeCount').textContent=active.length+' active';
   byId('dueCount').textContent=completed.length+' awaiting invoice';
   byId('allCalls').href='operations.html';
-  const billingJob=completed[0] || job || ordered[0];
+  const billingJob=completed.find(j=>!ratesPending(j)) || completed[0] || job || ordered[0];
   byId('billingLink').href=billingJob ? review(billingJob) : 'operations.html';
   const list=byId('recent');
   list.replaceChildren();

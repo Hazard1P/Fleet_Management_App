@@ -44,7 +44,7 @@ function reconcileMail(messages, jobs, now=Date.now()) {
     for (const message of group) if (message.threadId) threads.add(message.threadId);
     const links = threads.size ? {mailThreadIds:[...threads]} : {};
     if (!job) {
-      if (!data.customer || !data.location) continue;
+      if (!data.location || (!data.customer && !(first.data.provider==='ICBC' && (data.vehicle || data.vin)))) continue;
       const recent = first.received>=now-86400000;
       created.push({...data,id,provider:first.data.provider,received:first.received,mailAt:latest.received,
         mailFrom:latest.mailFrom,originalFrom:first.mailFrom,messageId:latest.messageId,
@@ -249,6 +249,7 @@ function wireHistory() {
 // after the account has acknowledged its drafts, so an interrupted save retries.
 function scanOnOpen(panel) {
   const key = 'gmailHistoryV2:' + account.user.owner;
+  const icbcKey='icbcScan:'+account.user.owner;
   const status = document.createElement('small');
   status.setAttribute('role','status');
   const rescan=createElement('button',{className:'secondary',textContent:'Rescan all Gmail history',hidden:true});
@@ -266,7 +267,8 @@ function scanOnOpen(panel) {
     let cursor;
     try {
       const saved = Number(localStorage.getItem(key)) || (recentOnly ? started-86400 : 0);
-      const after = !full && saved > 0 && saved < started ? saved : 0;
+      const after = !full && saved > 0 && saved < started ?
+        (localStorage.getItem(icbcKey) ? saved : Math.min(saved,started-86400)) : 0;
       status.textContent = 'Checking Gmail history… ';
       do {
         const page = await api('background',{action:'history',after,cursor});
@@ -281,7 +283,7 @@ function scanOnOpen(panel) {
         if (generation!==run) return;
         account.historySaved=null;
         status.textContent='Gmail checked · '+summary;
-        try { localStorage.setItem(key,String(started-600)); }
+        try { localStorage.setItem(key,String(started-600)); localStorage.setItem(icbcKey,'1'); }
         catch { /* A browser without storage will safely replay the scan. */ }
       };
       if (pendingCalls().length) {

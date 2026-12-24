@@ -12,7 +12,8 @@ function parseDispatch(raw) {
   const get = pattern => fields.find(s => pattern.test(s))?.replace(pattern, '').trim() || '';
   const [vehicle, vin = ''] = get(/^Vehicle Info:\s*/i).split(/\s*\/\s*/);
   const billTo = get(/^Bill to\s*-?\s*/i).replace(/[\]>]+$/, '');
-  const provider = Object.keys(typeof module === "undefined" ? defaultRates : require("./rates").defaultRates).find(p =>
+  const icbc=/\bI\.?\s*C\.?\s*B\.?\s*C\b|\bInsurance Corporation of (?:British Columbia|BC)\b/i;
+  const provider = icbc.test(billTo) || icbc.test(header?.[3] || '') ? 'ICBC' : Object.keys(typeof module === "undefined" ? defaultRates : require("./rates").defaultRates).find(p =>
     (header?.[3] + ' ' + billTo).toLowerCase().includes(p.toLowerCase()));
   const i = fields.findIndex(s => pickup.test(s));
   const location = get(pickup).replace(/[\]>]+$/, '').trim();
@@ -121,6 +122,7 @@ function invoiceRecipient(job) {
 }
 
 function invoiceProblem(job) {
+  if (ratesPending(job)) return pendingRateMessage;
   if (!account.user) return 'Sign in with your Google account.';
   if (!completedCall(job) || (job.events?.length && job.events.at(-1).phase!=='Stop')) return 'Complete the call first.';
   if (!invoiceRecipient(job)) return 'Check the original sender in Gmail.';
