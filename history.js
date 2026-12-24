@@ -127,6 +127,30 @@ function reconcileAssignments(messages, jobs, now) {
     const threads = new Set(job?.mailThreadIds || []);
     for (const message of group) if (message.threadId) threads.add(message.threadId);
     const links = threads.size ? {mailThreadIds:[...threads]} : {};
+    for (const key of ['location','destination']) {
+      if (corrected.has(mailFields[key])) continue;
+      const message=group.findLast(m=>m.data[key]);
+      const pin=message?.data.pins?.[key];
+      const previous=job?.pins?.[key];
+      if (!pin || (previous && previous.received>=message.received)) continue;
+      const street=group.findLast(m=>m.data[key] && !m.data.pins?.[key]?.coordinateOnly);
+      if (pin.coordinateOnly && street && matchingSource(message)) data[key]=street.data[key];
+      let address=job?.[key] || data[key];
+      if (pin.address!==address && !(pin.coordinateOnly && matchingSource(message))) continue;
+      if (previous?.coordinateOnly && previous.address===job[key] && /^[-+0-9., ]+$/.test(job[key]) &&
+          pin.coordinateOnly && matchingSource(message)) {
+        // A coordinates-only stop has no street name to preserve. Move its
+        // displayed coordinates together with the pin on a newer dispatch.
+        address=pin.address;
+        links[key]=address;
+      }
+      links.pins ||= {...job?.pins};
+      links.pins[key]={...pin,address,messageId:message.messageId,received:message.received};
+    }
+    function matchingSource(message) {
+      return message.threadId && (job?.mailThreadIds || [first.threadId]).includes(message.threadId) &&
+        message.mailFrom===(job?.originalFrom || first.mailFrom) && message.received>=(job?.received || first.received);
+    }
     const numbered=group.find(m=>aliases.get(m.data.id)===id);
     if (numbered) links.dispatchNumber=numbered.data.id;
     if (!job) {

@@ -391,3 +391,37 @@ test('only explicit dispatch notices affect an existing current assignment',()=>
   for (const [body,sender] of [['Cancel call 0042',from],['Cancel call 0042?',dispatch],['Do not cancel call 0042',dispatch]])
     assert.equal(dispatchSource(mail('x',body,2000,{from:sender}),'x')?.change,undefined);
 });
+
+test('both map pins stay with their call and preserve readable addresses on replay',()=>{
+  const item=(id,text,time)=>dispatchSource(mail(id,'ICBC Call #0031::'+text,time,{from:dispatch}),id);
+  const first=item('start','Pickup at Main::Tow to - Garage',1000);
+  const geo=item('gps','Pickup GPS: 49.25,-123.1\nDrop-off coordinates: 49.31, -123.22',2000);
+  const [original]=reconcileMail([first],[],1100).created;
+  const [updated]=reconcileMail([geo],[original],2200).updated;
+  const [batch]=reconcileMail([geo,first],[],2200).created;
+  for(const job of [updated,batch]) {
+    assert.equal(job.location,'Main');
+    assert.equal(job.destination,'Garage');
+    assert.equal(job.pins.location.lat,49.25);
+    assert.equal(job.pins.destination.lng,-123.22);
+    assert.equal(job.pins.destination.messageId,'gps');
+    assert.equal(job.originalMessageId,'start');
+    assert.deepEqual(reconcileMail([geo,first],[job],2300).updated,[]);
+  }
+  const corrected={...original,location:'New street',corrections:[{label:'Pickup'}]};
+  assert.equal(reconcileMail([geo],[corrected],2300).updated[0].pins.location,undefined);
+  const invalid=item('bad','Pickup at Main::GPS: 91,-123::Tow to GPS: 0,0',3000);
+  assert.equal(invalid.data.pins,undefined);
+  assert.equal(invalid.data.location,'Main');
+  assert.equal(invalid.data.destination,'');
+});
+
+test('a revised GPS-only stop moves the displayed coordinate and pin together',()=>{
+  const item=(id,lat,time)=>dispatchSource(mail(id,'ICBC Call #0051::GPS: '+lat+',-123',time,{from:dispatch}),id);
+  const first=item('old',49,1000), next=item('new',50,2000);
+  const [job]=reconcileMail([first],[],1100).created;
+  const [updated]=reconcileMail([next],[job],2200).updated;
+  assert.equal(updated.location,'50,-123');
+  assert.equal(updated.pins.location.address,updated.location);
+  assert.deepEqual(reconcileMail([first],[updated],2300).updated,[]);
+});

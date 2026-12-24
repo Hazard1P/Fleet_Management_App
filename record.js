@@ -96,6 +96,7 @@ function buildFields(form, job) {
       }
       if (value===current[name]) return;
       (current.corrections ||= []).push({at:Date.now(),label:title,before:current[name] || '',after:value});
+      if (name==='location' || name==='destination') delete current.pins?.[name];
       current[name] = value;
       persistState();
       renderInvoice();

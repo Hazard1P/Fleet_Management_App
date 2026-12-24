@@ -731,3 +731,15 @@ test('an explicit original dispatch survives reordered mail and rejects a differ
   assert.equal(reply.payload.threadId,'original');
   await assert.rejects(run('callReply')(job,async()=>({...mail,threadId:'other'}),'Invoice',true),/Nothing sent/);
 });
+
+test('navigation uses only the validated pin for the selected stop and current address',()=>{
+  const run=app();
+  const target=run('mapTarget');
+  const job={pins:{location:{lat:49,lng:-123,address:'Main'},destination:{lat:50,lng:-122,address:'Shop'}}};
+  assert.equal(target(job,'Pickup','Main'),'49,-123');
+  assert.equal(target(job,'Tow to','Shop'),'50,-122');
+  assert.equal(target(job,'Pickup','Changed'),'Changed');
+  job.pins.destination.lng=181;
+  assert.equal(target(job,'Tow to','Shop'),'Shop');
+  assert.equal(target({},'Pickup','Main'),'Main');
+});

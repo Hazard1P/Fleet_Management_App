@@ -84,6 +84,13 @@ function updateInterval(timer, now=Date.now()) {
   timer.textContent = elapsed(Math.max(0, now-Number(timer.dataset.started)));
 }
 
+function mapTarget(job,label,address) {
+  const pin=job.pins?.[label==='Pickup'?'location':'destination'];
+  return pin?.address===address && Number.isFinite(pin.lat) && Number.isFinite(pin.lng) &&
+    Math.abs(pin.lat)<=90 && Math.abs(pin.lng)<=180 && (pin.lat || pin.lng)
+    ? pin.lat+','+pin.lng : address;
+}
+
 function routeStops(job) {
   const stops=[['Pickup',job.location],['Tow to',job.destination]];
   return job.status==='Vehicle picked up' ? stops.reverse() : stops;
@@ -137,11 +144,12 @@ function callCard(job) {
   const route = createElement('div',{className:'route'});
   for (const [label,address] of routeStops(job)) {
     if (!address) continue;
+    const target=mapTarget(job,label,address);
     const link = createElement('a',{target:'_blank',rel:'noopener noreferrer',
-      href:'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(address)});
+      href:'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(target)});
     link.dataset.stop = label;
     const place = createElement('span');
-    place.append(createElement('small',{textContent:label}),document.createTextNode(address));
+    place.append(createElement('small',{textContent:target===address?label:label+' · GPS'}),document.createTextNode(address));
     if (label==='Pickup' && job.access) place.append(createElement('span',{className:'access',textContent:job.access}));
     link.append(place);
     route.append(link);

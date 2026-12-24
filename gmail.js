@@ -1,10 +1,19 @@
 // Google Identity Services token model. Keep access tokens in this page only.
 const dispatchQuery = '-in:sent -in:drafts {pickup "pick up" "pick-up" RCMP "Royal Canadian Mounted Police" ICBC "Insurance Corporation of British Columbia" from:dispatch@rustystowingltd.com}';
+// Decimal degrees, latitude first. Never infer coordinates from an address.
+function dispatchPoint(value) {
+  const pair=/^([+-]?\d{1,2}(?:\.\d+)?)\s*,\s*([+-]?\d{1,3}(?:\.\d+)?)$/.exec(value);
+  if (!pair) return null;
+  const lat=Number(pair[1]),lng=Number(pair[2]);
+  return Math.abs(lat)<=90 && Math.abs(lng)<=180 && (lat || lng) ? {lat,lng} : null;
+}
+
 function parseDispatch(raw,subject='',dispatchMessageId='') {
   const police=/\bR\.?\s*C\.?\s*M\.?\s*P\b|\bRoyal Canadian Mounted Police\b/i;
   const icbc=/\bI\.?\s*C\.?\s*B\.?\s*C\b|\bInsurance Corporation of (?:British Columbia|BC)\b/i;
-  const text = raw.replace(/\r?\n\s*(?=(?:pick[ -]?up|scene location|location|GPS|coordinates|RO Info|vehicle info|badge|file|bill to|tow to|call (?:#|number))\b)/gi,'::')
+  const text = raw.replace(/\r?\n\s*(?=(?:pick[ -]?up|scene location|location|drop[ -]?off|destination|GPS|coordinates|RO Info|vehicle info|badge|file|bill to|tow to|call (?:#|number))\b)/gi,'::')
     .replace(/\s+/g, ' ').trim();
+  const geoLabel=/^(?:(pickup|pick-up|pick up|drop[ -]?off|destination|tow to)\s+)?(?:gps|coordinates)\s*[:=]\s*/i;
   const heading=text.split(/::+/,1)[0];
   const header = /^(?:pick[ -]?up|location|scene location)\b/i.test(heading) ? null : heading.match(/\b(\d+)\s+(\d+)\s+([^:]+)$/);
   // Dispatch may split the numeric header and pickup across subject and body.
@@ -20,6 +29,13 @@ function parseDispatch(raw,subject='',dispatchMessageId='') {
       (text.match(/\b\d+\s+\d+\s+[^:]+::+\s*(?:\d+\s*::+\s*)?RO Info:/gi) || []).length>1)
     throw Error('Multiple calls detected. Paste only the current call.');
   const fields = text.split(/::+|:(?=PHONE#)/i).map(s => s.trim());
+  const coordinates={location:[],destination:[]};
+  for (const field of fields) {
+    const match=field.match(geoLabel);
+    if (!match) continue;
+    const key=/^(drop|destination|tow)/i.test(match[1])?'destination':'location';
+    coordinates[key].push(field.slice(match[0].length).replace(/[\]>]+$/, '').trim());
+  }
   const get = pattern => fields.find(s => pattern.test(s))?.replace(pattern, '').trim() || '';
   const [vehicle, vin = ''] = get(/^Vehicle Info:\s*/i).split(/\s*\/\s*/);
   const billTo = get(/^Bill to\s*-?\s*/i).replace(/[\]>]+$/, '');
@@ -33,7 +49,7 @@ function parseDispatch(raw,subject='',dispatchMessageId='') {
   const agency=value=>police.test(value)?'RCMP':icbc.test(value)?'ICBC':'';
   const headingAgency=/^(?:RCMP|R\.C\.|Royal Canadian Mounted Police|ICBC|I\.C\.|Insurance Corporation|TOW\b|Call\b)/i.test(heading) ? agency(heading) : '';
   const provider=listed || headingAgency || agency(subject);
-  const structured=fields.some(field=>pickup.test(field) ||
+  const structured=fields.some(field=>geoLabel.test(field) || pickup.test(field) ||
     /^(?:(?:vehicle info|ro info|gps|coordinates|bill to|tow to)\s*[:\-]|phone#)/i.test(field));
   const agencyNotice=[heading,subject].some(value=>/^(?:new\s+)?(?:RCMP|ICBC)(?:\s+(?:call|dispatch|tow|RC|IC))?$/i.test(value.trim()));
   const dispatch=!!dispatchMessageId && !/^\s*(?:re|fw|fwd):/i.test(subject) &&
@@ -44,14 +60,23 @@ function parseDispatch(raw,subject='',dispatchMessageId='') {
   if (new Set(labelled).size>1 || (dispatchId && labelled.length && labelled[0]!==dispatchId))
     throw Error('Conflicting call numbers.');
   const id=dispatchId || labelled[0] || (dispatch ? 'TEMP-'+dispatchMessageId : '');
-  const i = fields.findIndex(s => pickup.test(s));
-  const location = get(pickup).replace(/[\]>]+$/, '').trim();
+  const i = fields.findIndex(s => !geoLabel.test(s) && pickup.test(s));
+  const location = (i<0?'':fields[i].replace(pickup,'')).replace(/[\]>]+$/, '').trim();
   if ((!provider && !dispatch && !structured) || !id || !(location || dispatchId || dispatch || structured || (dispatchMessageId && provider)))
     throw Error('Expected a recognizable dispatch.');
-  const coordinates=get(/^(?:GPS|coordinates)\s*[:=]\s*/i);
-  const point=coordinates.match(/^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/);
-  const validPoint=point && Math.abs(+point[1])<=90 && Math.abs(+point[2])<=180 && (+point[1] || +point[2]);
   const pickupAddress=/^(?:gps (?:unavailable|not available)|not provided|not available|n\/?a|none|unknown|tbd|pending|null|undefined|[-.?]+|0(?:\.0+)?,\s*0(?:\.0+)?)$/i.test(location) ? '' : location;
+  const stops={location:pickupAddress,destination:fields.find(f=>!geoLabel.test(f) && /^(?:tow to|destination|drop[ -]?off)\b/i.test(f))?.replace(/^(?:tow to|destination|drop[ -]?off)\s*[:-]?\s*/i,'') || ''};
+  const pins={};
+  for (const key of Object.keys(stops)) {
+    const direct=dispatchPoint(stops[key]);
+    if (!direct && /^[+-]?[\d.]+\s*,\s*[+-]?[\d.]+$/.test(stops[key])) stops[key]='';
+    const values=coordinates[key];
+    const point=direct || (values.length===1 && dispatchPoint(values[0]));
+    if (!point) continue;
+    const coordinateOnly=Boolean(direct || !stops[key]);
+    stops[key] ||= values[0];
+    pins[key]={...point,address:stops[key],coordinateOnly};
+  }
   const refs={};
   const bareFile=i>=0 && provider==='RCMP' && /^\d{2,4}-\d{1,12}$/.test(fields[i+1]);
   if (bareFile) refs.fileNumber=fields[i+1];
@@ -66,8 +91,8 @@ function parseDispatch(raw,subject='',dispatchMessageId='') {
     ...refs,
     id, reference: header ? header[1] + ' ' + header[3] : single?.[0] || provider, provider: provider || 'Unassigned',
     customer: get(/^RO Info:\s*/i), phone: get(/^PHONE#?\s*:?\s*/i),
-    vehicle, vin, location:pickupAddress || (validPoint ? coordinates : ''), access: i<0 || bareFile || caseLabel.test(fields[i+1]) || /^(?:Tow to|Bill to)/i.test(fields[i+1]) ? '' : fields[i+1] || '',
-    destination: get(/^Tow to\s*-?\s*/i), billTo,
+    vehicle, vin, ...stops,...(Object.keys(pins).length?{pins}:{}), access: i<0 || geoLabel.test(fields[i+1]) || bareFile || caseLabel.test(fields[i+1]) || /^(?:Tow to|Bill to|destination|drop[ -]?off)/i.test(fields[i+1]) ? '' : fields[i+1] || '',
+    billTo,
   };
 }
 
