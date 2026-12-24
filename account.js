@@ -417,6 +417,7 @@ function wireOperatorTools() {
       <button id="clearChat" hidden>Clear chat</button><button id="closeHelp" aria-label="Close help" autofocus>×</button></div>
     <div class="helpBody">
       <p id="helpStart">Ask me about Fleet or describe a vehicle symptom.</p>
+      <details id="callReview" hidden><summary></summary><div></div></details>
       <details id="helpGuides"><summary>App and vehicle guides</summary>
         <p id="vehicleWarning">Check only when safely parked. For smoke, fire, fuel leaks or suspected EV battery damage, move away and call 911 from safety.</p>
         <input type="search" placeholder="Search guides" aria-label="Search guides" autocomplete="off"><div></div>
@@ -433,6 +434,44 @@ function wireOperatorTools() {
   const body=find('.helpBody'), start=find('#helpStart'), chat=find('#helpChat');
   const status=find('#helpState'), field=find('textarea'), send=find('form button');
   const guides=find('#helpGuides'), search=find('input'), clear=find('#clearChat');
+  const review=find('#callReview');
+  const reviewTitle=review.querySelector('summary');
+  const reviewList=review.querySelector('div');
+  const reviewTarget=()=>document.querySelector('#clock') ? getInvoiceJob() : driverQueue(state.jobs).focus;
+  function refreshReview() {
+    const job=reviewTarget();
+    review.hidden=!job;
+    if (!job) return;
+    reviewTitle.textContent='Review '+job.provider+' #'+job.id;
+    if (!review.open) return;
+    reviewList.replaceChildren();
+    const intro=document.createElement('small');
+    intro.textContent=[job.vehicle,'Checked on device · Reopen to refresh'].filter(Boolean).join(' · ');
+    reviewList.append(intro);
+    function row(step,text) {
+      const link=document.createElement('a');
+      link.href='operations.html?call='+encodeURIComponent(job.id)+'#'+step;
+      const title=document.createElement('strong');
+      title.textContent=({call:'Call',billing:'Charges',invoice:'Invoice',photos:'Photos'})[step]+' →';
+      const description=document.createElement('span');
+      description.textContent=text;
+      link.append(title,description);
+      link.onclick=()=>dialog.close();
+      reviewList.append(link);
+      return description;
+    }
+    for (const [step,text] of operatorReview(job)) row(step,text);
+    const photos=row('photos','Checking saved photos…');
+    api('photos',{action:'inventory',id:job.id}).then(result=>{
+      photos.textContent=reviewPhotos(job,result.photos);
+    }).catch(()=>{photos.textContent='Could not check saved photos. Open Photos to retry.';});
+    if (/\b(EV|BEV|PHEV|hybrid|electric)\b/i.test(job.vehicle || '')) {
+      const tip=document.createElement('p');
+      tip.textContent='Confirm powertrain · '+vehicleGuide.electric[1];
+      reviewList.append(tip);
+    }
+  }
+  review.ontoggle=()=>{ if (review.open) refreshReview(); };
   const history=[];
   let pending=false;
   function compose() {
@@ -491,6 +530,7 @@ function wireOperatorTools() {
     viewport?.addEventListener('scroll',fitKeyboard);
     fitKeyboard();
     dialog.showModal();
+    refreshReview();
     launch.classList.remove('hasReply');
     launch.setAttribute('aria-label',launch.title);
     refreshChat();
@@ -528,6 +568,7 @@ function wireOperatorTools() {
     field.blur();
     field.value='';
     const turn=message(question);
+    review.open=false;
     status.textContent='Gemini is responding…';
     refreshChat();
     body.scrollTop=body.scrollHeight;

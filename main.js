@@ -1340,3 +1340,59 @@ function billingConflicts(job,lines) {
   }
   return notes;
 }
+
+// Read-only operator review. Keep this output separate from the Gemini conversation.
+function operatorReview(job) {
+  const rows=[];
+  const running=currentInterval(job);
+  const times=measure(job);
+  const minutes=ms=>Math.floor(ms/60000);
+  rows.push(['call',[
+    running ? running.phase+' timer running' : job.status,
+    'Standby '+minutes(times.standby)+' min · Recovery '+minutes(times.recovery)+' min',
+    job.mailAt>job.received ? 'Check the latest dispatch in Call emails.' : ''
+  ].filter(Boolean).join('\n')]);
+  if (job.invoiceSent || ['Paid','Invoiced'].includes(job.invoiceStatus)) {
+    rows.push(['invoice',job.invoiceStatus==='Paid'?'Paid':'Already invoiced · Check before resending']);
+    return rows;
+  }
+  if (!state.rates[job.provider]?.length || ratesPending(job)) {
+    rows.push(['billing','Rates unavailable · Confirm with dispatch']);
+    return rows;
+  }
+  const draft=job.draft || {};
+  const {lines,total}=calculateTotal(job.provider,draft);
+  const {plan,notes}=billingPlan(job,times);
+  const checks=billingConflicts(job,lines);
+  if (job.provider==='RCMP' && !Number.isInteger(draft.RCMP?.rcmpClass?.band))
+    checks.push('Choose a GVW class or motorcycle before checking RCMP rates.');
+  for (const rate of invoiceRates(job.provider,draft[job.provider])) {
+    const suggested=plan[rate.key], actual=draft[job.provider]?.[rate.key];
+    if (suggested && (!actual?.include || Number(actual.qty)!==suggested.qty))
+      checks.push(rate.label+' · Suggested quantity '+suggested.qty+' · '+suggested.reason);
+  }
+  rows.push(['billing',[lines.length ? lines.length+' items · '+formatCurrency(total)+' draft':'No charges selected',
+    ...new Set([...checks,...notes])].join('\n')]);
+  const invoice=[];
+  if (job.shiftSending) invoice.push('Check Gmail Sent before retrying.');
+  if (!job.payment?.invoiceNumber?.trim()) invoice.push('Tonks invoice number missing');
+  if (!job.revenue) invoice.push('Invoice not saved');
+  else if (invoiceChanged(job,lines) || total!==job.revenue.total) invoice.push('Draft differs from saved invoice');
+  if (!(job.mailIds?.[0] || job.messageId)) invoice.push('Original email missing');
+  rows.push(['invoice',invoice.join('\n') || 'Saved invoice · Review before sending']);
+  return rows;
+}
+
+function reviewPhotos(job,photos) {
+  const slots={frontLeft:'front left',frontRight:'front right',rearLeft:'rear left',rearRight:'rear right',
+    odometer:'odometer',vin:'VIN',keys:'keys'};
+  const missing=[],unsent=[];
+  for (const [slot,label] of Object.entries(slots)) {
+    const photo=photos.find(item=>item.slot===slot);
+    const sent=slot==='odometer'?job.odometerSent:job.photosSent?.[slot];
+    if (!photo) missing.push(label);
+    else if (sent?.version!==photo.version) unsent.push(label);
+  }
+  return [missing.length?'Missing · '+missing.join(', '):'All seven photos saved',
+    job.photoSending?'Check Gmail Sent before retrying.':unsent.length?'Delivery unconfirmed · '+unsent.join(', '):''].filter(Boolean).join('\n');
+}

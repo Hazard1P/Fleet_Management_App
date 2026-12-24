@@ -63,3 +63,5 @@ Signed-in pages show unacknowledged active dispatches from the past 24 hours aft
 3. Sign in and tap the floating **Gemini help** sparkle in the lower right. Ask “How do I check a changed call?” Verify a reply. No extra Google account permissions are needed.
 
 Operators share the project quota. Each server instance limits each signed-in operator to six requests per minute. Google receives the typed question, up to three prior exchanges and fixed app guidance. Chat stays in page memory until cleared or reloaded. Guide searches run locally. Keep customer and incident data out of questions. Fleet does not save chat history. Review Google's data terms for the chosen project.
+
+In Gemini help, expand **Review** to check the selected job on My call or the queue’s priority call elsewhere. Reopen the review to refresh it. The app reads saved photo slot names and versions from the signed-in account. It calculates draft totals and checks on the device, separately from chat. No review data is appended to Google requests. Follow the links to verify items before changing charges or sending an invoice.

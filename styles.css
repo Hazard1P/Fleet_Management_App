@@ -1023,3 +1023,9 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
   content:''; position:absolute; top:0; right:0; width:14px; height:14px;
   border-radius:50%; background:#ffca69; border:2px solid #0b1726;
 }
+#operatorHelp #callReview summary { color:#91eee1; }
+#callReview small { padding:0 12px 12px; }
+#callReview a { display:grid; gap:3px; padding:12px; border-top:1px solid #304b63; color:#deebfa; text-decoration:none; white-space:pre-line; }
+#callReview a strong { color:#91eee1; }
+#callReview a:hover { background:#21445a; }
+#operatorHelp #callReview p { padding:12px; color:#ffda91; }

@@ -640,3 +640,24 @@ test('RCMP draft bills every kilometre, preserves manual time and isolates job c
   assert.equal(run('shiftRows([job])[0].total'),831.41);
   assert.equal(run("shiftOnHold({...job,draft:{}})"),true);
 });
+
+test('operator review reads the selected call without modifying the draft',()=>{
+  const run=app();
+  run(`const reviewJob={provider:'BCAA',status:'Delivered',draft:{},events:[
+    {phase:'Recovery',at:0},{phase:'Stop',at:60*minute}
+  ]}; const beforeReview=JSON.stringify(reviewJob)`);
+  const review=run('JSON.stringify(operatorReview(reviewJob))');
+  assert.match(review,/Recovery 60 min/);
+  assert.match(review,/Tonks invoice number missing/);
+  assert.match(review,/No charges selected/);
+  assert.ok(run('beforeReview===JSON.stringify(reviewJob)'));
+  assert.doesNotMatch(run("JSON.stringify(operatorReview({...reviewJob,invoiceSent:true}))"),/No charges selected/);
+});
+
+test('review distinguishes missing, replaced and sent photos',()=>{
+  const result=app()(`reviewPhotos({photosSent:{vin:{version:'1'}},odometerSent:{version:'2'}},
+    [{slot:'vin',version:'2'},{slot:'odometer',version:'2'}])`);
+  assert.match(result,/Missing · front left/);
+  assert.match(result,/Delivery unconfirmed · VIN/);
+  assert.doesNotMatch(result,/odometer/);
+});

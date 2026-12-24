@@ -162,6 +162,8 @@ for (const backend of ['SQLite',...(process.env.TEST_POSTGRES_SOCKET?['Postgres'
     assert.equal((await request('photos',other,owner,{id:'01',action:'list'})).status,401);
     assert.deepEqual(await (await request('photos',other,owner+'b',{id:'01',action:'list'})).json(),{photos:[]});
     assert.deepEqual(await (await photo({id:'02',action:'list'})).json(),{photos:[]});
+    assert.deepEqual(await (await photo({action:'inventory'})).json(),{photos:[{slot:'vin',version}]});
+    assert.deepEqual(await (await request('photos',other,owner+'b',{id:'01',action:'inventory'})).json(),{photos:[]});
     assert.deepEqual(await (await photo({action:'list'})).json(),{photos:[{slot:'vin',thumb:image,version}]});
     assert.deepEqual(await (await photo({action:'view',version})).json(),{image});
     assert.ok(!(await (await request('calls',cookie,owner)).text()).includes(image));

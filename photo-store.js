@@ -10,10 +10,14 @@ function jpeg(value,limit) {
 function photoStore(query,protection) {
   return async (owner,body,json)=>{
     const {id,slot,action,version,thumb,image} = body || {};
-    if (typeof id!=='string' || !id || (action!=='list' && !slots.has(slot))) return json(400);
+    if (typeof id!=='string' || !id || (!['list','inventory'].includes(action) && !slots.has(slot))) return json(400);
     const key = [owner,id];
     if (!(await query('SELECT 1 FROM calls WHERE owner=? AND id=?',key)).length) return json(404);
     const open = (row,field)=>protection.open(row[field],['photo',...key,row.slot,row.version,field]);
+    if (action==='inventory') {
+      const photos=await query('SELECT slot,version FROM photos WHERE owner=? AND id=?',key);
+      return json(200,{photos});
+    }
     if (action==='list') {
       const rows = await query('SELECT slot,version,thumb FROM photos WHERE owner=? AND id=?',key);
       return json(200,{photos:rows.map(row=>({...row,thumb:open(row,'thumb')}))});
