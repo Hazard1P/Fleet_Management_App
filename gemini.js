@@ -7,7 +7,25 @@ Use the following app guide as your reference. If a feature is undocumented, say
 ${Object.values(require('./operator-guide')).map(([title,steps])=>title+' — '+steps).join('\n')}
 Give up to four short numbered steps. Use exact control labels for app guidance.`;
 
-function createHelp(env=process.env) {
+// One encrypted counter shared across instances, isolated from operator records.
+// Each reservation must be unique because sync treats identical writes as retries.
+async function reserveHelp(store,limit) {
+  const namespace='system:gemini-budget';
+  for (let attempt=0;attempt<4;attempt++) {
+    const {changes}=await store.sync(namespace,0,[]);
+    const previous=changes[0];
+    const day=new Date().toISOString().slice(0,10);
+    const count=previous?.call.day===day ? previous.call.count : 0;
+    if (!Number.isSafeInteger(count) || count<0) throw Error('Invalid counter');
+    if (count>=limit) return false;
+    const call={id:'daily',day,count:count+1,reservation:require('node:crypto').randomUUID()};
+    const result=await store.sync(namespace,0,[{version:previous?.version || 0,call}]);
+    if (!result.conflict) return true;
+  }
+  throw Error('Counter busy');
+}
+
+function createHelp(env=process.env,store) {
   let client;
   const windows=new Map();
   return async (owner,body,json)=>{
@@ -21,7 +39,12 @@ function createHelp(env=process.env) {
           typeof turn.answer!=='string' || !turn.answer.trim() || turn.answer.length>4000) return json(400);
       contents.push({role:'user',parts:[{text:turn.question}]},{role:'model',parts:[{text:turn.answer}]});
     }
+    // Keep the newest complete exchanges within the context budget.
+    while (contents.length && contents.reduce((n,m)=>n+m.parts[0].text.length,0)>3200) contents.splice(0,2);
     contents.push({role:'user',parts:[{text:question}]});
+    const limit=Number(env.GEMINI_DAILY_LIMIT ?? 100);
+    if (!Number.isSafeInteger(limit) || limit<0) return json(503,{error:'HELP_CONFIG'});
+    if (!limit) return json(429,{error:'HELP_DAILY'});
     const model=env.GEMINI_MODEL || 'gemini-2.5-flash';
     if (!env.GEMINI_API_KEY || !/^gemini-[a-z0-9.-]+$/.test(model))
       return json(503,{error:'HELP_CONFIG'});
@@ -31,6 +54,7 @@ function createHelp(env=process.env) {
     if (++entry.count>6) return json(429);
     windows.set(owner,entry);
     try {
+      if (store && !await reserveHelp(store,limit)) return json(429,{error:'HELP_DAILY'});
       // Reuse the transport only. Conversation history is scoped to this request.
       const {GoogleGenAI}=require('@google/genai');
       client ??= new GoogleGenAI({
@@ -38,7 +62,8 @@ function createHelp(env=process.env) {
         httpOptions:{timeout:20000,retryOptions:{attempts:1}}
       });
       const response=await client.models.generateContent({
-        model,contents,config:{systemInstruction:guidance,maxOutputTokens:2048}
+        model,contents,config:{systemInstruction:guidance,maxOutputTokens:1024,
+          ...(model==='gemini-2.5-flash' ? {thinkingConfig:{thinkingBudget:0}} : {})}
       });
       const candidate=response.candidates?.[0];
       const answer=candidate?.content?.parts?.filter(p=>!p.thought).map(p=>p.text).join('').trim();

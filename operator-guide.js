@@ -23,3 +23,22 @@ const operatorGuide = {
   revenue:['Check invoiced revenue','In Statistics, choose Today, This week, This month, All time or Custom. Compare Invoiced revenue in CAD with Revenue by provider. Invoiced amounts do not confirm payment.']
 };
 if (typeof module!=='undefined') module.exports=operatorGuide;
+
+// Match only routine, unambiguous requests. Leave complex symptoms to the operator.
+function localHelp(question) {
+  const text=question.toLowerCase().trim().replace(/[?.!]+$/,'').replace(/\s+/g,' ')
+    .replace(/^(how (do|can|should) i |how to |help me with this topic — )/,'');
+  const aliases=[
+    ['missing',/^(find (a |my )?missing call|my call is missing|missing call)$/],
+    ['invoice',/^(send|save|email) (an? |my |the )?invoice$/],
+    ['photos',/^send (my |the |vehicle )?photos( to dispatch)?$/],
+    ['shift',/^(finish|close|end) (my |the )?shift$/],
+    ['clock',/^clock (in|out)$/],
+    ['revenue',/^(check|view|see) (my )?revenue$/],
+    ['time',/^(fix|correct|edit) (a |my )?call time$/],
+    ['history',/^(find|view) (old|completed) calls$/]
+  ];
+  const key=aliases.find(([,pattern])=>pattern.test(text))?.[0] ||
+    Object.keys(operatorGuide).find(k=>operatorGuide[k][0].toLowerCase()===text);
+  return key ? operatorGuide[key][1] : '';
+}

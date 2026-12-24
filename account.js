@@ -427,7 +427,7 @@ function wireOperatorTools() {
     </div>
     <form><div class="helpEntry"><textarea id="helpQuestion" aria-label="Ask Gemini" aria-describedby="helpPrivacy" rows="1" maxlength="800" required></textarea>
       <button aria-label="Send question">↑</button></div>
-      <small id="helpPrivacy">Google receives your question and up to 3 past exchanges. Omit private details. Verify AI advice.</small>
+      <small id="helpPrivacy">Routine answers stay local. Other questions and up to 3 prior AI exchanges go to Google. Omit private details. Verify AI advice.</small>
     </form>`;
   document.body.append(dialog);
   const find=selector=>dialog.querySelector(selector);
@@ -507,7 +507,7 @@ function wireOperatorTools() {
   }
   function refreshChat() {
     guides.open=false;
-    start.hidden=history.length>0 || pending;
+    start.hidden=chat.childElementCount>0 || pending;
     status.hidden=!status.textContent;
     compose();
   }
@@ -560,10 +560,28 @@ function wireOperatorTools() {
     chat.append(turn);
     return turn;
   }
+  let escalation='';
   find('form').onsubmit=async event=>{
     event.preventDefault();
     const question=field.value.trim();
     if (!question || pending) return;
+    const forceAI=question===escalation;
+    escalation='';
+    if (!forceAI && /^(review (my |this |current )?call|what('s| is) missing( on (my|this) call)?)\??$/i.test(question)) {
+      refreshReview();
+      if (!review.hidden) {
+        field.value='';
+        refreshChat();
+        review.open=true;
+        body.scrollTop=0;
+        return;
+      }
+      status.textContent='No current call to review. Open My call to select a job.';
+      status.hidden=false;
+      body.scrollTop=body.scrollHeight;
+      return;
+    }
+    const local=!forceAI && localHelp(question);
     pending=clear.disabled=field.readOnly=true;
     field.blur();
     field.value='';
@@ -573,17 +591,26 @@ function wireOperatorTools() {
     refreshChat();
     body.scrollTop=body.scrollHeight;
     try {
-      const {answer}=await api('help',{question,history});
-      history.push({question,answer:answer.slice(0,4000)});
-      if (history.length>3) {
-        history.shift();
-        chat.firstElementChild.remove();
-      }
+      const {answer}=local ? {answer:local} : await api('help',{question,history});
+      if (!local) history.push({question,answer:answer.slice(0,4000)});
+      if (history.length>3) history.shift();
+      if (chat.childElementCount>6) chat.firstElementChild.remove();
       const reply=document.createElement('p');
       const name=document.createElement('strong');
-      name.textContent='Gemini';
+      name.textContent=local?'Fleet guide · On device':'Gemini';
       reply.append(name,answer);
       turn.append(reply);
+      if (local) {
+        const expand=document.createElement('button');
+        expand.textContent='Ask Gemini for more detail';
+        expand.onclick=()=>{
+          if (pending || field.value.trim()) return field.focus();
+          escalation=field.value=question;
+          compose();
+          find('form').requestSubmit();
+        };
+        turn.append(expand);
+      }
       clear.hidden=false;
       status.textContent='';
       guides.open=false;
@@ -596,6 +623,7 @@ function wireOperatorTools() {
       turn.remove();
       field.value=question;
       status.textContent=error.reason==='HELP_CONFIG'?'Gemini needs a server API key. App and vehicle guides are available.':
+        error.reason==='HELP_DAILY'?'Daily AI limit reached. App guides and call review are still available.':
         error.status===429?'Request limit reached. Try again in a minute.':
         'No reply. Check your connection and sign-in, then resend your question.';
     } finally {

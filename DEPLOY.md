@@ -62,6 +62,14 @@ Signed-in pages show unacknowledged active dispatches from the past 24 hours aft
 2. In Vercel project settings → Environment Variables add sensitive server variable `GEMINI_API_KEY` for Production. Optionally set `GEMINI_MODEL` to an available Gemini text model (default `gemini-2.5-flash`). Redeploy.
 3. Sign in and tap the floating **Gemini help** sparkle in the lower right. Ask “How do I check a changed call?” Verify a reply. No extra Google account permissions are needed.
 
-Operators share the project quota. Each server instance limits each signed-in operator to six requests per minute. Google receives the typed question, up to three prior exchanges and fixed app guidance. Chat stays in page memory until cleared or reloaded. Guide searches run locally. Keep customer and incident data out of questions. Fleet does not save chat history. Review Google's data terms for the chosen project.
+Operators share the project quota. Each server instance limits each signed-in operator to six requests per minute. For cloud replies Google receives the typed question, up to three prior exchanges and fixed app guidance. Chat stays in page memory until cleared or reloaded. Guide searches run locally. Keep customer and incident data out of questions. Fleet does not save chat history. Review Google's data terms for the chosen project.
 
 In Gemini help, expand **Review** to check the selected job on My call or the queue’s priority call elsewhere. Reopen the review to refresh it. The app reads saved photo slot names and versions from the signed-in account. It calculates draft totals and checks on the device, separately from chat. No review data is appended to Google requests. Follow the links to verify items before changing charges or sending an invoice.
+
+### Gemini cost controls
+
+Routine questions such as “How do I send an invoice?” use built-in Fleet guides. “Review my call” opens the local checklist. These paths make no Gemini requests. Operators can explicitly ask Gemini for more detail on a guide. Unmatched questions use Gemini directly.
+
+The default fleet allowance is 100 provider attempts per UTC day per database. Set `GEMINI_DAILY_LIMIT` in Vercel to a nonnegative integer and redeploy to change it. Zero disables cloud replies while keeping guides and review available. Attempts count even on failure. A single encrypted counter uses existing storage under a separate namespace across instances. No SQL migration is needed. Separate databases and other applications using the same Google key have independent usage.
+
+Each request includes at most 3 complete preceding AI exchanges within 3,200 characters, plus the current question and fixed instructions. Generation is capped at 1,024 tokens. Thinking is disabled on the default Gemini 2.5 Flash model. The allowance limits requests, not dollars. Check Google project usage, quotas and billing alerts against your budget.

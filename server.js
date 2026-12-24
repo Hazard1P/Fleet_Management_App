@@ -106,11 +106,11 @@ function sqliteStore(database, protection = require('./protection').recordProtec
 }
 
 function createApp({clientId, origin, database, store, verify, allowed = [], handlerOnly = false}) {
-  const help=require("./gemini").createHelp();
   const google = new OAuth2Client(clientId);
   const authenticate = verify || (async idToken =>
     (await google.verifyIdToken({idToken, audience:clientId})).getPayload());
   store ||= sqliteStore(database);
+  const help=require("./gemini").createHelp(process.env,store);
   const mailbox = require("./background").background({store,origin,allowed,clientId});
   const cookie = (token, age) => 'fleet=' + token + '; HttpOnly; Path=/; SameSite=Lax; Max-Age=' + age +
     (origin.startsWith('https:') ? '; Secure' : '');

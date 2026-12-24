@@ -99,3 +99,46 @@ test('SDK output omits thought parts and incomplete replies',async t=>{
   finishReason='MAX_TOKENS';
   assert.deepEqual(await help('op',{question:'Help'},json),json(502));
 });
+
+test('fleet budget is shared across concurrent handlers, counts failed attempts and resets daily',async t=>{
+  const store=require('./server').sqliteStore(':memory:');
+  const env={GEMINI_API_KEY:'test',GEMINI_DAILY_LIMIT:'1'};
+  const ask=owner=>createHelp(env,store)(owner,{question:'Test'},json);
+  const transport=t.mock.method(globalThis,'fetch',async()=>Response.json({error:{message:'busy'}},{status:503}));
+  const responses=await Promise.all([ask('a'),ask('b')]);
+  assert.deepEqual(responses.map(r=>r.code).sort(),[429,502]);
+  assert.equal((await ask('c')).body.error,'HELP_DAILY');
+  assert.equal(transport.mock.callCount(),1);
+  assert.deepEqual(store.sync('a',0,[]).changes,[]);
+  const key='system:gemini-budget';
+  const [row]=store.sync(key,0,[]).changes;
+  assert.doesNotMatch(JSON.stringify(row),/Test/);
+  row.call.day='2000-01-01';
+  store.sync(key,0,[row]);
+  assert.equal((await ask('b')).code,502);
+  assert.equal(transport.mock.callCount(),2);
+  env.GEMINI_DAILY_LIMIT='0';
+  assert.equal((await ask('b')).code,429);
+});
+
+test('routine questions match locally without guessing at complex symptoms',()=>{
+  const context=require('node:vm').createContext({});
+  require('node:vm').runInContext(require('node:fs').readFileSync('operator-guide.js','utf8'),context);
+  assert.match(context.localHelp('How do I send an invoice?'),/Save invoice/);
+  assert.match(context.localHelp('How can I send photos to dispatch?'),/odometer/);
+  assert.equal(context.localHelp('How do I send an invoice after a failed email?'),'');
+  assert.equal(context.localHelp('Car clicks and smells of fuel'),'');
+});
+
+test('long context drops complete oldest pairs and generation is bounded',async t=>{
+  let payload;
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    payload=JSON.parse(options.body);
+    return Response.json({candidates:[]});
+  });
+  const history=[{question:'older',answer:'x'.repeat(3190)},{question:'latest',answer:'use the guide'}];
+  await createHelp({GEMINI_API_KEY:'test'})('op',{history,question:'next'},json);
+  assert.deepEqual(payload.contents.map(m=>m.parts[0].text),['latest','use the guide','next']);
+  assert.equal(payload.generationConfig.maxOutputTokens,1024);
+  assert.equal(payload.generationConfig.thinkingConfig.thinkingBudget,0);
+});
