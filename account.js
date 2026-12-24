@@ -412,26 +412,6 @@ function wireOperatorTools() {
   const dialog=document.createElement('dialog');
   dialog.id='operatorHelp';
   dialog.setAttribute('aria-labelledby','helpTitle');
-  dialog.innerHTML=`<div class="helpHead"><div><small>TONKS · OPERATOR GUIDE</small><h2 id="helpTitle">Gemini help</h2></div>
-    <button type="button" aria-label="Close help">×</button></div>
-    <section class="helpTopics"><h3></h3>
-      <button type="button" id="vehicleTips" aria-pressed="false">Vehicle troubleshooting</button>
-      <small id="vehicleWarning" hidden>Check only when safely parked. For smoke, fire, fuel leaks or suspected EV battery damage, move away and call 911 from safety.</small>
-      <input type="search" aria-label="Search all guides" placeholder="Search all guides" autocomplete="off">
-      <div></div></section>
-    <div id="helpChat" role="log" aria-label="Recent conversation"></div>
-    <button type="button" id="clearChat" hidden>Clear chat</button>
-    <form><label for="helpQuestion">Ask about Fleet or a vehicle</label>
-      <textarea id="helpQuestion" required maxlength="800" rows="2" placeholder="How do I check my standby time?" aria-describedby="helpPrivacy"></textarea>
-      <small id="helpPrivacy">Google receives your question and up to three previous exchanges. Leave out personal, call and payment details.</small>
-      <button>Ask Gemini</button></form>
-    <div role="status" tabindex="-1" hidden></div>
-    <small>Use while parked. AI can make mistakes. Verify vehicle advice with the owner’s manual or a qualified technician.</small>`;
-  document.body.append(dialog);
-  const topics=dialog.querySelector('.helpTopics div');
-  const answer=dialog.querySelector('[role=status]');
-  const submit=dialog.querySelector('form button');
-  const field=dialog.querySelector('textarea');
   const screens={
     home:['Home','clock','missing','shift'],call:['My call','change','missing','time'],
     photos:['Photos','photos','change','mail'],billing:['Charges','charges','time','invoice'],
@@ -439,103 +419,183 @@ function wireOperatorTools() {
     mail:['Messages','mail','change','missing'],calls:['History','history','missing','invoice'],
     statistics:['Statistics','revenue','history','shift']
   };
-  const search=dialog.querySelector('input');
-  const chat=dialog.querySelector('#helpChat');
-  const clear=dialog.querySelector('#clearChat');
+  dialog.innerHTML=`
+    <div class="helpHead"><span>${launch.innerHTML}</span><h2 id="helpTitle">Gemini <small>Operator assistant</small></h2>
+      <button id="clearChat" hidden>Clear chat</button><button id="closeHelp" aria-label="Close help" autofocus>×</button></div>
+    <div class="helpModes" role="group" aria-label="Help sections">
+      <button data-mode="chat">Chat</button><button data-mode="fleet">App guides</button><button data-mode="vehicle">Vehicle</button>
+    </div>
+    <div class="helpBody">
+      <div id="helpStart"><small></small><h3>What do you need help with?</h3><div></div></div>
+      <div id="helpChat" role="log" aria-label="Recent conversation"></div>
+      <div id="helpState" role="status" hidden></div>
+      <div id="helpGuides" hidden>
+        <p id="vehicleWarning">Check only when safely parked. For smoke, fire, fuel leaks or suspected EV battery damage, move away and call 911 from safety.</p>
+        <input type="search" aria-label="Search guides" autocomplete="off"><div></div>
+      </div>
+    </div>
+    <form><div class="helpEntry"><textarea id="helpQuestion" aria-label="Ask Gemini" aria-describedby="helpPrivacy" rows="1" maxlength="800" required></textarea>
+      <button aria-label="Send question">↑</button></div>
+      <small id="helpPrivacy">Google receives your question and up to 3 past exchanges. Omit private details. Verify AI advice.</small>
+    </form>`;
+  document.body.append(dialog);
+  const find=selector=>dialog.querySelector(selector);
+  const body=find('.helpBody'), start=find('#helpStart'), chat=find('#helpChat');
+  const status=find('#helpState'), field=find('textarea'), send=find('form button');
+  const guides=find('#helpGuides'), search=find('input'), clear=find('#clearChat');
   const history=[];
+  let mode='chat', pending=false, screen;
+  function compose() {
+    field.style.height='auto';
+    field.style.height=Math.min(100,field.scrollHeight+2)+'px';
+    send.disabled=pending || !field.value.trim();
+    field.placeholder=history.length?'Ask a follow-up…':mode==='vehicle'?'Describe the symptoms…':'Ask Gemini…';
+  }
+  let suggestion='';
+  function suggest(title) {
+    if (pending) return select('chat');
+    if (!field.value.trim() || field.value===suggestion) {
+      suggestion='Help me with this topic — '+title+'. ';
+      field.value=suggestion;
+    }
+    field.focus();
+    compose();
+  }
+  function renderGuides() {
+    const vehicle=mode==='vehicle';
+    const list=find('#helpGuides div');
+    list.replaceChildren();
+    const words=search.value.toLowerCase().trim().split(/\s+/);
+    for (const [key,[title,steps]] of Object.entries(operatorGuide)) {
+      if (Object.hasOwn(vehicleGuide,key)!==vehicle) continue;
+      if (!words.every(word=>(title+' '+steps).toLowerCase().includes(word))) continue;
+      const item=document.createElement('details');
+      item.name='operatorTips';
+      const label=document.createElement('summary'), text=document.createElement('p'), ask=document.createElement('button');
+      label.textContent=title;
+      text.textContent=steps;
+      ask.textContent='Ask about this topic';
+      ask.onclick=()=>suggest(title);
+      item.append(label,text,ask);
+      list.append(item);
+    }
+    if (!list.childElementCount) list.textContent='No matches. Try another word or ask Gemini below.';
+  }
+  function select(next) {
+    mode=next;
+    for (const tab of dialog.querySelectorAll('[data-mode]')) tab.setAttribute('aria-pressed',String(tab.dataset.mode===mode));
+    guides.hidden=mode==='chat';
+    start.hidden=mode!=='chat' || history.length>0 || pending;
+    chat.hidden=mode!=='chat';
+    status.hidden=mode!=='chat' || !status.textContent;
+    if (!guides.hidden) {
+      find('#vehicleWarning').hidden=mode!=='vehicle';
+      search.placeholder=mode==='vehicle'?'Search symptoms':'Search app guides';
+      search.value='';
+      renderGuides();
+    }
+    compose();
+    body.scrollTop=mode==='chat' ? chat.lastElementChild?.offsetTop || 0 : 0;
+  }
+  for (const tab of dialog.querySelectorAll('[data-mode]')) tab.onclick=()=>select(tab.dataset.mode);
+  search.oninput=renderGuides;
+  const viewport=window.visualViewport;
+  function fitKeyboard() {
+    if (!viewport || viewport.scale!==1) return;
+    const keyboard=window.innerHeight-viewport.height>110;
+    dialog.classList.toggle('keyboardOpen',keyboard);
+    dialog.style.setProperty('--available',viewport.height+'px');
+    dialog.style.setProperty('--visibleTop',viewport.offsetTop+'px');
+  }
+  dialog.onclose=()=>{
+    viewport?.removeEventListener('resize',fitKeyboard);
+    viewport?.removeEventListener('scroll',fitKeyboard);
+  };
+  launch.onclick=()=>{
+    viewport?.addEventListener('resize',fitKeyboard);
+    viewport?.addEventListener('scroll',fitKeyboard);
+    fitKeyboard();
+    const next=document.querySelector('.workspace')?.dataset.screen ||
+      (document.body.matches('.office') ? (location.hash==='#mail'?'mail':'calls') :
+       document.body.matches('.statistics')?'statistics':'home');
+    dialog.showModal();
+    if (screen!==next) {
+      screen=next;
+      const [name,...keys]=screens[screen] || screens.home;
+      find('#helpStart small').textContent=name+' · Suggested topics';
+      const prompts=find('#helpStart div');
+      prompts.replaceChildren();
+      for (const key of keys) {
+        const button=document.createElement('button');
+        button.textContent=operatorGuide[key][0];
+        button.onclick=()=>suggest(button.textContent);
+        prompts.append(button);
+      }
+      select('chat');
+    }
+    compose();
+  };
+  find('#closeHelp').onclick=()=>dialog.close();
   clear.onclick=()=>{
     history.length=0;
     chat.replaceChildren();
-    answer.hidden=clear.hidden=true;
-    answer.textContent=field.value='';
-    search.oninput();
+    field.value=status.textContent='';
+    clear.hidden=true;
+    select('chat');
     field.focus();
   };
-  const vehicleTips=dialog.querySelector('#vehicleTips');
-  const warning=dialog.querySelector('#vehicleWarning');
-  vehicleTips.onclick=()=>{
-    warning.hidden=!warning.hidden;
-    vehicleTips.setAttribute('aria-pressed',String(!warning.hidden));
-    vehicleTips.textContent=warning.hidden?'Vehicle troubleshooting':'Back to app guides';
-    search.value='';
-    search.placeholder=warning.hidden?'Search all guides':'Search vehicle symptoms';
-    search.oninput();
-  };
-  let lastScreen;
-  launch.onclick=()=>{
-    const screen=document.querySelector('.workspace')?.dataset.screen ||
-      (document.body.matches('.office') ? (location.hash==='#mail'?'mail':'calls') :
-       document.body.matches('.statistics')?'statistics':'home');
-    if (screen!==lastScreen) {
-      lastScreen=screen;
-      const [name,...keys]=screens[screen] || screens.home;
-
-      search.value='';
-      search.oninput=()=>{
-        topics.replaceChildren();
-        const query=search.value.trim().toLowerCase();
-        const vehicle=!warning.hidden;
-        dialog.querySelector('.helpTopics h3').textContent=vehicle?'Vehicle troubleshooting':name+' · Quick answers';
-        if (!history.length) field.placeholder=vehicle?'Example: 2019 Civic clicks but won’t start':'How do I check my standby time?';
-        const matches=query ? Object.keys(vehicle?vehicleGuide:operatorGuide).filter(key=>{
-          const guide=operatorGuide[key].join(' ').toLowerCase();
-          return query.split(/\s+/).every(term=>guide.includes(term));
-        }) : vehicle ? Object.keys(vehicleGuide) : keys;
-        if (!matches.length) topics.textContent='No guide found. Try another word or ask Gemini below.';
-        for (const key of matches) {
-          const [title,steps]=operatorGuide[key];
-          const detail=document.createElement('details');
-          detail.name='operatorTips';
-          const summary=document.createElement('summary');
-          summary.textContent=title;
-          const text=document.createElement('p');
-          text.textContent=steps;
-          detail.append(summary,text);
-          topics.append(detail);
-        }
-      };
-      search.oninput();
+  field.oninput=compose;
+  field.onkeydown=e=>{
+    if (e.key==='Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) {
+      e.preventDefault();
+      if (!send.disabled) find('form').requestSubmit();
     }
-    dialog.showModal();
   };
-  dialog.querySelector('button').onclick=()=>dialog.close();
-  dialog.querySelector('form').onsubmit=async event=>{
+  function message(question) {
+    const turn=document.createElement('div');
+    const prompt=document.createElement('p');
+    prompt.textContent=question;
+    turn.append(prompt);
+    chat.append(turn);
+    return turn;
+  }
+  find('form').onsubmit=async event=>{
     event.preventDefault();
     const question=field.value.trim();
-    if (!question || submit.disabled) return;
-    clear.disabled=submit.disabled=true;
-    field.readOnly=true;
-    answer.hidden=false;
-    answer.textContent='Asking Gemini…';
+    if (!question || pending) return;
+    pending=clear.disabled=field.readOnly=true;
+    field.blur();
+    field.value='';
+    const turn=message(question);
+    status.textContent='Gemini is responding…';
+    select('chat');
+    body.scrollTop=body.scrollHeight;
     try {
-      const result=await api('help',{question,history});
-      history.push({question,answer:result.answer.slice(0,4000)});
+      const {answer}=await api('help',{question,history});
+      history.push({question,answer:answer.slice(0,4000)});
       if (history.length>3) {
         history.shift();
         chat.firstElementChild.remove();
       }
-      const turn=document.createElement('div');
-      for (const [speaker,text] of [['You',question],['Gemini',result.answer]]) {
-        const line=document.createElement('p');
-        const name=document.createElement('strong');
-        name.textContent=speaker;
-        line.append(name,text);
-        turn.append(line);
-      }
-      chat.append(turn);
+      const reply=document.createElement('p');
+      const name=document.createElement('strong');
+      name.textContent='Gemini';
+      reply.append(name,answer);
+      turn.append(reply);
       clear.hidden=false;
-      answer.hidden=true;
-      field.value='';
-      field.placeholder='Ask a follow-up…';
-    }
-    catch (error) {
-      answer.textContent=error.reason==='HELP_CONFIG' ? 'Gemini is not configured. Use Quick answers above or contact your administrator.' :
-        error.status===429 ? 'Request limit reached. Try again in a minute.' :
-        'Gemini is unavailable. Try Quick answers above or check your connection and sign-in.';
+      status.textContent='';
+      if (mode==='chat') body.scrollTop=reply.offsetTop-12;
+    } catch (error) {
+      turn.remove();
+      field.value=question;
+      status.textContent=error.reason==='HELP_CONFIG'?'Gemini needs a server API key. App and vehicle guides are available.':
+        error.status===429?'Request limit reached. Try again in a minute.':
+        'No reply. Check your connection and sign-in, then resend your question.';
     } finally {
-      clear.disabled=submit.disabled=false;
-      field.readOnly=false;
-      if (dialog.open) (answer.hidden ? chat.lastElementChild : answer).scrollIntoView({block:'start'});
+      pending=clear.disabled=field.readOnly=false;
+      status.hidden=mode!=='chat' || !status.textContent;
+      compose();
+      if (!status.hidden) body.scrollTop=body.scrollHeight;
     }
   };
 

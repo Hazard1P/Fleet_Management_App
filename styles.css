@@ -941,29 +941,6 @@ input[type="number"], input[type="text"], select {
   color:#f1f7ff; background:#10253b; border:1px solid #45758b;
   border-radius:16px; box-shadow:0 6px 30px #0006; overflow-wrap:anywhere;
 }
-#operatorHelp {
-  width:min(94vw,430px); max-height:90dvh; padding:0 18px 18px; margin:auto;
-  background:linear-gradient(150deg,#142c47,#0b1728 65%); overscroll-behavior:contain;
-  font-size:15px; line-height:1.45; text-align:left;
-}
-#operatorHelp::backdrop { background:#020b18ba; }
-#operatorHelp .helpHead {
-  position:sticky; top:0; z-index:1; background:#142c47; padding:15px 18px;
-  margin:0 -18px 16px; display:flex; align-items:center; justify-content:space-between;
-  border-bottom:1px solid #33516e;
-}
-#operatorHelp h2 { font-size:23px; margin:2px 0 0; color:white; }
-#operatorHelp small { display:block; color:#b4c8df; font-size:13px; line-height:1.45; }
-#operatorHelp .helpHead small { color:#80ded7; font-size:11px; letter-spacing:1.4px; font-weight:700; }
-#operatorHelp .helpHead button { width:44px; height:44px; padding:0; border-radius:50%; background:#233f5c; color:white; font-size:25px; }
-#operatorHelp h3, #operatorHelp label { color:#eff6ff; font-weight:650; font-size:16px; margin:0 0 8px; }
-#operatorHelp details { background:#162c44; border:1px solid #314e69; border-radius:12px; margin:6px 0; padding:0; }
-#operatorHelp summary { padding:12px; color:#a4e5ff; cursor:pointer; font-size:15px; }
-#operatorHelp p { margin:0; padding:0 12px 14px; color:#deebfb; }
-#operatorHelp form { margin:18px 0 12px; }
-#operatorHelp textarea { display:block; width:100%; margin:8px 0; font-size:16px; background:#071423; color:white; border:1px solid #456380; padding:12px; border-radius:12px; }
-#operatorHelp form button { width:100%; margin-top:12px; background:#83deda; color:#092333; min-height:46px; }
-#operatorHelp [role=status] { white-space:pre-wrap; line-height:1.6; margin:12px 0; padding:14px; background:#152f45; border-left:3px solid #83deda; border-radius:8px; }
 #dispatchNotice:not([hidden]) {
   pointer-events:auto;
   width:min(96%,620px); margin:auto; z-index:50; border-color:#ffc25a;
@@ -985,19 +962,66 @@ input[type="number"], input[type="text"], select {
 #geminiBubble:focus-visible { outline:3px solid #ffc25a; outline-offset:3px; }
 body:has(#operatorDock) { padding-bottom:calc(88px + env(safe-area-inset-bottom)); }
 body:has(#dispatchNotice:not([hidden])) { padding-bottom:calc(204px + env(safe-area-inset-bottom)); }
-#operatorHelp input[type=search] {
-  width:100%; font-size:16px; padding:11px; color:white;
-  background:#071423; border:1px solid #456380; border-radius:12px;
+
+/* Operator assistant */
+body:has(#operatorHelp[open]) { overflow:hidden; }
+#operatorHelp[open] {
+  position:fixed; inset:auto 20px 20px auto; margin:0; padding:0;
+  width:min(440px,96vw); height:min(740px,92dvh); max-height:100dvh;
+  display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; grid-template-columns:minmax(0,1fr);
+  overflow:hidden; background:#0b1726; border:1px solid #344e68; border-radius:24px;
+  font:inherit; font-size:15px; line-height:1.5; text-align:left;
 }
-#helpChat > div, #operatorHelp [role=status] { scroll-margin-top:100px; }
-#operatorHelp #helpChat p {
-  margin:12px 0; padding:12px; border-radius:14px 14px 14px 3px;
-  background:#18334b; white-space:pre-wrap; line-height:1.55;
+#operatorHelp::backdrop { background:#020b18a8; }
+#operatorHelp button { min-height:44px; padding:8px 12px; background:transparent; color:#c4d5e8; font-size:14px; border:0; width:auto; }
+#operatorHelp button:enabled:hover { background:#28455f; }
+#operatorHelp :focus-visible { outline:2px solid #86e5e1; outline-offset:-2px; }
+#operatorHelp .helpHead { display:flex; align-items:center; gap:8px; padding:14px; background:linear-gradient(115deg,#1c3556,#111f34); }
+.helpHead span { display:grid; place-items:center; background:linear-gradient(145deg,#148ea6,#3458d8 55%,#823dc5); width:42px; height:42px; border-radius:14px; }
+#operatorHelp h2 { margin:0 auto 0 0; font-size:20px; line-height:1.2; color:white; }
+#operatorHelp small { display:block; color:#afc4dc; font-size:12px; font-weight:400; line-height:1.4; }
+#operatorHelp #closeHelp { font-size:26px; line-height:1; width:44px; border-radius:50%; }
+#operatorHelp #clearChat { padding:4px; font-size:13px; }
+.helpModes { display:grid; grid-template-columns:1fr 1.35fr 1fr; gap:4px; padding:8px 12px; background:#101f32; }
+#operatorHelp .helpModes button { padding:6px; border-radius:12px; }
+#operatorHelp .helpModes [aria-pressed=true] { background:#21445a; color:#91eee1; }
+.helpBody { position:relative; overflow:auto; overscroll-behavior:contain; padding:16px; }
+#helpStart { padding:clamp(0px,5vh,46px) 0 8px; }
+#operatorHelp #helpStart small { color:#83deda; font-weight:700; text-transform:uppercase; letter-spacing:1px; }
+#operatorHelp h3 { color:white; font-size:clamp(23px,6vw,29px); line-height:1.18; margin:10px 0 22px; max-width:16ch; }
+#operatorHelp #helpStart button, #operatorHelp details {
+  display:block; text-align:left; width:100%; padding:0; margin:9px 0;
+  border:1px solid #2b465f; border-radius:14px; background:#152a41; color:#e1edfa;
 }
-#operatorHelp #helpChat p:first-child {
-  margin-left:12%; background:#214561; border-radius:14px 14px 3px 14px;
+#operatorHelp #helpStart button { display:flex; align-items:center; justify-content:space-between; padding:14px; gap:10px; }
+#helpStart button::after { content:''; width:7px; height:7px; flex:none; border:solid #91eee1; border-width:2px 2px 0 0; transform:rotate(45deg); }
+#operatorHelp #helpStart button:hover { background:#21445a; }
+#operatorHelp summary { cursor:pointer; padding:13px; color:#cde5fc; }
+#operatorHelp p { font-size:15px; color:#e3edf9; line-height:1.55; margin:0; padding:0 14px; }
+#operatorHelp details button { color:#83deda; }
+#operatorHelp #vehicleWarning { color:#ffda91; background:#382e22; border-radius:12px; padding:12px; margin-bottom:12px; font-size:14px; }
+#operatorHelp input, #operatorHelp textarea { background:#13273d; width:100%; min-width:0; border:1px solid #3f5c77; font-size:16px; padding:12px; border-radius:12px; color:white; }
+#operatorHelp input { margin-bottom:10px; }
+#operatorHelp ::placeholder { color:#a9bed4; }
+#operatorHelp form { margin:0; border-top:1px solid #23394e; padding:12px 14px max(14px,env(safe-area-inset-bottom)); }
+.helpEntry { display:flex; align-items:end; gap:8px; margin-bottom:9px; }
+#operatorHelp textarea { min-height:46px; resize:none; line-height:20px; margin:0; }
+#operatorHelp form button { width:46px; height:46px; flex:none; border-radius:15px; background:#80e1d4; color:#092333; font-size:24px; line-height:1; }
+#operatorHelp form button:hover:enabled { background:#b2f5ec; }
+#operatorHelp form button:disabled { opacity:.5; }
+#operatorHelp #helpChat p { white-space:pre-wrap; margin-bottom:16px; padding:0; }
+#operatorHelp #helpChat p:first-child { margin-left:auto; width:fit-content; max-width:88%; border-radius:17px 17px 4px 17px; background:#214561; padding:10px 14px; }
+#helpChat strong { display:block; color:#83deda; font-size:13px; margin-bottom:6px; }
+#helpState { padding:12px; border-radius:12px; color:#b7eaff; background:#162b40; }
+@media (max-width:540px) {
+  #operatorHelp[open] { inset:auto 0 0; width:100%; max-width:100%; height:94dvh; border-radius:22px 22px 0 0; }
 }
-#helpChat strong { display:block; color:#83deda; font-size:13px; }
-#clearChat { background:transparent; color:#a4e5ff; border:1px solid #456380; min-height:44px; }
-#vehicleTips { width:100%; min-height:44px; margin-bottom:10px; background:#214561; color:#a4e5ff; }
-#operatorHelp #vehicleWarning { color:#ffda91; margin-bottom:12px; }
+@media (max-height:520px) {
+  #operatorHelp[open] { bottom:0; height:100dvh; }
+  #operatorHelp .helpHead, #operatorHelp form, .helpModes { padding:4px 10px; }
+  #operatorHelp h2 small, #operatorHelp .helpHead span { display:none; }
+}
+#operatorHelp.keyboardOpen[open] { top:var(--visibleTop); bottom:auto; height:var(--available); }
+#operatorHelp.keyboardOpen .helpHead, #operatorHelp.keyboardOpen form,
+#operatorHelp.keyboardOpen .helpModes { padding:4px 10px; }
+#operatorHelp.keyboardOpen #helpStart { padding-top:0; }
