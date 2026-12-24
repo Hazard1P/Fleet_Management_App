@@ -359,6 +359,7 @@ function paymentEditor(job,finishing=false) {
     if (finishing) return;
     current.payment=Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value.trim()]));
     renderPaymentSummary();
+    updateWorkflowHelp();
     persistState();
     for (const other of document.querySelectorAll('.payment-fields')) {
       if (other!==box && other.dataset.call===job.id) other.replaceWith(paymentEditor(current));

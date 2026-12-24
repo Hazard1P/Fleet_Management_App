@@ -121,6 +121,8 @@ function showPhotos(job) {
     if (!active()) return;
     const missing = slots.find(slot=>!photos.has(slot));
     const remaining=unsent().length;
+    account.photoProgress={id,remaining,missing:photoSlots[missing]};
+    updateWorkflowHelp();
     if (step) step.title=remaining+' saved photos awaiting email';
     send.hidden=!remaining;
     send.textContent='Review & send '+remaining+' to dispatch';
@@ -259,6 +261,8 @@ function showPhotos(job) {
       step.classList.remove('complete');
       step.textContent='Loading';
     }
+    account.photoProgress=null;
+    updateWorkflowHelp();
     notice.textContent='Loading photos…';
     count.textContent='Vehicle photos';
     grid.replaceChildren();
@@ -273,6 +277,8 @@ function showPhotos(job) {
       notice.textContent='Call '+id+' · Left and right are from the driver’s seat. Tap a saved photo to enlarge.';
     } catch (error) {
       if (!active()) return;
+      account.photoProgress={id,error:true};
+      updateWorkflowHelp();
       if (step) step.textContent='Retry';
       notice.textContent=problem(error);
     }

@@ -897,6 +897,7 @@ function showCallScreen(scroll=false) {
   const current=links.find(link=>link.hash===location.hash && !link.hidden &&
     (getInvoiceJob() || link.hash==='#shift')) || links[0];
   steps.parentElement.dataset.screen=current.hash.slice(1);
+  updateWorkflowHelp();
   if (current.hash!=='#call' && state.invoiceJobId) sessionStorage.setItem('operatorCall',state.invoiceJobId);
   for (const link of links) {
     if (link===current) link.setAttribute('aria-current','step');
@@ -1152,6 +1153,7 @@ function renderShift() {
   }
   const ready=rows.filter(r=>!r.problem);
   renderPaymentSummary(rows);
+  updateWorkflowHelp();
   panel.querySelector('.shift-total').textContent=rows.length ?
     ready.length+' of '+rows.length+' ready · '+formatCurrency(ready.reduce((sum,r)=>sum+r.total,0))+' CAD'+(held.length?' · '+held.length+' on hold':'') : held.length ? 'Invoices on hold · Review above' : 'No pending shift invoices';
   const finish=panel.querySelector(':scope > button');
@@ -1395,4 +1397,53 @@ function reviewPhotos(job,photos) {
   }
   return [missing.length?'Missing · '+missing.join(', '):'All seven photos saved',
     job.photoSending?'Check Gmail Sent before retrying.':unsent.length?'Delivery unconfirmed · '+unsent.join(', '):''].filter(Boolean).join('\n');
+}
+
+// Stage checks use the same local records as the screen, never a model request.
+function workflowHint(step,job,jobs,photos) {
+  if (step==='shift') {
+    const rows=shiftRows(jobs);
+    const {duplicates}=paymentSummary(rows);
+    const held=jobs.find(j=>pendingShiftInvoice(j) && shiftOnHold(j));
+    const issue=rows.find(r=>r.problem || duplicates.has(r.job.id) || !r.job.payment?.invoiceNumber?.trim());
+    if (issue) return {job:issue.job,text:issue.problem || (duplicates.has(issue.job.id)?
+      'Check duplicate invoice number':'Add the Tonks invoice number')};
+    if (held) return {job:held,text:'Billing on hold · Check rates and charges'};
+    if (!rows.length) return null;
+    return {text:'Check recipients and payment details for '+rows.length+' pending',job:rows[0].job};
+  }
+  if (!job) return null;
+  if (step==='photos') {
+    if (!photos || photos.id!==job.id) return null;
+    const text=job.photoSending?'Check Gmail Sent before retrying':photos.error?'Retry loading photos':
+      photos.missing?'Next photo · '+photos.missing:photos.remaining?photos.remaining+' awaiting dispatch email':'All seven photos sent';
+    return {job,text};
+  }
+  if (step==='call') {
+    const phase=currentInterval(job)?.phase || job.status;
+    const text=job.mailAt>job.received?'Check revised instructions in Call emails':
+      completedCall(job)?'Check recorded time and charges':
+      phase==='En route'?'When parked at pickup, start service':
+      ['Standby','Recovery'].includes(phase)?phase+' running · Return to service when finished':
+      phase==='On scene'?'Record standby and recovery separately':
+      phase==='Vehicle picked up'?'Verify the drop-off before departure':
+      'Confirm vehicle and pickup before starting';
+    return {job,text};
+  }
+  const review=new Map(operatorReview(job));
+  const charges=review.get('billing')?.split('\n');
+  const text=step==='billing' && charges ? charges[1] || charges[0] :
+    review.get('invoice')?.split('\n')[0] || charges?.[0];
+  return text ? {job,text} : null;
+}
+
+function updateWorkflowHelp() {
+  const button=document.querySelector('#workflowHelp');
+  if (!button || !account.user) return;
+  const step=button.parentElement.dataset.screen;
+  const hint=workflowHint(step,getInvoiceJob(),state.jobs,account.photoProgress);
+  button.hidden=!hint;
+  if (!hint) return;
+  button.dataset.call=hint.job.id;
+  button.querySelector('span').textContent='#'+hint.job.id+' · '+hint.text;
 }

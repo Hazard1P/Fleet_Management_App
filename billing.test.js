@@ -661,3 +661,24 @@ test('review distinguishes missing, replaced and sent photos',()=>{
   assert.match(result,/Delivery unconfirmed · VIN/);
   assert.doesNotMatch(result,/odometer/);
 });
+
+test('stage tips follow active timers, saved photos and the chosen call only',()=>{
+  const run=app();
+  run(`const activeJob={id:'A',provider:'RCMP',status:'On scene',events:[{phase:'Standby',at:Date.now()}]}`);
+  assert.match(run("workflowHint('call',activeJob,[]).text"),/Standby running/);
+  assert.equal(run("workflowHint('photos',activeJob,[],{id:'B',missing:'VIN'})"),null);
+  assert.match(run("workflowHint('photos',activeJob,[],{id:'A',missing:'Keys'}).text"),/Keys/);
+  assert.match(run("workflowHint('billing',activeJob,[]).text"),/GVW/);
+  assert.match(run("workflowHint('invoice',activeJob,[]).text"),/invoice number/);
+});
+
+test('shift assistant targets a pending invoice and rechecks duplicate numbers',()=>{
+  const run=app();
+  run(`const draft={ICBC:{icbcTow:{band:1,km:6,include:true,qty:1}}};
+    const jobs=['A','B'].map(id=>({id,provider:'ICBC',status:'Delivered',shiftPending:true,
+      originalFrom:'a@example.org',mailIds:['message'],events:[{phase:'Stop',at:10}],draft,
+      payment:{invoiceNumber:id==='A'?'001':''},revenue:calculateTotal('ICBC',draft)}));`);
+  assert.equal(run("workflowHint('shift',jobs[0],jobs).job.id"),'B');
+  assert.match(run("jobs[1].payment.invoiceNumber='001'; workflowHint('shift',null,jobs).text"),/duplicate/);
+  assert.equal(run("workflowHint('shift',null,[])"),null);
+});

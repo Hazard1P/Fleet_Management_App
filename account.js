@@ -437,7 +437,12 @@ function wireOperatorTools() {
   const review=find('#callReview');
   const reviewTitle=review.querySelector('summary');
   const reviewList=review.querySelector('div');
-  const reviewTarget=()=>document.querySelector('#clock') ? getInvoiceJob() : driverQueue(state.jobs).focus;
+  const workflow=document.querySelector('#workflowHelp');
+  const reviewTarget=()=>{
+    if (workflow?.parentElement.dataset.screen==='shift')
+      return workflow.hidden ? null : state.jobs.find(job=>job.id===workflow.dataset.call);
+    return document.querySelector('#clock') ? getInvoiceJob() : driverQueue(state.jobs).focus;
+  };
   function refreshReview() {
     const job=reviewTarget();
     review.hidden=!job;
@@ -460,8 +465,18 @@ function wireOperatorTools() {
       reviewList.append(link);
       return description;
     }
-    for (const [step,text] of operatorReview(job)) row(step,text);
-    const photos=row('photos','Checking saved photos…');
+    const stage=workflow?.parentElement.dataset.screen;
+    if (stage==='shift') row('shift',workflow.querySelector('span').textContent);
+    const items=operatorReview(job);
+    items.push(['photos','Checking saved photos…']);
+    items.sort(([a],[b])=>Number(b===stage)-Number(a===stage));
+    const entries=new Map(items.map(([step,text])=>[step,row(step,text)]));
+    const photos=entries.get('photos');
+    if (stage==='call' && !workflow.hidden) {
+      const tip=document.createElement('p');
+      tip.textContent=workflow.querySelector('span').textContent;
+      intro.after(tip);
+    }
     api('photos',{action:'inventory',id:job.id}).then(result=>{
       photos.textContent=reviewPhotos(job,result.photos);
     }).catch(()=>{photos.textContent='Could not check saved photos. Open Photos to retry.';});
@@ -536,6 +551,11 @@ function wireOperatorTools() {
     refreshChat();
     body.scrollTop=pending || !status.hidden ? body.scrollHeight : chat.lastElementChild?.lastElementChild.offsetTop-12 || 0;
   };
+  if (workflow) workflow.onclick=()=>{
+    launch.click();
+    review.open=true;
+    body.scrollTop=0;
+  };
   find('#closeHelp').onclick=()=>dialog.close();
   clear.onclick=()=>{
     history.length=0;
@@ -565,6 +585,14 @@ function wireOperatorTools() {
     event.preventDefault();
     const question=field.value.trim();
     if (!question || pending) return;
+    if (workflow && !workflow.hidden && /^(what('s| is) next|what (do|should) i do next)\??$/i.test(question)) {
+      field.value='';
+      refreshChat();
+      refreshReview();
+      review.open=true;
+      body.scrollTop=0;
+      return;
+    }
     const forceAI=question===escalation;
     escalation='';
     if (!forceAI && /^(review (my |this |current )?call|what('s| is) missing( on (my|this) call)?)\??$/i.test(question)) {

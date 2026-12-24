@@ -1029,3 +1029,11 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 #callReview a strong { color:#91eee1; }
 #callReview a:hover { background:#21445a; }
 #operatorHelp #callReview p { padding:12px; color:#ffda91; }
+#workflowHelp {
+  display:flex; align-items:center; gap:10px; width:100%; padding:10px 12px;
+  min-height:46px; border:1px solid #31546b; border-radius:12px;
+  background:#11283e; color:#e1efff; font-size:14px; text-align:left;
+}
+#workflowHelp span { flex:1; font-weight:500; overflow-wrap:anywhere; }
+#workflowHelp strong { color:#95eee3; }
+#workflowHelp b { color:#a4dcff; font-size:13px; }
