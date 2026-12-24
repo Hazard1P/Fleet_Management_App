@@ -25,6 +25,12 @@ Invoice progress follows completion, saving and email. **Sent** reflects a recor
 
 Change a quantity, uncheck a charge, or tap a unit price and record a reason for the change. These choices apply to the selected call and take priority over automatic charges. **Reset** removes that manual choice and recalculates eligible charges. **Manual** keeps current quantities and pauses automatic billing. **Clear draft** switches to manual and clears selections. Imported historical calls use manual billing. Review any warnings and save an updated invoice to replace an earlier snapshot.
 
+## RCMP impoundments · September 1, 2024
+
+Select the approved gross vehicle weight band or motorcycle under Charges. The sheet overlaps at 9,073 kg, so confirm the class there. Enter every billable kilometre and storage day. Hook up and dollies are separate selections. Dollies appear only through 6,300 kg. Check the motorcycle storage amount against the original before saving.
+
+Automatic time uses completed half hours of standby and recovery after timing stops. Review partial intervals and add clean up or load and secure manually. The printed half-hour price applies to the remaining half hour after whole hours. A manual hourly price override uses half the overridden price. Changing class clears selected charges after confirmation. Unpriced RCMP calls remain on hold at shift review. Jon’s rates remain separate.
+
 ## ICBC · August 2024 sheet
 
 Under Charges choose Category I (1–2,999 kg) or II (3,000–6,300 kg), day (7 am–6 pm) or night (6 pm–7 am), then the approved whole-kilometre distance from 6 through 46. The table stops at 46 km. Verify the applicable period and distance manually. Tap the tow price to record an authorized override. Changing the distance or band restores the published price.

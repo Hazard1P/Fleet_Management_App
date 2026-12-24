@@ -200,10 +200,44 @@ function icbcFuelCharge(base) {
   return Math.round(Math.round(base*100)/4)/100;
 }
 
+function showRcmpRates() {
+  const panel=document.querySelector('#rcmpRates');
+  if (!panel) return;
+  panel.hidden=state.provider!=='RCMP';
+  if (panel.hidden) return;
+  const select=panel.querySelector('select');
+  if (select.options.length===1) rcmpBands.forEach(([name],index)=>select.add(new Option(name,index)));
+  const draft=state.selection.RCMP || {};
+  select.value=draft.rcmpClass?.band ?? '';
+  const band=rcmpBands[select.value];
+  panel.querySelector('#rcmpHint').textContent=band ?
+    formatCurrency(band[1])+' hook up · '+formatCurrency(band[2])+'/km · '+formatCurrency(band[3])+'/30 min'+
+    (select.value==='4'?' · Verify motorcycle storage against the original before billing.':'') : 'Select a class to see applicable charges.';
+  select.onchange=()=>{
+    const job=getInvoiceJob();
+    if (!job || job.provider!=='RCMP') return;
+    if (Object.values(state.selection.RCMP || {}).some(line=>line.include) &&
+        !confirm('Changing the vehicle class clears the current RCMP draft and recalculates eligible time. Continue?')) {
+      showRcmpRates();
+      return;
+    }
+    state.selection.RCMP=select.value==='' ? {} : {rcmpClass:{band:Number(select.value)}};
+    state.rateGroup='All';
+    state.rateFilter=document.querySelector('#rateSearch').value='';
+    state.showSelectedOnly=document.querySelector('#filterSelected').checked=false;
+    refreshAutoCharges(job);
+    persistState();
+    renderRateTable();
+    renderSummary();
+  };
+}
+
 function renderRateTable() {
+  showRcmpRates();
   showIcbcRates();
   const guidance = document.querySelector('#guidance');
   if (guidance) guidance.textContent = ratesPending(state) ? pendingRateMessage(state) : ({
+    RCMP: 'Enter all billable kilometres, with no free kilometres. Select hook up and extras as applicable. Storage is per day.',
     ICBC: 'Select only approved extras below. Standby, recovery, clean up and load and secure use the same rates day and night. Enter storage in approved units.',
     BCAA: 'Schedule A · Nov 1, 2026 · Richmond incl. Sea Island. Enter only one-way km beyond 5. Cash calls use retail less 10% separately.',
     Sykes: 'Use curb weight. Enter km beyond 5. Start at Lansdowne Mall west of 5 Rd, otherwise the yard to the east.',
@@ -216,7 +250,7 @@ function renderRateTable() {
   container.innerHTML = '';
 
   const groups=document.querySelector('#rateGroups');
-  const rates=state.rates[state.provider] || [];
+  const rates=state.provider==='RCMP' ? invoiceRates('RCMP',state.selection.RCMP) : state.rates[state.provider] || [];
   groups.replaceChildren();
   for (const group of new Set(['All',...rates.map(rateGroup)])) {
     const button=createElement('button',{className:'secondary',textContent:group});
@@ -247,7 +281,7 @@ function renderRateTable() {
   let visibleCount = 0;
   let selectedCount = 0;
 
-  (state.rates[state.provider] || []).forEach((rate) => {
+  rates.forEach((rate) => {
     if (state.provider==='ICBC' && rate.type==='percent') return;
     const row = createElement('div', { className: 'rate-row' });
     const title = createElement('div', { textContent: rate.label });
@@ -320,7 +354,7 @@ function renderRateTable() {
       : rate.type === 'per_hour'
         ? 'per hour'
         : rate.type === 'per_unit'
-          ? (rate.unitsPerHour ? 'per 15 min' : 'per unit')
+          ? (rate.service==='Storage per day' ? 'per day' : rate.unitsPerHour ? 'per 15 min' : 'per unit')
           : rate.type === 'percent'
             ? 'percent of subtotal'
             : 'flat';
@@ -336,7 +370,7 @@ function renderRateTable() {
       function updateDuration() {
         const qty=Number(qtyInput.value);
         detail.textContent=qty>0 ? (qty/units)+' hr · '+formatCurrency(rateSubtotal(state.provider,rate,qty,price))
-          : formatCurrency(price*units/2)+' / 30 min';
+          : formatCurrency(rateSubtotal(state.provider,rate,units/2,price))+' / 30 min';
       }
       controls.append(detail);
       updateDuration();
@@ -360,7 +394,7 @@ function renderRateTable() {
   if (visibleCount === 0) {
     const empty = createElement('div', { className: 'rate-row' });
     empty.style.gridTemplateColumns = '1fr';
-    empty.textContent = 'No rate lines match your filters. Clear the search or toggle to see all options.';
+    empty.textContent = state.provider==='RCMP' && !rates.length ? 'Select a vehicle class above.' : 'No rate lines match your filters. Clear the search or toggle to see all options.';
     container.appendChild(empty);
   }
 
@@ -372,6 +406,10 @@ function renderRateTable() {
 }
 
 function rateSubtotal(provider,rate,qty,amount) {
+  if (provider==='RCMP' && rate.type==='per_hour' && amount===rate.amount && Number.isInteger(qty*2)) {
+    const cents=Math.floor(qty)*Math.round(amount*100)+(qty%1 ? Math.round(rate.half*100) : 0);
+    return cents/100;
+  }
   // Calculate half hours in cents, including odd-cent hourly rates.
   return provider==='ICBC' && rate.type==='per_hour' ?
     Math.round(qty*Math.round(amount*100))/100 : roundCurrency(qty*amount);
@@ -1034,8 +1072,8 @@ function pendingShiftInvoice(j) {
   return j.shiftPending && completedCall(j) && !j.invoiceSent && !['Paid','Invoiced'].includes(j.invoiceStatus);
 }
 function shiftOnHold(job) {
-  // ICBC calls closed before the sheet was available have no priced draft yet.
-  return ratesPending(job) || (job.provider==='ICBC' && !job.revenue &&
+  // Calls closed before the sheet was available have no priced draft yet.
+  return ratesPending(job) || (['ICBC','RCMP'].includes(job.provider) && !job.revenue &&
     !calculateTotal(job.provider,job.draft || {}).lines.length);
 }
 function shiftRows(jobs) {
@@ -1272,6 +1310,12 @@ function billingConflicts(job,lines) {
   const rates=state.rates[job.provider] || [];
   const notes=[];
   const selected=rates.filter(rate=>draft[rate.key]?.include);
+  if (job.provider==='RCMP') {
+    if (draft.rcmpClass?.band===4 && selected.some(rate=>rate.service==='Storage per day'))
+      notes.push('Verify the motorcycle storage price against the original sheet.');
+    if (job.status==='Delivered' && !selected.some(rate=>rate.service==='Hook up'))
+      notes.push('No hook up charge selected. Confirm this is intentional.');
+  }
   if (job.provider==='ICBC') {
     const tow=draft.icbcTow;
     if (job.status==='Delivered' && !tow?.include) notes.push('No ICBC tow selected. Verify the distance and rate period.');

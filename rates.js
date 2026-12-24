@@ -20,8 +20,31 @@ function icbcTow(band,km) {
   return {key:'icbcTow',label:'Tow · Cat '+name+' · '+km+' km',amount:(start+(km-6)*step)/100,type:'flat'};
 }
 
+// RoadSafetyBC / ICBC impoundments, September 1, 2024.
+// Class, hookup and hourly rate, per km, printed half hour, storage per day, dollies.
+const rcmpBands=[
+  ['GVW ≤3,000 kg',110,3.32,55,38.18,true],
+  ['GVW 3,001–6,300 kg',116.16,4.16,58.08,49.63,true],
+  ['GVW 6,301–9,073 kg',184.21,4.70,92.11,76.36,false],
+  ['GVW 9,073+ kg',245.01,10.01,122.50,76.36,false],
+  ['Motorcycle',116.16,4.16,58.08,38.09,false],
+];
+
+function rcmpRates() {
+  return rcmpBands.flatMap(([name,hour,km,half,day,dollies],band)=>{
+    const rows=[['Hook up',hour],['Distance',km,'per_km']];
+    if (dollies) rows.push(['Dollies',40]);
+    for (const service of ['Standby','Recovery','Clean up','Load and secure'])
+      rows.push([service,hour,'per_hour']);
+    rows.push(['Storage per day',day,'per_unit']);
+    return sheet(rows).map(rate=>({...rate,band,half,service:rate.label,
+      key:band+'-'+rate.key,label:rate.label+' · '+name}));
+  });
+}
+
 function invoiceRates(provider,draft) {
   const rates=state.rates[provider] || [];
+  if (provider==='RCMP') return rates.filter(rate=>rate.band===draft?.rcmpClass?.band);
   if (provider!=='ICBC') return rates;
   const tow=icbcTow(draft?.icbcTow?.band,draft?.icbcTow?.km);
   return tow ? [tow,...rates] : rates;
@@ -44,7 +67,7 @@ function icbcExtras() {
 
 const defaultRates = {
   ICBC: icbcExtras(),
-  RCMP: [],
+  RCMP: rcmpRates(),
   "Jon's": [],
   // Schedule A, November 1 2026, PDF page 3
   BCAA: sheet([
@@ -181,6 +204,15 @@ function billingPlan(job,t=measure(job)) {
   if (job.status==='Historical') return {plan,notes:['Imported call · Verify the original rates and enter charges manually.']};
   if (provider==='ICBC') return {plan,notes:['Confirm the approved distance, category, time and any eligible fuel charges.']};
   if (mode==='manual') return {plan,notes:['Manual billing · Check time, base charge and distance.']};
+  if (provider==='RCMP') {
+    for (const rate of invoiceRates(provider,draft)) {
+      if (!['Standby','Recovery'].includes(rate.service)) continue;
+      const minutes=t[rate.service.toLowerCase()]/minute;
+      if (minutes%30) notes.push(rate.service+' · Partial half hour excluded. Review recorded time.');
+      propose(rate.key,Math.floor(minutes/30)/2,'Completed half hours from clock');
+    }
+    return {plan,notes};
+  }
   if (standard && (tow || job.status==='Completed')) {
     const key=rule[tow?0:1];
     const otherBase=manual.some(r=>r.key!==key && isBaseRate(provider,r));

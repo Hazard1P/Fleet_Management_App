@@ -597,6 +597,46 @@ test('RCMP and Jon’s queue behind active work and ahead of unfinished billing'
   assert.equal(run('preferredCall(jobs).id'),'1');
   assert.equal(run("working.status='Delivered';preferredCall(jobs).id"),'2');
   assert.equal(run("police.status='Completed';preferredCall(jobs).id"),'3');
-  assert.equal(run('[police,jon].every(ratesPending)'),true);
+  assert.equal(run('ratesPending(police)'),false);
+  assert.equal(run('ratesPending(jon)'),true);
   assert.match(run('pendingRateMessage(jon)'),/Jon's rates pending/);
+});
+
+test('RCMP impound sheet uses category-specific charges and printed half-hour prices',()=>{
+  const run=app();
+  run("const policeRates=band=>invoiceRates('RCMP',{rcmpClass:{band}})");
+  assert.equal(run("invoiceRates('RCMP',{}).length"),0);
+  const expected=[
+    [110,3.32,55,38.18,40],[116.16,4.16,58.08,49.63,40],
+    [184.21,4.70,92.11,76.36,0],[245.01,10.01,122.50,76.36,0],[116.16,4.16,58.08,38.09,0]
+  ];
+  expected.forEach(([hour,km,half,day,dollies],i)=>{
+    const rates=run('policeRates('+i+')');
+    const price=name=>rates.find(r=>r.service===name)?.amount || 0;
+    assert.equal(price('Hook up'),hour);
+    assert.equal(price('Distance'),km);
+    assert.equal(price('Storage per day'),day);
+    assert.equal(price('Dollies'),dollies);
+    for (const service of ['Standby','Recovery','Clean up','Load and secure']) {
+      const rate=rates.find(r=>r.service===service);
+      assert.equal(rate.amount,hour);
+      assert.equal(run('rateSubtotal')('RCMP',rate,0.5,hour),half);
+      assert.equal(run('rateSubtotal')('RCMP',rate,1.5,hour),Number((hour+half).toFixed(2)));
+    }
+  });
+});
+
+test('RCMP draft bills every kilometre, preserves manual time and isolates job class at shift review',()=>{
+  const run=app();
+  run(`const job={id:'001',provider:'RCMP',status:'Delivered',shiftPending:true,
+    events:[{phase:'Standby',at:0},{phase:'Recovery',at:31*minute},{phase:'Stop',at:91*minute}],
+    draft:{RCMP:{rcmpClass:{band:3},'3-Hook up':{include:true},'3-Distance':{include:true,qty:2},
+      '0-Dollies':{include:true},'3-Storage per day':{include:true,qty:1}}}};
+    refreshAutoCharges(job);`);
+  assert.equal(run("job.draft.RCMP['3-Standby'].qty"),0.5);
+  assert.equal(run("job.draft.RCMP['3-Recovery'].qty"),1);
+  assert.equal(run('shiftRows([job])[0].total'),708.90);
+  run("job.draft.RCMP['3-Standby']={include:true,qty:1};refreshAutoCharges(job)");
+  assert.equal(run('shiftRows([job])[0].total'),831.41);
+  assert.equal(run("shiftOnHold({...job,draft:{}})"),true);
 });
