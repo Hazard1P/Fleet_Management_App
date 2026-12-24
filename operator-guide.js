@@ -1,5 +1,15 @@
 // Public instructions shared by the instant guides and Gemini. Never include account data.
+const vehicleGuide = {
+  noStart:['Won’t start · clicks or silence','With the vehicle secured and safely parked, note whether the dash is dark, dim or bright. Rapid clicks can indicate low 12 V power. A single click can have several causes. Check for a key warning and confirm Park on an automatic. Avoid repeated attempts.'],
+  cranks:['Cranks but won’t start','If the engine turns over normally, check the fuel gauge and any security or key warning. Stop cranking. If you smell fuel, move away and call 911 from a safe place. Otherwise report the symptoms for diagnosis.'],
+  battery:['Dead battery or charging light','Dim lights may indicate a weak 12 V battery. A battery light that stays on with the engine running can indicate a charging fault. Arrange service. Never boost a damaged, leaking, swollen or frozen battery. Follow the manufacturer’s procedure for the exact model.'],
+  heat:['Overheating or steam','Stop safely and shut off the engine. Stay clear of steam. Keep the hood closed while steaming and never remove a hot coolant cap. Arrange a tow. If smoke or fire is possible, move away and call 911.'],
+  warning:['Warning lights or rough running','Note the exact symbol, colour, message and whether it flashes. For low oil pressure, brake or steering trouble, a flashing check engine light or severe shaking, stop safely, turn off the vehicle and arrange a tow. Check the owner’s manual for the symbol.'],
+  tire:['Flat tire or low tire pressure','From a safe position look for a flat, bulge or sidewall cut. Do not drive on a flat or damaged tire. For a pressure warning with no visible damage, check cold pressure against the door placard when safe. A normal appearance cannot rule out low pressure.'],
+  electric:['EV or hybrid won’t move','Look for READY and dashboard warnings. A quiet vehicle may be powered on. A charged traction battery does not rule out a weak 12 V battery. Never touch high-voltage parts or orange cables. For suspected battery damage, heat, hissing or smoke, move away and call 911.']
+};
 const operatorGuide = {
+  ...vehicleGuide,
   missing:['Find a missing call','Open My call and expand the call list. Check the signed-in Gmail account, then choose Check last 24 hours. Enter the call number and use Search Gmail for this call number if offered.'],
   change:['Dispatch changed my job','Tap Review on the alert. Check Call emails for the latest instructions. Reviewing a new call leaves the previous timer running. Confirm the change with dispatch before ending work on the original call.'],
   time:['Correct a call time','On Call, open Call history and time corrections. Check the affected interval and correct the times. Review Charges again before saving the invoice.'],

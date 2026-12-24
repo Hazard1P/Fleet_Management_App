@@ -999,3 +999,5 @@ body:has(#dispatchNotice:not([hidden])) { padding-bottom:calc(204px + env(safe-a
 }
 #helpChat strong { display:block; color:#83deda; font-size:13px; }
 #clearChat { background:transparent; color:#a4e5ff; border:1px solid #456380; min-height:44px; }
+#vehicleTips { width:100%; min-height:44px; margin-bottom:10px; background:#214561; color:#a4e5ff; }
+#operatorHelp #vehicleWarning { color:#ffda91; margin-bottom:12px; }

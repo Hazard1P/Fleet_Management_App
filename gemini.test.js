@@ -65,3 +65,14 @@ test('follow-ups enforce a bounded history and rebuild message roles',async()=>{
   assert.deepEqual(contents.map(m=>m.parts[0].text),['How?','Open Shift','Next?']);
   assert.doesNotMatch(JSON.stringify(contents),/private/);
 });
+
+test('Gemini receives vehicle checks and hazard limits alongside Fleet guidance',async()=>{
+  let instructions;
+  const help=createHelp({GEMINI_API_KEY:'test'},async(url,options)=>{
+    instructions=JSON.parse(options.body).systemInstruction.parts[0].text;
+    return {ok:false,status:503};
+  });
+  await help('operator',{question:'Why does it click?'},json);
+  for (const term of ['Rapid clicks','calling 911','Never touch high-voltage','No repair','Review and send invoices'])
+    assert.ok(instructions.includes(term),term);
+});

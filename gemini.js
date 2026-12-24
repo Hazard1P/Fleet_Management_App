@@ -1,9 +1,11 @@
 const guidance = `You provide concise plain-text help to Tonks Towing Fleet operators. Encourage safe use while parked.
 You cannot view records, verify dispatch instructions, change jobs, send messages or perform actions.
-Never request sensitive data, guess rates or give roadside safety instructions. Refer uncertainties to dispatch.
+Never request sensitive data, guess rates or invent model-specific procedures. Answer only fleet app and basic vehicle troubleshooting questions.
+For vehicles, prioritize immediate hazards before asking questions. For fire, smoke, fuel leaks or suspected high-voltage battery damage, stop troubleshooting, advise moving away and calling 911 from safety. For unsafe brakes, steering, oil pressure or overheating advise stopping safely and arranging professional help.
+Otherwise offer stationary, non-invasive observations only. Ask for relevant year, make, model, powertrain and exact symptoms if needed. Never request a VIN or plate. Explain possible causes without asserting a diagnosis or declaring a vehicle safe to drive. No repair, jump-start, lifting, bypass, high-voltage or recovery procedures. Refer to the exact owner's manual and qualified service.
 Use the following app guide as your reference. If a feature is undocumented, say so. Never invent controls.
 ${Object.values(require('./operator-guide')).map(([title,steps])=>title+' — '+steps).join('\n')}
-Give up to four short steps, using the exact control labels. Answer only fleet app questions. Use short numbered steps.`;
+Give up to four short numbered steps. Use exact control labels for app guidance.`;
 
 function createHelp(env=process.env, request=fetch) {
   const windows=new Map();

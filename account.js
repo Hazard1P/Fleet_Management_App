@@ -415,16 +415,18 @@ function wireOperatorTools() {
   dialog.innerHTML=`<div class="helpHead"><div><small>TONKS · OPERATOR GUIDE</small><h2 id="helpTitle">Gemini help</h2></div>
     <button type="button" aria-label="Close help">×</button></div>
     <section class="helpTopics"><h3></h3>
+      <button type="button" id="vehicleTips" aria-pressed="false">Vehicle troubleshooting</button>
+      <small id="vehicleWarning" hidden>Check only when safely parked. For smoke, fire, fuel leaks or suspected EV battery damage, move away and call 911 from safety.</small>
       <input type="search" aria-label="Search all guides" placeholder="Search all guides" autocomplete="off">
       <div></div></section>
     <div id="helpChat" role="log" aria-label="Recent conversation"></div>
     <button type="button" id="clearChat" hidden>Clear chat</button>
-    <form><label for="helpQuestion">Ask about the app</label>
+    <form><label for="helpQuestion">Ask about Fleet or a vehicle</label>
       <textarea id="helpQuestion" required maxlength="800" rows="2" placeholder="How do I check my standby time?" aria-describedby="helpPrivacy"></textarea>
       <small id="helpPrivacy">Google receives your question and up to three previous exchanges. Leave out personal, call and payment details.</small>
       <button>Ask Gemini</button></form>
     <div role="status" tabindex="-1" hidden></div>
-    <small>Use while parked. Verify AI advice against dispatch instructions and your rate sheet.</small>`;
+    <small>Use while parked. AI can make mistakes. Verify vehicle advice with the owner’s manual or a qualified technician.</small>`;
   document.body.append(dialog);
   const topics=dialog.querySelector('.helpTopics div');
   const answer=dialog.querySelector('[role=status]');
@@ -446,8 +448,18 @@ function wireOperatorTools() {
     chat.replaceChildren();
     answer.hidden=clear.hidden=true;
     answer.textContent=field.value='';
-    field.placeholder='How do I check my standby time?';
+    search.oninput();
     field.focus();
+  };
+  const vehicleTips=dialog.querySelector('#vehicleTips');
+  const warning=dialog.querySelector('#vehicleWarning');
+  vehicleTips.onclick=()=>{
+    warning.hidden=!warning.hidden;
+    vehicleTips.setAttribute('aria-pressed',String(!warning.hidden));
+    vehicleTips.textContent=warning.hidden?'Vehicle troubleshooting':'Back to app guides';
+    search.value='';
+    search.placeholder=warning.hidden?'Search all guides':'Search vehicle symptoms';
+    search.oninput();
   };
   let lastScreen;
   launch.onclick=()=>{
@@ -457,15 +469,18 @@ function wireOperatorTools() {
     if (screen!==lastScreen) {
       lastScreen=screen;
       const [name,...keys]=screens[screen] || screens.home;
-      dialog.querySelector('.helpTopics h3').textContent=name+' · Quick answers';
+
       search.value='';
       search.oninput=()=>{
         topics.replaceChildren();
         const query=search.value.trim().toLowerCase();
-        const matches=query ? Object.keys(operatorGuide).filter(key=>{
+        const vehicle=!warning.hidden;
+        dialog.querySelector('.helpTopics h3').textContent=vehicle?'Vehicle troubleshooting':name+' · Quick answers';
+        if (!history.length) field.placeholder=vehicle?'Example: 2019 Civic clicks but won’t start':'How do I check my standby time?';
+        const matches=query ? Object.keys(vehicle?vehicleGuide:operatorGuide).filter(key=>{
           const guide=operatorGuide[key].join(' ').toLowerCase();
           return query.split(/\s+/).every(term=>guide.includes(term));
-        }) : keys;
+        }) : vehicle ? Object.keys(vehicleGuide) : keys;
         if (!matches.length) topics.textContent='No guide found. Try another word or ask Gemini below.';
         for (const key of matches) {
           const [title,steps]=operatorGuide[key];
