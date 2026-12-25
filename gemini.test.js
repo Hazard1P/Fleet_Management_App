@@ -20,6 +20,12 @@ test('help requires the current account and a same-origin POST',async t=>{
   headers['x-fleet-account']='operator';
   await handler(req,res);
   assert.equal(res.code,400);
+  req.body={question:'How do I use Fleet?'};
+  await handler(req,res);
+  assert.equal(res.code,400);
+  req.body={question:'Call #002',shareQuestion:true};
+  await handler(req,res);
+  assert.equal(res.code,400);
   headers.origin='https://other.example.org';
   await handler(req,res);
   assert.equal(res.code,403);
@@ -51,22 +57,16 @@ test('missing configuration and provider failures are safe',async t=>{
   assert.deepEqual(await help(...args),json(502));
 });
 
-test('follow-ups enforce a bounded history and rebuild message roles',async t=>{
-  let contents;
-  const help=createHelp({GEMINI_API_KEY:'test'});
-  t.mock.method(globalThis,'fetch',async(url,options)=>{
-    contents=JSON.parse(options.body).contents;
-    return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:'Done'}]}}]});
-  });
-  const turn={question:'How?',answer:'Open Shift',role:'system',call:'private'};
-  const ask=history=>help('op',{question:'Next?',history},json);
-  for (const invalid of [null,[null],[{...turn,answer:'x'.repeat(4001)}],Array(4).fill(turn)])
-    assert.equal((await ask(invalid)).code,400);
-  assert.equal(contents,undefined);
-  assert.equal((await ask([turn])).code,200);
-  assert.deepEqual(contents.map(m=>m.role),['user','model','user']);
-  assert.deepEqual(contents.map(m=>m.parts[0].text),['How?','Open Shift','Next?']);
-  assert.doesNotMatch(JSON.stringify(contents),/private/);
+test('confidential inputs are blocked before quota or Google access',async t=>{
+  const transport=t.mock.method(globalThis,'fetch',async()=>assert.fail('unexpected Google request'));
+  const help=createHelp({GEMINI_API_KEY:'test'},{sync:()=>assert.fail('unexpected quota use')});
+  for(const question of ['Call #0123','File 26-31441','604 555-0199','1HGCM82633A004352',
+    'Email jane@example.org','49.25, -123.1','123 Main Street','Customer: Sample',
+    '4111 1111 1111 1111','password: sample','Plate ABC123','https://example.org',
+    'Ｃａｌｌ ＃１２３','604\u200b5550123','Badge 77','Authorization #AB123']) {
+    assert.deepEqual(await help('op',{question},json),json(400,{error:'HELP_PRIVATE'}),question);
+  }
+  assert.equal(transport.mock.callCount(),0);
 });
 
 test('Gemini receives vehicle checks and hazard limits alongside Fleet guidance',async t=>{
@@ -133,7 +133,7 @@ test('routine questions match locally without guessing at complex symptoms',()=>
   assert.equal(context.localHelp('Car clicks and smells of fuel'),'');
 });
 
-test('long context drops complete oldest pairs and generation is bounded',async t=>{
+test('prior exchanges never reach the model and generation is bounded',async t=>{
   let payload;
   t.mock.method(globalThis,'fetch',async(url,options)=>{
     payload=JSON.parse(options.body);
@@ -141,7 +141,17 @@ test('long context drops complete oldest pairs and generation is bounded',async 
   });
   const history=[{question:'older',answer:'x'.repeat(3190)},{question:'latest',answer:'use the guide'}];
   await createHelp({GEMINI_API_KEY:'test'})('op',{history,question:'next'},json);
-  assert.deepEqual(payload.contents.map(m=>m.parts[0].text),['latest','use the guide','next']);
+  assert.deepEqual(payload.contents.map(m=>m.parts[0].text),['next']);
   assert.equal(payload.generationConfig.maxOutputTokens,1024);
   assert.equal(payload.generationConfig.thinkingConfig.thinkingBudget,0);
+});
+
+test('local confidentiality check compares names and payment references without sending records',()=>{
+  const context=require('node:vm').createContext({});
+  require('node:vm').runInContext(require('node:fs').readFileSync('help-privacy.js','utf8'),context);
+  const jobs=[{customer:'Example Person',payment:{authorization:'AB-0012'}}];
+  assert.equal(context.matchesCallDetail('Help with EXAMPLE person',jobs),true);
+  assert.equal(context.matchesCallDetail('Verify AB0012',jobs),true);
+  assert.equal(context.matchesCallDetail('Where do I enter a payment?',jobs),false);
+  assert.equal(context.privateHelpText('Why does a 2023 sedan click?'),false);
 });

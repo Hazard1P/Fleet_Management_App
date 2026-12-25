@@ -14,7 +14,7 @@ function assetPath(name) {
   return join(__dirname,name==='barcode.js' ? barcodeBundle : name);
 }
 const assets = new Set(['timeclock.js','statistics.html','statistics.js','statistics.css','calendar.js','schedule.js','barcode.js','vin.js','roadside.svg','home.js','home.css','app.webmanifest','install.js','sw.js','offline.html','icon-192.png','icon-512.png','icon-180.png','index.html','office.html','operations.html','dispatch.html','styles.css',
-  'conversation.js','call-mail.js','dispatch-mail.js','photos.js','main.js','rates.js','calls.js','record.js','gmail.js','operator-guide.js','account.js','history.js']);
+  'conversation.js','call-mail.js','dispatch-mail.js','photos.js','main.js','rates.js','calls.js','record.js','gmail.js','operator-guide.js','help-privacy.js','account.js','history.js']);
 
 function sqliteStore(database, protection = require('./protection').recordProtection(
   database===':memory:' ? randomBytes(32).toString('hex') : process.env.FLEET_DATA_KEY
@@ -194,7 +194,11 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
       // A tab opened under a previous account must never write into a new session.
       if (req.headers['x-fleet-account'] !== owner) return json(401);
       if (path==='/api/push' && post) return await push.request(owner,token,body,json);
-      if (path==='/api/help') return post ? await help(owner,body,json) : json(405);
+      if (path==='/api/help') {
+        if (!post) return json(405);
+        if (body?.shareQuestion!==true) return json(400,{error:'HELP_CONSENT'});
+        return await help(owner,body,json);
+      }
       if (path==='/api/timeclock') return await require('./timeclock').clockRequest(store,owner,post?body:null,json);
       if (path==='/api/schedule') {
         // Reuse encrypted, versioned storage under a separate server-only namespace.

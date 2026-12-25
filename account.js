@@ -10,6 +10,7 @@ function accountStatus(text) {
 }
 
 function lockWorkspace() {
+  account.clearHelp?.();
   // Keep unsaved work in memory but conceal it until the same operator returns.
   document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
   document.body.inert=true;
@@ -476,14 +477,14 @@ function wireOperatorTools() {
       <details id="callReview" hidden><summary></summary><div></div></details>
       <details id="helpGuides"><summary>App and vehicle guides</summary>
         <p id="vehicleWarning">Check only when safely parked. For smoke, fire, fuel leaks or suspected EV battery damage, move away and call 911 from safety.</p>
-        <input type="search" placeholder="Search guides" aria-label="Search guides" autocomplete="off"><div></div>
+        <input type="search" autocomplete="off" spellcheck="false" placeholder="Search guides" aria-label="Search guides" autocomplete="off"><div></div>
       </details>
       <div id="helpChat" role="log" aria-label="Recent conversation"></div>
       <div id="helpState" role="status" hidden></div>
     </div>
-    <form><div class="helpEntry"><textarea id="helpQuestion" aria-label="Ask Gemini" aria-describedby="helpPrivacy" rows="1" maxlength="800" required></textarea>
+    <form><div class="helpEntry"><textarea id="helpQuestion" autocomplete="off" spellcheck="false" aria-label="Ask Gemini" aria-describedby="helpPrivacy" rows="1" maxlength="800" required></textarea>
       <button aria-label="Send question">↑</button></div>
-      <small id="helpPrivacy">Routine answers stay local. Google receives other questions, the screen name and up to 3 prior AI exchanges. Omit private details. Verify AI advice.</small>
+      <small id="helpPrivacy">Guides stay local. Confirm before sharing a question with Google. Leave out private details. Closing clears chat.</small>
     </form>`;
   document.body.append(dialog);
   const find=selector=>dialog.querySelector(selector);
@@ -542,13 +543,13 @@ function wireOperatorTools() {
     }
   }
   review.ontoggle=()=>{ if (review.open) refreshReview(); };
-  const history=[];
+  let generation=0;
   let pending=false;
   function compose() {
     field.style.height='auto';
     field.style.height=Math.min(100,field.scrollHeight+2)+'px';
     send.disabled=pending || !field.value.trim();
-    field.placeholder=history.length?'Ask a follow-up…':'Ask Gemini…';
+    field.placeholder='Ask about Fleet or a vehicle…';
   }
   function renderGuides() {
     const list=find('#helpGuides div');
@@ -592,6 +593,7 @@ function wireOperatorTools() {
     dialog.style.setProperty('--visibleTop',viewport.offsetTop+'px');
   }
   dialog.onclose=()=>{
+    account.clearHelp();
     viewport?.removeEventListener('resize',fitKeyboard);
     viewport?.removeEventListener('scroll',fitKeyboard);
   };
@@ -607,14 +609,21 @@ function wireOperatorTools() {
     body.scrollTop=pending || !status.hidden ? body.scrollHeight : chat.lastElementChild?.lastElementChild.offsetTop-12 || 0;
   };
   find('#closeHelp').onclick=()=>dialog.close();
-  clear.onclick=()=>{
-    history.length=0;
+  window.addEventListener('pagehide',()=>account.clearHelp());
+  account.clearHelp=()=>{
+    generation++;
+    pending=clear.disabled=field.readOnly=false;
+    search.value=escalation='';
+    review.open=false;
+    reviewList.replaceChildren();
+    reviewTitle.textContent='';
+    guides.querySelector('div').replaceChildren();
     chat.replaceChildren();
     field.value=status.textContent='';
     clear.hidden=true;
     refreshChat();
-    field.focus();
   };
+  clear.onclick=()=>{account.clearHelp();refreshReview();field.focus();};
   field.oninput=compose;
   field.onkeydown=e=>{
     if (e.key==='Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) {
@@ -653,6 +662,20 @@ function wireOperatorTools() {
     }
     let local=!forceAI && localHelp(question);
     const syncQuestion=local===operatorGuide.sync[1];
+    const requestScreen=screen();
+    const requestGeneration=generation;
+    const privateWarning='Nothing sent. Remove names, contact details, locations, identifiers and payment or login information.';
+    if (!local) {
+      if (privateHelpText(question) || matchesCallDetail(question,state.jobs)) {
+        status.textContent=privateWarning;
+        status.hidden=false;
+        body.scrollTop=body.scrollHeight;
+        field.focus();
+        return;
+      }
+      if (!confirm(['Share this question with Google Gemini?',question,
+        'Screen · '+requestScreen,'No prior chat or call records are included. Remove any confidential details before sending.'].join('\n\n'))) return;
+    }
     pending=clear.disabled=field.readOnly=true;
     field.blur();
     field.value='';
@@ -667,10 +690,9 @@ function wireOperatorTools() {
         await account.refreshMailbox?.();
         local=syncReport(account, navigator.onLine, pendingCalls().length)+'\n\n'+local;
       }
-      const {answer}=local ? {answer:local} : await api('help',{question,history,screen:screen()});
+      const {answer}=local ? {answer:local} : await api('help',{question,shareQuestion:true,screen:requestScreen});
+      if (generation!==requestGeneration || !dialog.open) return;
       if (typeof answer!=='string' || !answer.trim()) throw Error('Empty reply');
-      if (!local) history.push({question,answer:answer.slice(0,4000)});
-      if (history.length>3) history.shift();
       if (chat.childElementCount>6) chat.firstElementChild.remove();
       const reply=document.createElement('p');
       const name=document.createElement('strong');
@@ -702,15 +724,17 @@ function wireOperatorTools() {
         launch.setAttribute('aria-label','Gemini help · New reply');
       }
     } catch (error) {
+      if (generation!==requestGeneration || !dialog.open) return;
       turn.remove();
       field.value=question;
-      status.textContent=error.reason==='HELP_CONFIG'?'Gemini needs a server API key. App and vehicle guides are available.':
+      status.textContent=error.reason==='HELP_PRIVATE'?privateWarning:error.reason==='HELP_CONFIG'?'Gemini needs a server API key. App and vehicle guides are available.':
         error.reason==='HELP_DAILY'?'Daily AI limit reached. App guides and call review are still available.':
         error.status===429?'Request limit reached. Try again in a minute.':
         'No reply. Check your connection and sign-in, then resend your question.';
       const topic={photos:'photos',billing:'charges',invoice:'invoice',shift:'shift',call:'service',history:'history',messages:'messages',statistics:'revenue',home:'sync'}[screen()];
       if (topic) status.textContent+='\n'+operatorGuide[topic][1];
     } finally {
+      if (generation!==requestGeneration) return;
       pending=clear.disabled=field.readOnly=false;
       refreshChat();
       if (!status.hidden) body.scrollTop=body.scrollHeight;

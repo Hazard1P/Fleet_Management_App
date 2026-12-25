@@ -1,3 +1,4 @@
+const {privateHelpText}=require('./help-privacy');
 const guidance = `You provide concise plain-text help to Tonks Towing Fleet operators. Encourage safe use while parked.
 You cannot view records, verify dispatch instructions, change jobs, send messages or perform actions.
 Never request sensitive data, guess rates or invent model-specific procedures. Answer only fleet app and basic vehicle troubleshooting questions.
@@ -33,17 +34,9 @@ function createHelp(env=process.env,store) {
   return async (owner,body,json)=>{
     const question=typeof body?.question==='string' ? body.question.trim() : '';
     if (!question || question.length>800) return json(400);
-    const history=body.history===undefined ? [] : body.history;
-    if (!Array.isArray(history) || history.length>3) return json(400);
-    const contents=[];
-    for (const turn of history) {
-      if (typeof turn?.question!=='string' || !turn.question.trim() || turn.question.length>800 ||
-          typeof turn.answer!=='string' || !turn.answer.trim() || turn.answer.length>4000) return json(400);
-      contents.push({role:'user',parts:[{text:turn.question}]},{role:'model',parts:[{text:turn.answer}]});
-    }
-    // Keep the newest complete exchanges within the context budget.
-    while (contents.length && contents.reduce((n,m)=>n+m.parts[0].text.length,0)>3200) contents.splice(0,2);
-    contents.push({role:'user',parts:[{text:question}]});
+    if (privateHelpText(question)) return json(400,{error:'HELP_PRIVATE'});
+    // Never forward client-supplied history, records or account identifiers.
+    const contents=[{role:'user',parts:[{text:question}]}];
     const limit=Number(env.GEMINI_DAILY_LIMIT ?? 100);
     if (!Number.isSafeInteger(limit) || limit<0) return json(503,{error:'HELP_CONFIG'});
     if (!limit) return json(429,{error:'HELP_DAILY'});
