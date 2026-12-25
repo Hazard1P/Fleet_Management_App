@@ -58,6 +58,17 @@ async function testSync(t,store) {
   write.changes[0].call.customer='change';
   assert.equal((await request('calls',otherDevice,aliceId,write)).status,409);
   assert.equal((await (await request('calls?since=1',alice)).json()).changes.length,0);
+  const pin={lat:49.25,lng:-123.1,address:'Main',coordinateOnly:false,messageId:'source',received:100};
+  const mapped={id:'001',provider:'Sykes',location:'Main',destination:'Shop',mailIds:['source'],
+    pins:{location:pin,destination:{...pin,address:'Shop',messageId:'other'}}};
+  const save=await request('calls',alice,aliceId,{changes:[{version:1,call:mapped}]});
+  assert.equal(save.status,200);
+  const synced=await (await request('calls?since=1',otherDevice)).json();
+  assert.deepEqual(synced.changes[0].call.pins,{location:pin});
+  assert.equal((await (await request('calls',bob,'bob')).json()).changes.length,0);
+  mapped.location='Corrected';
+  const corrected=await request('calls?since=2',otherDevice,aliceId,{changes:[{version:2,call:mapped}]});
+  assert.equal((await corrected.json()).changes[0].call.pins,undefined);
   await request('logout',alice,aliceId,{});
   assert.equal((await request('calls',alice)).status,401);
   assert.equal((await fetch(url+'/data/fleet.sqlite')).status,404);
@@ -218,4 +229,12 @@ test('schedule import keeps unlisted dates, notes and open ends across midnight'
   assert.equal(shiftEnd(result[3]),null);
   assert.throws(()=>updateSchedule([],{days:[...days,days[0]]}));
   assert.throws(()=>updateSchedule([],{days:[days[0],{date:'2026-12-31',start:'02:00',end:null}]}));
+});
+
+test('backend drops invalid map coordinates without dropping the call',()=>{
+  const {validateMapPins}=require('./map-pins');
+  for(const [lat,lng,address] of [[91,0,'Main'],[0,-181,'Main'],[0,0,'Main'],['49',-123,'Main'],[49,-123,'50,-124']]) {
+    const call={id:'42',location:address,messageId:'mail',pins:{location:{lat,lng,address,messageId:'mail',received:1}}};
+    assert.deepEqual(validateMapPins(call),{id:'42',location:address,messageId:'mail'});
+  }
 });

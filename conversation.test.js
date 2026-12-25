@@ -133,7 +133,14 @@ if (process.env.TEST_POSTGRES_SOCKET) test('scheduled mail enriches an encrypted
   await store.sync(owner,0,[{version:0,call:temp}]);
   await boxes.connect({owner,email:"driver@example.org"},"grant");
   const pending=(await boxes.claim()).find(r=>r.owner===owner);
-  await boxes.finish(pending,boxes.credentials(pending),2100,[later]);
+  const route=mail('map','ICBC Call #0031::Pickup at Main::GPS: 49,-123::Tow to - Shop::Drop-off GPS: 50,-124',2000,{from:dispatch});
+  route.threadId='separate-call';
+  await boxes.finish(pending,boxes.credentials(pending),2100,[later,dispatchSource(route,'map')]);
+  const mapped=await boxes.call(owner,"0031");
+  assert.equal(mapped.pins.location.lat,49);
+  assert.equal(mapped.pins.destination.lng,-124);
+  assert.equal(mapped.pins.destination.messageId,"map");
+  assert.equal(await boxes.call(randomUUID(),"0031"),null);
   assert.equal((await boxes.call(owner,temp.id)).dispatchNumber,"00045");
   assert.equal(await boxes.call(owner,"00045"),null);
 });

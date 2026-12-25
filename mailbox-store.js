@@ -1,3 +1,4 @@
+const {validateMapPins}=require('./map-pins');
 const {reconcileMail} = require('./history');
 function mailboxes(pool, protection) {
   const seal = (owner,data) => protection.seal(JSON.stringify(data),['gmail',owner]);
@@ -58,7 +59,7 @@ function mailboxes(pool, protection) {
           const ids=[...new Set(messages.flatMap(message=>[message.data.id,message.changedId].filter(Boolean)))];
           const {rows}=await db.query('SELECT id,version,body FROM fleet_private.calls WHERE owner=$1 AND (id=ANY($2::text[]) OR id LIKE $3)',[owner,ids,'TEMP-%']);
           const {created,updated:revisions}=reconcileMail(messages,rows.map(record=>decode(owner,record)));
-          imported=[...created,...revisions];
+          imported=[...created,...revisions].map(validateMapPins);
           for (const call of imported) {
             version++;
             const body = protection.seal(JSON.stringify(call),['call',owner,call.id,version]);

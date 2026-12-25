@@ -130,6 +130,8 @@ async function syncBatch() {
       const text = JSON.stringify(call);
       const previous = account.base.get(call.id)?.text;
       const here = JSON.stringify(current.get(call.id));
+      // Accept server pin cleanup without overwriting edits made during the request.
+      if (sent.has(call.id) && here===sent.get(call.id) && here!==text) remote.push({call,version});
       // Preserve edits typed while saving. A competing edit will get a 409 on the next write.
       if (!sent.has(call.id) && here !== text) {
         if (here !== previous) continue;

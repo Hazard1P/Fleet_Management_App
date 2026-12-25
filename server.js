@@ -1,3 +1,4 @@
+const {validateMapPins}=require('./map-pins');
 const http = require('node:http');
 const { randomBytes, createHash } = require('node:crypto');
 const { readFileSync, mkdirSync, existsSync } = require('node:fs');
@@ -219,8 +220,10 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
       if (!Array.isArray(changes) || changes.length > 50 || changes.some(item =>
         typeof item?.call?.id !== 'string' || !item.call.id.trim() || typeof item.call.provider !== 'string' ||
         !Number.isSafeInteger(item.version))) return json(400);
+      for (const {call} of changes) validateMapPins(call);
       const result = await store.sync(owner,since,changes);
       if (result.conflict) return json(409,{id:result.conflict});
+      for (const {call} of result.changes) validateMapPins(call);
       if (changes.length) await push.notify(owner,changes.map(item=>item.call));
       return json(200,result);
     } catch (error) {

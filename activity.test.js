@@ -91,3 +91,19 @@ test('assistant separates scheduled Gmail, in-app imports and call save failures
   assert.match(report,/In-app scan · Gmail checked/);
   assert.match(run('syncReport({},true,2)'),/2 pending/);
 });
+
+test('server map cleanup settles without a save loop or replacing newer edits',async()=>{
+  const {context,run}=workspace();
+  run("state.jobs.push({id:'42',draft:{},pins:{location:{lat:100}}});replaceCalls=rows=>state.jobs=rows.map(r=>r.call)");
+  context.fetch=async()=>Response.json({revision:1,changes:[{version:1,call:{id:'42',draft:{}}}]});
+  await run('syncCalls()');
+  assert.equal(run('pendingCalls().length'),0);
+  assert.equal(run('state.jobs[0].pins'),undefined);
+  run("state.jobs[0].location='Main';queueSync=()=>{}");
+  context.fetch=async()=>{
+    run("state.jobs[0].location='New address'");
+    return Response.json({revision:2,changes:[{version:2,call:{id:'42',draft:{},location:'Main'}}]});
+  };
+  await run('syncCalls()');
+  assert.equal(run('pendingCalls()[0].call.location'),'New address');
+});
