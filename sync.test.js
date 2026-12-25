@@ -251,6 +251,11 @@ test('landing page legal notices are public and independent of Google sign-in',a
     assert.equal(response.status,200);
     const html=await response.text();
     assert.match(html,/Central Synaptic Intelligence Systems/);
+    assert.ok(html.includes('href="mailto:brainandbodyai@gmail.com"'));
+    if (path==='/terms.html') {
+      assert.ok(html.includes('id="billing"'));
+      assert.ok(html.includes('id="damage"'));
+    }
     assert.match(html,/Tonk's Fleet App/);
     assert.doesNotMatch(html,/<script/i);
   }
