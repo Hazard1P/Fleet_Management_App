@@ -245,7 +245,7 @@ test('landing page legal notices are public and independent of Google sign-in',a
   t.after(()=>server.close());
   const url='http://127.0.0.1:'+server.address().port;
   const home=await (await fetch(url)).text();
-  for (const path of ['/privacy.html','/terms.html']) {
+  for (const path of ['/privacy.html','/terms.html','/eula.html']) {
     assert.ok(home.split('<main hidden>')[0].includes('href="'+path+'"'));
     const response=await fetch(url+path);
     assert.equal(response.status,200);
