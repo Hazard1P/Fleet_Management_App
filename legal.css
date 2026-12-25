@@ -14,3 +14,6 @@ p,li { margin:.6rem 0; }
 ul { padding-left:1.3rem; }
 footer { border-top:1px solid #34516a; margin-top:2rem; padding-top:1rem; }
 @media print { :root, h1,h2,header p,strong,a { background:white; color:black; } nav,footer {display:none} h2 { break-after:avoid; } }
+.disclaimer { border-inline-start:3px solid #ffcb79; padding:.75rem 1rem; background:#102638; margin:1.25rem 0; }
+.disclaimer p { margin:.25rem 0 0; }
+@media print { .disclaimer { background:white; } }
