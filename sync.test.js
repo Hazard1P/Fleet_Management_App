@@ -238,3 +238,21 @@ test('backend drops invalid map coordinates without dropping the call',()=>{
     assert.deepEqual(validateMapPins(call),{id:'42',location:address,messageId:'mail'});
   }
 });
+
+test('landing page legal notices are public and independent of Google sign-in',async t=>{
+  const server=createApp({origin:'http://localhost:8000',database:':memory:',clientId:'test'});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  const url='http://127.0.0.1:'+server.address().port;
+  const home=await (await fetch(url)).text();
+  for (const path of ['/privacy.html','/terms.html']) {
+    assert.ok(home.split('<main hidden>')[0].includes('href="'+path+'"'));
+    const response=await fetch(url+path);
+    assert.equal(response.status,200);
+    const html=await response.text();
+    assert.match(html,/Central Synaptic Intelligence Systems/);
+    assert.match(html,/Tonk's Fleet App/);
+    assert.doesNotMatch(html,/<script/i);
+  }
+  assert.equal((await fetch(url+'/legal.css')).status,200);
+});
