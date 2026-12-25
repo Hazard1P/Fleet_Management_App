@@ -22,7 +22,8 @@ function parseDispatch(raw,subject='',dispatchMessageId='') {
   const subjectPair=subjectHeading.match(/^(\d+)\s+(\d+)\s+(.+)$/);
   const subjectId=subjectHeading.match(singleHeader)?.[1] ||
     (subjectPair && (police.test(subjectPair[3]) || icbc.test(subjectPair[3])) ? subjectPair[2] : undefined);
-  const single=heading.match(singleHeader);
+  // Some agency feeds repeat the provider in the service-code column.
+  const single=heading.replace(/\b(RCMP|ICBC)\s+\1(?=\s*[\]>]*$)/i,'$1').match(singleHeader);
   const pickup = /^(?:pick[ -]?up(?:\s+(?:at|location|address)\b|(?=\s*[:-]))|(?:scene )?location(?=\s*[:-]))\s*[:-]?\s*/i;
   // Unit and street numbers can resemble a second dispatch header.
   if (text.split(/::+/).filter(field=>pickup.test(field.trim())).length>1 ||
@@ -56,6 +57,10 @@ function parseDispatch(raw,subject='',dispatchMessageId='') {
     (structured || agencyNotice || /\b(?:new (?:call|dispatch)|tow request|dispatch(?:ed)? call|call\s*(?:number|no\.?|#|id)\s*[:#-]?\s*\d+)\b/i.test(subject+' '+heading));
   const labelled=(provider || dispatch) ? [...(subject+'::'+text).matchAll(/\bcall\s*(?:number|no\.?|#|id)\s*[:#-]?\s*(\d{1,24})(?![\w-])/gi)].map(m=>m[1]) : [];
   if (subjectId) labelled.push(subjectId);
+  // DD subjects identify sparse single-number dispatches. In a two-number
+  // header the first number can be a dispatch reference, not the job ID.
+  const dd=subject.trim().match(/^DD_(\d{1,24})$/i);
+  if (dd && !header && structured && (provider || dispatch)) labelled.push(dd[1]);
   const dispatchId=header?.[2] || single?.[1];
   if (new Set(labelled).size>1 || (dispatchId && labelled.length && labelled[0]!==dispatchId))
     throw Error('Conflicting call numbers.');
@@ -78,6 +83,8 @@ function parseDispatch(raw,subject='',dispatchMessageId='') {
     pins[key]={...point,address:stops[key],coordinateOnly};
   }
   const refs={};
+  const rfid=fields.map(field=>field.match(/^RFID\s*[:#-]?\s*(\d{1,24})$/i)).find(Boolean);
+  if (rfid) refs.rfid=rfid[1];
   const bareFile=i>=0 && provider==='RCMP' && /^\d{2,4}-\d{1,12}$/.test(fields[i+1]);
   if (bareFile) refs.fileNumber=fields[i+1];
   const caseLabel=/^(?:officer\s+)?(badge|file)\s*(?:number|no\.?)?\s*[:#-]*\s*([a-z0-9][a-z0-9./_-]{0,63})[\]>]*$/i;
@@ -91,7 +98,7 @@ function parseDispatch(raw,subject='',dispatchMessageId='') {
     ...refs,
     id, reference: header ? header[1] + ' ' + header[3] : single?.[0] || provider, provider: provider || 'Unassigned',
     customer: get(/^RO Info:\s*/i), phone: get(/^PHONE#?\s*:?\s*/i),
-    vehicle, vin, ...stops,...(Object.keys(pins).length?{pins}:{}), access: i<0 || geoLabel.test(fields[i+1]) || bareFile || caseLabel.test(fields[i+1]) || /^(?:Tow to|Bill to|destination|drop[ -]?off)/i.test(fields[i+1]) ? '' : fields[i+1] || '',
+    vehicle, vin, ...stops,...(Object.keys(pins).length?{pins}:{}), access: i<0 || geoLabel.test(fields[i+1]) || fields[i+1]===rfid?.[0] || bareFile || caseLabel.test(fields[i+1]) || /^(?:Tow to|Bill to|destination|drop[ -]?off)/i.test(fields[i+1]) ? '' : fields[i+1] || '',
     billTo,
   };
 }

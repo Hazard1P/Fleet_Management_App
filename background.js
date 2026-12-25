@@ -82,9 +82,9 @@ async function poll(config,row) {
     const until = grant.until || Math.floor(Date.now()/1000);
     // Recheck delayed or newly indexed dispatches twice daily, including after upgrades.
     // Keep a fixed lower bound for every page of that replay.
-    if (!grant.page && (!grant.partialDispatchScan || until >= (grant.nextRecovery || 0))) {
+    if (!grant.page && (!grant.ddDispatchScan || until >= (grant.nextRecovery || 0))) {
       grant.agencyAfter=Math.min(Number(row.checkpoint),until-86400);
-      grant.partialDispatchScan=true;
+      grant.ddDispatchScan=true;
       grant.nextRecovery=until+12*3600;
     }
     const params = new URLSearchParams({maxResults:'20',

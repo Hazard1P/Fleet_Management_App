@@ -1,6 +1,6 @@
 // Persist parsed fields and Gmail references only. Message text stays in Gmail.
 const mailFields = {
-  badgeNumber:'Badge #', fileNumber:'File #',
+  rfid:'RFID', badgeNumber:'Badge #', fileNumber:'File #',
   customer:'Customer', phone:'Phone', location:'Pickup', access:'Access / parking',
   destination:'Tow destination', vehicle:'Vehicle', vin:'VIN', billTo:'Bill to', reference:'Reference',
 };
@@ -401,7 +401,7 @@ function wireHistory() {
 // after the account has acknowledged its drafts, so an interrupted save retries.
 function scanOnOpen(panel) {
   const key = 'gmailHistoryV2:' + account.user.owner;
-  const providerScanKey='providerScanV6:'+account.user.owner;
+  const providerScanKey='providerScanV7:'+account.user.owner;
   const status = document.createElement('small');
   status.setAttribute('role','status');
   const rescan=createElement('button',{className:'secondary',textContent:'Rescan all Gmail history',hidden:true});

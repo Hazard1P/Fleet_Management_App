@@ -432,3 +432,24 @@ test('a revised GPS-only stop moves the displayed coordinate and pin together',(
   assert.equal(updated.pins.location.address,updated.location);
   assert.deepEqual(reconcileMail([first],[updated],2300).updated,[]);
 });
+
+test('DD agency dispatch imports once despite repeated RCMP, empty fields and a sent confirmation',()=>{
+  const body='123456     RCMP    RCMP:: 0 :::RO Info::PHONE# ::Vehicle Info: / / / / ::Pickup at HWY 91 E/B ON RAMP KNIGHT STRICHMOND::RFID 00123456::Tow to - ::Bill to -';
+  const options={subject:'DD_123456',from:'dd@example.org'};
+  const item=dispatchSource(mail('dd',body,1000,options),'dd');
+  const result=reconcileMail([item],[],1100);
+  const [call]=result.created;
+  assert.equal(call.id,'123456');
+  assert.equal(call.provider,'RCMP');
+  assert.equal(call.location,'HWY 91 E/B ON RAMP KNIGHT STRICHMOND');
+  assert.equal(call.rfid,'00123456');
+  assert.equal(call.originalFrom,options.from);
+  assert.equal(call.status,'Received');
+  for (const key of ['fileNumber','access','vehicle','destination','customer','phone']) assert.ok(!call[key]);
+  assert.deepEqual(reconcileMail([item],[call],1200),{created:[],updated:[]});
+  assert.equal(dispatchSource(mail('sent','Confirmed!',1200,{...options,labels:['SENT']}),'sent'),null);
+  assert.equal(dispatchSource(mail('other','Thanks',1200,options),'other'),null);
+  assert.equal(dispatchSource(mail('bad',body,1200,{...options,subject:'DD_999999'}),'bad'),null);
+  const sparse=dispatchSource(mail('sparse','RCMP::Pickup at Main',1000,options),'sparse');
+  assert.equal(sparse.data.id,'123456');
+});

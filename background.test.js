@@ -204,7 +204,7 @@ test('closed app backfills old mail across runs while live imports continue',asy
 
 test('scheduled agency replay recovers missed ICBC and RCMP dispatches and resumes live checks',async t=>{
   const now=Date.now(),checkpoint=Math.floor(now/1000)-120,queries=[],calls=[],alerts=[];
-  let grant={...user,historyDone:true};
+  let grant={...user,historyDone:true,partialDispatchScan:true,nextRecovery:checkpoint+3600};
   const boxes={credentials:()=>grant,fail:async()=>assert.fail('unexpected failure'),
     finish:async(_,next,stamp,items)=>{
       grant=next;
@@ -218,7 +218,7 @@ test('scheduled agency replay recovers missed ICBC and RCMP dispatches and resum
       queries.push(new URL(url).searchParams.get('q'));
       return Response.json({messages:[{id:'rc'},{id:'ic'}]});
     }
-    const body=url.includes('/rc?')?'174036 RCMP RC::Pickup at Main::26-31441':'174037 ICBC::Pickup at Road';
+    const body=url.includes('/rc?')?'174036 RCMP RCMP::Pickup at Main::26-31441':'174037 ICBC::Pickup at Road';
     return Response.json({internalDate:now-600000,payload:{mimeType:'text/plain',body:{data:Buffer.from(body).toString('base64url')}}});
   });
   for(let i=0;i<2;i++) await poll({boxes,allowed:[user.email],notify:async(_,items)=>alerts.push(...items)},{owner:user.owner,checkpoint});
