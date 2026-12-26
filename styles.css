@@ -1273,3 +1273,8 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
   #billing .hour-controls button { padding:8px 2px; margin:0; }
   #billing #rateGroups button { flex:auto; min-height:44px; padding:8px; }
 }
+
+.statement-body { display:grid; gap:10px; padding:14px; border-radius:12px; background:#0b1929; font-variant-numeric:tabular-nums; }
+.statement-body div { padding-top:8px; border-top:1px solid #294156; }
+.statement-body small { display:block; color:#b8d6e7; line-height:1.5; }
+.statement-body strong:last-child { color:#ffcb73; }

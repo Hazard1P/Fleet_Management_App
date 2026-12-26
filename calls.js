@@ -672,6 +672,8 @@ function serviceEstimate(job,t,phase) {
   const selected=rates.filter(r=>draft[r.key]?.include);
   if (selected.length>1) return prefix+'Check multiple '+label.toLowerCase()+' charges.';
   let rate=selected[0] || (rates.length===1 ? rates[0] : null);
+  if (!rate && schedule==='ICBC')
+    rate=rates.find(r=>r.label==='Cat '+icbcTimeCategory(draft)+' · '+phase);
   if (!rate && schedule==='AXA' && billingMode(job)==='standard')
     rate=rates.find(r=>r.timer==='standby');
   if (schedule==='RCMP' && !rate) return prefix+'Choose GVW or motorcycle in Charges.';
@@ -689,7 +691,7 @@ function serviceEstimate(job,t,phase) {
     parts.push('Included scene time left '+elapsed(15*minute-t.scene));
   else if (hourly && job.events?.at(-1)?.phase===phase)
     parts.push('Next block in '+elapsed(30*minute-Math.round(raw*60*minute)%(30*minute)));
-  if (billingMode(job)==='manual' || schedule==='ICBC' || (draft[rate.key] && !draft[rate.key].automatic))
+  if (billingMode(job)==='manual' || (draft[rate.key] && !draft[rate.key].automatic))
     parts.push('Verify manual charge');
   return prefix+parts.join(' · ');
 }

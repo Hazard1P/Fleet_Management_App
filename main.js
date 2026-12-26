@@ -97,7 +97,7 @@ function setSelection(provider, key, update) {
   const current = getSelection(provider, key);
   state.selection[provider][key] = { ...current, automatic:false, frozen:false, manual:true, reason:'', fromClock:false, ...update };
   const job=getInvoiceJob();
-  if (job && job.draft===state.selection && job.billingMode) {
+  if (job && job.draft===state.selection && (job.billingMode || key==='icbcTow' || key==='timeClass')) {
     refreshAutoCharges(job);
     // Refresh dependent rows without replacing the field being typed into.
     for (const input of document.querySelectorAll('#rateTable .qty')) {
@@ -155,7 +155,7 @@ function showIcbcRates() {
   const panel=document.querySelector('#icbcRates');
   if (!panel) return;
   panel.hidden=currentSchedule()!=='ICBC';
-  document.querySelector('#autoBilling').hidden=!panel.hidden;
+  document.querySelector('#autoBilling').hidden=false;
   if (panel.hidden) return;
   const band=panel.querySelector('#icbcBand');
   const distance=panel.querySelector('#icbcDistance');
@@ -165,6 +165,13 @@ function showIcbcRates() {
     icbcBands.forEach(([name],i)=>band.add(new Option('Cat '+name,i)));
     for (let km=6;km<=46;km++) distance.add(new Option(km+' km',km));
   }
+  const timeClass=panel.querySelector('#icbcTimeClass');
+  timeClass.value=getSelection(state.provider,'timeClass').category || '';
+  timeClass.onchange=()=>{
+    setSelection(state.provider,'timeClass',{category:timeClass.value});
+    renderRateTable();
+    renderSummary();
+  };
   const tow=getSelection(state.provider,'icbcTow');
   band.value=tow.band ?? '';
   distance.value=tow.km ?? '';
@@ -555,6 +562,44 @@ function calculateTotal(provider = state.provider, selection = state.selection) 
   return { total, lines };
 }
 
+// Use the statement's own time and charge snapshots, including manual overrides.
+function statementRows(times,lines) {
+  const rows=[];
+  for (const [name,duration] of times) {
+    if (name==='Call received' || name==='Email received') continue;
+    const scene=name.startsWith('Scene');
+    const pattern=({Standby:/\bstandby\b/i,Recovery:/\brecovery\b/i,'Clean-up':/\bclean up\b/i})[name];
+    const billed=pattern ? lines.filter(line=>['per_hour','per_unit'].includes(line.type) && pattern.test(line.label)) : [];
+    const label=scene?'Scene (includes service timers)':name;
+    if (!billed.length) {
+      if (duration!=='00:00:00') rows.push([label,duration,'No separate time charge','']);
+      continue;
+    }
+    for (const line of billed) {
+      const unit=line.type==='per_hour'?'hr':line.label.includes('/ 15 min')?'× 15 min':'min';
+      const quantity=Number(line.qty.toFixed(5))+' '+unit;
+      rows.push([label,duration,quantity+(line.label.includes('/ winch')?' incl. winch':''),formatCurrency(line.subtotal)]);
+    }
+  }
+  return rows;
+}
+
+function renderStatement(container,job,invoice,saved) {
+  const details=invoice.details || job;
+  const rows=statementRows(invoice.times || [],invoice.lines || []);
+  container.replaceChildren();
+  const add=(tag,textContent)=>container.appendChild(createElement(tag,{textContent}));
+  add('strong',(saved?'Saved':'Draft')+' · Call '+(details.dispatchNumber || job.dispatchNumber || job.id));
+  add('small',[details.vehicle,invoice.times?.[0]?.[1]].filter(Boolean).join(' · '));
+  for (const [label,recorded,billed,amount] of rows) {
+    const row=add('div',label+' · '+recorded);
+    row.append(createElement('small',{textContent:amount?'Billed '+billed+' · '+amount:billed}));
+  }
+  if (!rows.length) add('div','No recorded service durations.');
+  if (!saved && currentInterval(job)) add('small','Running timer excluded until the interval ends.');
+  add('strong','Job total · '+formatCurrency(invoice.total));
+}
+
 function renderSummary() {
   renderShift();
   const { total, lines } = calculateTotal();
@@ -570,6 +615,14 @@ function renderSummary() {
     document.querySelector('#chargeTotal').textContent=draftTotal.textContent;
   }
   showBilling(getInvoiceJob(), lines);
+  const statement=document.querySelector('#jobStatement');
+  const job=getInvoiceJob();
+  if (statement && job) {
+    if (statement.dataset.job!==job.id) statement.open=false;
+    statement.dataset.job=job.id;
+    const end=job.events?.at(-1)?.at;
+    renderStatement(statement.querySelector('.statement-body'),job,{times:callRows(job,end),lines,total},false);
+  }
   const quick=document.querySelector('.scene-draft');
   if (quick && getInvoiceJob()?.status==='On scene') quick.replaceWith(sceneDraft(getInvoiceJob()));
   const containers = document.querySelectorAll('.summary-panel');
@@ -875,6 +928,11 @@ function renderInvoice() {
     );
 
     container.append(header, details, revenueRow);
+    if (job.revenue) {
+      const statement=createElement('div',{className:'statement-body'});
+      renderStatement(statement,job,job.revenue,true);
+      container.append(statement);
+    }
     for (const line of job.revenue?.lines || []) {
       container.append(createElement('div', {textContent: line.label + ' × ' + Number(line.qty.toFixed(6)) + ' · ' + formatCurrency(line.subtotal)}));
     }
@@ -1057,7 +1115,10 @@ function exportCurrentJobCSV() {
     ['Provider', details.provider],
     ['Location', details.location],
     ...Object.entries(callFields).filter(([key]) => !['customer','location','eta','notes'].includes(key)).map(([key,label]) => [label, details[key] || '']),
-    ...(revenue.times || callRows(job)),
+    ...(revenue.times || []).slice(0,1),
+    ['Job statement','Recorded (hh:mm:ss)','Billed','Amount (CAD)'],
+    ...statementRows(revenue.times || [],lines),
+    [],
     ...(revenue.milestones || []),
     ['ETA', details.eta],
     ['Notes', details.notes || ''],
@@ -1080,7 +1141,7 @@ function exportCurrentJobCSV() {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = `${job.id || 'job'}-ledger.csv`;
+  anchor.download = `${job.id || 'job'}-job-statement.csv`;
   anchor.click();
   URL.revokeObjectURL(url);
 

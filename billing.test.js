@@ -1265,3 +1265,40 @@ test('RCMP accident clean-up uses the chosen ICBC class and audits quantities in
   assert.match(run("JSON.stringify(operatorReview(job))"),/Clean up · Clock allows 0.5 hr · Draft 1 hr/);
   assert.equal(run('measure(job).standby'),0);
 });
+
+test('completed time intervals immediately enter the draft without billing the open timer twice',()=>{
+  const run=app();
+  run(`const job={id:'47',provider:'RCMP',status:'On scene',draft:{RCMP:{rcmpClass:{band:0}}}};
+    const phase=(name,m)=>{recordPhase(job,name,m*minute);refreshAutoCharges(job)};
+    const amount=()=>calculateTotal(job.provider,job.draft).total;
+    phase('Standby',0);phase('Clean up',31);`);
+  assert.equal(run('amount()'),55);
+  assert.equal(run("phase('Recovery',61);refreshAutoCharges(job);amount()"),110);
+  assert.equal(run("phase('Standby',121);phase('On scene',150);amount()"),275);
+  assert.equal(run("phase('Stop',151);amount()"),275);
+});
+
+test('ICBC time requires a category, applies to accident work, and avoids duplicate manual charges',()=>{
+  const run=app();
+  run(`const draft={accident:{enabled:true}};
+    const job={provider:'RCMP',draft:{RCMP:draft},status:'Completed',events:[
+      {phase:'Clean up',at:0},{phase:'Standby',at:30*minute},{phase:'Stop',at:90*minute}]};
+    const amount=()=>{refreshAutoCharges(job);return calculateTotal(job.provider,job.draft).total};`);
+  assert.equal(run('amount()'),0);
+  assert.equal(run('draft.icbcTow={band:1};amount()'),116.78);
+  assert.equal(run("draft.timeClass={category:'III'};amount()"),206.36);
+  assert.equal(run("draft['Cat I · Standby']={include:true,qty:0.5};amount()"),107.72);
+  assert.equal(run("job.billingMode='manual';amount()"),38.93);
+});
+
+test('saved statement keeps actual elapsed time and billed half hours after clock edits',()=>{
+  const run=app();
+  run(`const job={id:'21',provider:'ICBC',status:'Completed',draft:{ICBC:{timeClass:{category:'II'}}},
+    events:[{phase:'Standby',at:0},{phase:'Clean up',at:45*minute},{phase:'Stop',at:75*minute}]};
+    refreshAutoCharges(job);
+    saveCallInvoice(job,calculateTotal(job.provider,job.draft));
+    job.events[1].at=60*minute;refreshAutoCharges(job);`);
+  assert.deepEqual(JSON.parse(run('JSON.stringify(statementRows(job.revenue.times,job.revenue.lines).slice(-2))')),[
+    ['Standby','00:45:00','0.5 hr','$43.39'],['Clean-up','00:30:00','0.5 hr','$43.39']]);
+  assert.equal(run('job.revenue.total'),86.78);
+});

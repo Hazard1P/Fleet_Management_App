@@ -113,6 +113,12 @@
         <strong>ICBC · August 2024</strong>
         <p>Day 7 am–6 pm · Night 6 pm–7 am</p>
         <label>Vehicle category and rate period<select id="icbcBand"><option value="">Choose a rate</option></select></label>
+        <label>Hourly services
+          <select id="icbcTimeClass">
+            <option value="">Use vehicle category above</option>
+            <option>I</option><option>II</option><option>III</option><option>IV</option>
+          </select>
+        </label>
         <label>Approved tow distance<select id="icbcDistance"><option value="">Choose 6–46 km</option></select></label>
         <button type="button" class="secondary" id="icbcPrice" hidden></button>
         <label>Fuel surcharge · eligible amount in CAD
@@ -175,6 +181,10 @@
         <li id="sendCheck"></li>
       </ol>
       <div class="summary-panel"></div>
+      <details id="jobStatement">
+        <summary>Job statement</summary>
+        <div class="statement-body"></div>
+      </details>
       <div class="invoice-tools">
         <a href="#billing" id="editInvoiceCharges">Edit charges</a>
         <button id="reviewWithGemini" type="button" hidden>Gemini review</button>
@@ -190,9 +200,9 @@
       <details id="timeBreakdown"><summary>Call timeline</summary><div id="invoiceTimes"></div></details>
       <a class="shift-link" href="#shift">Review shift invoices →</a>
       <details id="savedInvoice" hidden>
-        <summary>Saved invoice and CSV</summary>
+        <summary>Saved invoice &amp; job statement</summary>
         <div class="invoice-job"></div>
-        <button class="export-csv secondary">Export saved CSV</button>
+        <button class="export-csv secondary">Export job statement · CSV</button>
       </details>
     </section>
     <section class="card" id="shift">

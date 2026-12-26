@@ -235,10 +235,20 @@ function refreshArrivalBonus(job) {
   return true;
 }
 
+function icbcTimeCategory(draft) {
+  const selected=draft?.timeClass?.category;
+  return ['I','II','III','IV'].includes(selected) ? selected : icbcBands[draft?.icbcTow?.band]?.[0].split(' ')[0];
+}
+
+function validClock(events=[]) {
+  return events.every((event,i)=>Number.isFinite(event.at) && (!i || event.at>=events[i-1].at));
+}
+
 function billingPlan(job,t=measure(job)) {
   const provider=job.provider;
-  const rates=state.rates[provider] || [];
   const draft=job.draft?.[provider] || {};
+  const schedule=billingProvider(provider,draft);
+  const rates=invoiceRates(provider,draft);
   const mode=billingMode(job);
   const rule=standardBilling[provider];
   const standard=rule && mode==='standard';
@@ -255,8 +265,8 @@ function billingPlan(job,t=measure(job)) {
     }
     plan[key]={qty,include:true,automatic:true,reason};
   }
+  if (!validClock(job.events)) return {plan,notes:['Check out-of-order or missing timestamps before billing.']};
   if (job.status==='Historical') return {plan,notes:['Imported call · Verify the original rates and enter charges manually.']};
-  if (billingProvider(provider,draft)==='ICBC') return {plan,notes:['Confirm the approved distance, category, time and any eligible fuel charges.']};
   if (mode==='manual') return {plan,notes:['Manual billing · Check time, base charge and distance.']};
   if (canAutoArrivalBonus(job)) {
     const arrival=bcaaArrivalBonus(job);
@@ -267,12 +277,23 @@ function billingPlan(job,t=measure(job)) {
     else if (job.events?.some(event=>event.phase==='On scene'))
       notes.push('BO arrival bonus excluded · '+arrival.reason);
   }
-  if (provider==='RCMP') {
-    for (const rate of invoiceRates(provider,draft)) {
-      if (!['Standby','Recovery','Clean up'].includes(rate.service)) continue;
-      const minutes=t[rate.service.toLowerCase().replace(' ','')]/minute;
-      if (minutes%30) notes.push(rate.service+' · Partial half hour excluded. Review recorded time.');
-      propose(rate.key,Math.floor(minutes/30)/2,'Completed half hours from clock');
+  if (schedule==='RCMP' || schedule==='ICBC') {
+    const category=icbcTimeCategory(draft);
+    if (schedule==='ICBC') notes.push('Confirm the approved distance, category, time and any eligible fuel charges.');
+    for (const [service,duration] of [['Standby',t.standby],['Recovery',t.recovery],['Clean up',t.cleanup]]) {
+      if (!duration) continue;
+      const candidates=rates.filter(r=>r.service===service || r.label.endsWith(' · '+service));
+      const rate=schedule==='RCMP' ? candidates[0] : candidates.find(r=>r.label==='Cat '+category+' · '+service);
+      if (!rate) {
+        notes.push(service+' · Choose '+(schedule==='RCMP'?'a GVW class or motorcycle':'an ICBC time category')+' to calculate time.');
+        continue;
+      }
+      if (candidates.some(r=>r!==rate && draft[r.key]?.include && !draft[r.key].automatic)) {
+        notes.push(service+' · Manual category kept. Verify the time charge.');
+        continue;
+      }
+      if (duration%(30*minute)) notes.push(service+' · Partial half hour excluded. Review recorded time.');
+      propose(rate.key,Math.floor(duration/(30*minute))/2,'Completed half hours from clock');
     }
     return {plan,notes};
   }
@@ -313,11 +334,18 @@ function billingPlan(job,t=measure(job)) {
 
 function refreshAutoCharges(job) {
   if (!job || job.status==='Historical' || (job.revenue && !job.billingMode)) return;
-  const {plan}=billingPlan(job);
+  // Bill only closed intervals. The open interval remains a live estimate.
+  const events=job.events || [];
+  const last=events.at(-1);
+  const {plan}=billingPlan(job,measure(job,last?.at));
   const draft=(job.draft ||= {})[job.provider] ||= {};
   for (const [key,line] of Object.entries(draft)) if (line.automatic && key!==bcaaArrivalBonusKey) delete draft[key];
   if (['Stop','Vehicle picked up'].includes(job.events?.at(-1)?.phase) || ['Completed','Delivered'].includes(job.status))
     Object.assign(draft,plan);
+  else if (job.status==='On scene') {
+    for (const rate of invoiceRates(job.provider,draft))
+      if (plan[rate.key] && (rate.timer || rate.type==='per_hour')) draft[rate.key]=plan[rate.key];
+  }
   refreshArrivalBonus(job);
   job.billingMode=billingMode(job);
 }
