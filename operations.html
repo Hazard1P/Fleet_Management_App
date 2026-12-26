@@ -126,6 +126,16 @@
       </section>
       <div id="timeCharges"></div>
       <p class="muted" id="guidance"></p>
+      <details id="manualCharges">
+        <summary>Manual charges</summary>
+        <form class="billing-guide">
+          <label>Charge description<input name="description" maxlength="40" required placeholder="e.g. Roadside service"></label>
+          <label>Approved total (CAD)<input name="amount" inputmode="decimal" required placeholder="0.00"></label>
+          <small>Enter the full amount including any approved surcharge. No automatic surcharge applies to this line.</small>
+          <button type="submit">Add charge</button>
+        </form>
+        <div class="manual-list"></div>
+      </details>
       <div id="rateGroups" aria-label="Charge categories"></div>
       <div class="filters">
         <input id="rateSearch" type="search" placeholder="Find a charge" aria-label="Find a charge">

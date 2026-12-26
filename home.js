@@ -13,7 +13,7 @@ function renderDriverHome() {
   }
   byId('heroLabel').textContent = job ? job.provider+'  /  Call '+(job.dispatchNumber || job.id) : 'Driver dashboard';
   byId('heroTitle').textContent = !job ? 'Ready for the road' :
-    billing && ratesPending(job) ? 'Awaiting '+job.provider+' rates' :
+    billing && ratesPending(job) ? 'Confirm call number' :
     billing ? (job.revenue ? 'Invoice review' : 'Ready to bill') :
     job.status==='Vehicle picked up' ? 'Drive to drop-off' :
     interval?.phase || (job.status==='On scene' ? 'Finish service' : 'Next pickup');

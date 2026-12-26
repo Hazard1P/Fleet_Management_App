@@ -23,6 +23,8 @@ Invoice progress follows completion, saving and email. **Sent** reflects a recor
 
 ### Editing a draft
 
+When a rate sheet is missing, **Charges → Manual charges** opens automatically. Enter each description and its approved CAD total, including applicable surcharges, and tap **Add charge**. Confirm a zero amount only for a no-charge item. Remove and re-add a line to correct it before saving.
+
 Change a quantity, uncheck a charge, or tap a unit price and record a reason for the change. These choices apply to the selected call and take priority over automatic charges. **Reset** removes that manual choice and recalculates eligible charges. **Manual** keeps current quantities and pauses automatic billing. **Clear draft** switches to manual and clears selections. Imported historical calls use manual billing. Review any warnings and save an updated invoice to replace an earlier snapshot.
 
 ## RCMP impoundments · September 1, 2024

@@ -262,12 +262,64 @@ function resetRateView(job) {
   renderSummary();
 }
 
+function manualCharge(description,price) {
+  const label=description.trim().replace(/\s+/g,' ');
+  if (!label || label.length>40 || !/^\d{1,7}(\.\d{1,2})?$/.test(price.trim())) return null;
+  const amount=Number(price);
+  return {label,amount,subtotal:amount,type:'flat',qty:1};
+}
+
+function showManualCharges(noSheet) {
+  const panel=document.querySelector('#manualCharges');
+  if (!panel) return;
+  const job=getInvoiceJob();
+  panel.hidden=!job || ratesPending(job);
+  if (panel.hidden) return;
+  const provider=job.provider;
+  const form=panel.querySelector('form');
+  const items=getSelection(provider,'manualCharges').items || [];
+  const list=panel.querySelector('.manual-list');
+  const context=JSON.stringify([job.id,provider]);
+  if (panel.dataset.context!==context) {
+    panel.dataset.context=context;
+    form.reset();
+    panel.open=noSheet || items.length>0;
+  }
+  panel.querySelector('summary').textContent='Manual charges'+(items.length?' · '+items.length:'');
+  function save(next) {
+    if (getInvoiceJob()!==job || job.provider!==provider || job.draft!==state.selection) return;
+    setSelection(provider,'manualCharges',{items:next,include:next.length>0});
+    form.reset();
+    renderRateTable();
+    renderSummary();
+  }
+  form.onsubmit=event=>{
+    event.preventDefault();
+    const line=manualCharge(form.elements.description.value,form.elements.amount.value);
+    if (!line) return alert('Enter a description and a nonnegative CAD amount with up to two decimal places.');
+    if (!line.amount && !confirm('Add this as a no-charge item at $0.00?')) return;
+    save([...items,{label:line.label,amount:line.amount}]);
+  };
+  list.replaceChildren();
+  items.forEach((item,index)=>{
+    const row=createElement('div',{className:'draft-item'});
+    const remove=createElement('button',{type:'button',className:'secondary',textContent:'Remove'});
+    remove.onclick=()=>save(items.filter((_,i)=>i!==index));
+    row.append(createElement('span',{textContent:item.label+' · '+formatCurrency(item.amount)}),remove);
+    list.append(row);
+  });
+}
+
 function renderRateTable() {
   showRcmpSchedule();
   showRcmpRates();
   showIcbcRates();
   const guidance = document.querySelector('#guidance');
-  if (guidance) guidance.textContent = ratesPending(state) ? pendingRateMessage(state) : ({
+  const noSheet=!state.rates[currentSchedule()]?.length;
+  showManualCharges(noSheet);
+  document.querySelector('#billing')?.classList.toggle('manual-only',noSheet);
+  if (guidance) guidance.textContent = ratesPending(getInvoiceJob()) ? pendingRateMessage() :
+    noSheet ? 'No rate sheet. Add the approved charges for this call below.' : ({
     RCMP: 'Enter all billable kilometres, with no free kilometres. Select hook up and extras as applicable. Storage is per day.',
     ICBC: 'Select only approved extras below. Standby, recovery, clean up and load and secure use the same rates day and night. Enter storage in approved units.',
     BCAA: 'Schedule A · Nov 1, 2026 · Richmond incl. Sea Island. Enter only one-way km beyond 5. Cash calls use retail less 10% separately.',
@@ -492,6 +544,13 @@ function calculateTotal(provider = state.provider, selection = state.selection) 
     });
   });
 
+  // Manual amounts are final, outside percentage-based sheet calculations.
+  for (const item of selection[provider]?.manualCharges?.items || []) {
+    const line=manualCharge(item.label,String(item.amount));
+    if (!line) continue;
+    lines.push(line);
+    baseSubtotal+=line.amount;
+  }
   const total = roundCurrency(baseSubtotal + percentTotal);
   return { total, lines };
 }
@@ -515,7 +574,7 @@ function renderSummary() {
     container.innerHTML = '';
 
     if (!lines.length) {
-      container.textContent = ratesPending(getInvoiceJob()) ? 'Awaiting '+state.provider+' rates' : 'No charges selected';
+      container.textContent = ratesPending(getInvoiceJob()) ? pendingRateMessage() : 'No charges selected';
       return;
     }
 
@@ -1119,7 +1178,7 @@ function shiftRows(jobs) {
     const to=invoiceRecipient(job);
     const problem=job.shiftSending ? 'Check Gmail Sent before retrying' :
       !job.revenue || !lines.length || invoiceChanged(job,lines) || total!==job.revenue.total ? 'Review and save invoice' :
-      job.events?.at(-1)?.phase!=='Stop' ? 'Finish timing' :
+      job.events?.length && job.events.at(-1).phase!=='Stop' ? 'Finish timing' :
       !to || !(job.originalMessageId || job.mailIds?.[0] || job.messageId) ? 'Original email missing' : '';
     return {job,lines,total,to,problem};
   });
@@ -1136,7 +1195,7 @@ function renderShift() {
     const row=createElement('article');
     const pending=ratesPending(job);
     row.append(createElement('a',{href:'operations.html?call='+encodeURIComponent(job.id)+(pending?'#call':'#billing'),
-      textContent:job.provider+' · #'+(job.dispatchNumber || job.id)+(pending?' · Awaiting rates →':' · On hold · Add charges →')}));
+      textContent:job.provider+' · #'+(job.dispatchNumber || job.id)+(pending?' · Confirm call number →':' · On hold · Add charges →')}));
     list.append(row);
   }
   for (const {job,lines,total,to,problem} of rows) {
@@ -1392,8 +1451,8 @@ function operatorReview(job) {
     rows.push(['invoice',job.invoiceStatus==='Paid'?'Paid':'Already invoiced · Check before resending']);
     return rows;
   }
-  if (!state.rates[job.provider]?.length || ratesPending(job)) {
-    rows.push(['billing','Rates unavailable · Confirm with dispatch']);
+  if (ratesPending(job)) {
+    rows.push(['billing',pendingRateMessage()]);
     return rows;
   }
   const draft=job.draft || {};

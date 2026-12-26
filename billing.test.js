@@ -621,8 +621,7 @@ test('RCMP and Jon’s queue behind active work and ahead of unfinished billing'
   assert.equal(run("working.status='Delivered';preferredCall(jobs).id"),'2');
   assert.equal(run("police.status='Completed';preferredCall(jobs).id"),'3');
   assert.equal(run('ratesPending(police)'),false);
-  assert.equal(run('ratesPending(jon)'),true);
-  assert.match(run('pendingRateMessage(jon)'),/Jon's rates pending/);
+  assert.equal(run('ratesPending(jon)'),false);
 });
 
 test('RCMP impound sheet uses category-specific charges and printed half-hour prices',()=>{
@@ -706,7 +705,7 @@ test('shift assistant targets a pending invoice and rechecks duplicate numbers',
   assert.equal(run("workflowHint('shift',null,[])"),null);
 });
 
-test('temporary dispatches stay on billing hold until number and provider are confirmed',()=>{
+test('temporary dispatches stay on billing hold until the call number is confirmed',()=>{
   const run=app();
   run("const partial={id:'TEMP-msg',provider:'Unassigned',draft:{}}");
   assert.equal(run('ratesPending(partial)'),true);
@@ -805,4 +804,24 @@ test('operator can release an en route call without a dispatch notice and restor
   run("selectCall('1'); decideAssignment(job,false)");
   assert.equal(run('callGroup(job)'),'Active');
   assert.equal(run('currentInterval(job)'),null);
+});
+
+test('manual charges without a rate sheet survive sync and reach invoice email and shift review',()=>{
+  const run=app();
+  run(`const account={user:{}}, pendingCalls=()=>[];
+    const job={id:'99',provider:"Jon's",status:'Completed',shiftPending:true,originalFrom:'team@example.org',mailIds:['first'],events:[]};
+    const items=[{label:'Approved tow',amount:110.55},{label:'Clean up',amount:20.25}];
+    job.draft=JSON.parse(JSON.stringify({[job.provider]:{manualCharges:{include:true,items}}}));
+    state.provider=job.provider;
+    state.selection=job.draft;
+    job.revenue=calculateTotal();`);
+  assert.equal(run('job.revenue.total'),130.8);
+  assert.equal(run('invoiceProblem(job)'),'');
+  assert.match(run('invoiceText(job)'),/Approved tow/);
+  assert.equal(run('shiftRows([job])[0].problem'),'');
+  assert.equal(run("job.events.push({phase:'En route',at:10});shiftRows([job])[0].problem"),'Finish timing');
+  assert.equal(run('job.events=[];job.draft[job.provider].manualCharges.items.pop();invoiceChanged(job,calculateTotal().lines)'),true);
+  assert.equal(run("calculateTotal('Unassigned',{}).lines.length"),0);
+  assert.equal(run("manualCharge('No charge','0').subtotal"),0);
+  for (const price of ['','-1','0.001','NaN','1e5']) assert.equal(run("manualCharge('Tow','"+price+"')"),null);
 });

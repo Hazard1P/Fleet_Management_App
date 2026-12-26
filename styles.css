@@ -1044,3 +1044,8 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 #dispatchQueue > div > div { display:grid; grid-template-columns:1fr auto; align-items:center; gap:10px; border-top:1px solid #334c65; }
 #dispatchQueue a { padding:14px 0; color:#e2efff; line-height:1.5; }
 #dispatchQueue small { display:block; color:#ffd279; }
+
+#billing.manual-only :is(#autoBilling,#rateGroups,.filters,#rateTable,#rateMeta) { display:none; }
+#manualCharges { margin:12px 0; }
+#manualCharges summary { padding:12px 0; }
+#manualCharges .draft-item { overflow-wrap:anywhere; }

@@ -159,12 +159,10 @@ const defaultRates = {
 };
 
 function ratesPending(job) {
-  return (job?.id?.startsWith('TEMP-') && !job.dispatchNumber) || defaultRates[job?.provider]?.length===0;
+  return Boolean(job?.id?.startsWith('TEMP-') && !job.dispatchNumber);
 }
-function pendingRateMessage(job) {
-  if (job.id?.startsWith('TEMP-') && !job.dispatchNumber) return 'Confirm the call number in Call before billing.';
-  if (job.provider==='Unassigned') return 'Choose a provider in Call before billing.';
-  return job.provider+' rates pending · Keep recording time, mileage and photos. Billing is on hold.';
+function pendingRateMessage() {
+  return 'Confirm the call number in Call before billing.';
 }
 
 if (typeof module !== 'undefined') module.exports = {defaultRates};
