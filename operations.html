@@ -187,6 +187,18 @@
           <button type="reset" class="secondary">Clear filters</button>
         </form>
         <p class="audit-count" role="status"></p>
+        <button id="bulkReview" type="button">Review matching invoices</button>
+        <p id="bulkStatus" role="status"></p>
+        <dialog id="bulkInvoices" aria-labelledby="bulkTitle">
+          <h3 id="bulkTitle">Invoice matching calls</h3>
+          <p>All matching pages · Verify service-date rates and prior payments. Saving drafts sends no email.</p>
+          <label><input type="checkbox" checked> Select all eligible</label>
+          <div class="bulk-list"></div>
+          <p role="status"></p>
+          <button type="button" id="bulkSave">Save selected drafts</button>
+          <button type="button" id="bulkSend">Review and email saved invoices</button>
+          <button type="button" class="secondary">Close</button>
+        </dialog>
         <div class="audit-pages">
           <button type="button" data-step="-1">Previous</button>
           <select aria-label="History page"></select>

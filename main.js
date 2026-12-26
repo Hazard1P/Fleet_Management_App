@@ -887,6 +887,15 @@ function advanceJob(jobId, target) {
   renderJobs();
 }
 
+function saveCallInvoice(job,{total,lines}) {
+  const providerUsed=job.provider;
+  if (job.revenue) (job.previousInvoices ||= []).push({invoice:job.revenue,status:job.invoiceStatus,sent:job.invoiceSent,at:Date.now()});
+  job.invoiceStatus = 'Draft';
+  if (job.status!=='Historical') job.shiftPending=true;
+  delete job.invoiceSent;
+  job.revenue = { events:(job.events || []).map(e=>({...e})), timeRevision:job.timeRevision || 0, total, lines, provider: providerUsed, times: callRows(job), milestones: serviceMilestones(job), details: invoiceDetailsFor(job) };
+}
+
 function attachChargesToJob() {
   const jobId = state.invoiceJobId;
   if (!jobId) return;
@@ -913,11 +922,7 @@ function attachChargesToJob() {
       !confirm('Already billed. Saving will create a replacement draft for the full amount. Verify prior payment and arrange any credit before sending again. Continue?')) return;
   if (job.revenue && !confirm('Replace attached charges for ' + (job.dispatchNumber || job.id) + ' and return to Draft?')) return;
   state.invoiceJobId = jobId;
-  if (job.revenue) (job.previousInvoices ||= []).push({invoice:job.revenue,status:job.invoiceStatus,sent:job.invoiceSent,at:Date.now()});
-  job.invoiceStatus = 'Draft';
-  if (job.status!=='Historical') job.shiftPending=true;
-  delete job.invoiceSent;
-  job.revenue = { events:(job.events || []).map(e=>({...e})), timeRevision:job.timeRevision || 0, total, lines, provider: providerUsed, times: callRows(job), milestones: serviceMilestones(job), details: invoiceDetailsFor(job) };
+  saveCallInvoice(job,{total,lines});
   addActivity(`${job.id} updated with ${formatCurrency(total)} from ${providerUsed}`);
   persistState();
   renderJobs();

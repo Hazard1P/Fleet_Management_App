@@ -297,11 +297,12 @@ function invoiceText(job) {
   return rows.join('\r\n');
 }
 
-function recordInvoiceSend(job,invoice,reply) {
+function recordInvoiceSend(job,invoice,reply,deferRender=false) {
   if (!state.jobs.includes(job) || job.revenue!==invoice) return;
   job.invoiceSent = {to:reply.to,at:Date.now(),sourceId:reply.sourceId,threadId:reply.payload.threadId};
   if (job.invoiceStatus!=='Paid') job.invoiceStatus='Invoiced';
   persistState();
+  if (deferRender) return;
   renderInvoice();
   renderJobs();
   renderSnapshot();
@@ -392,13 +393,19 @@ function confirmReply(job,reply,body) {
 }
 
 // Authorize once, verify each original message, then confirm the complete recipient list.
-async function finishShift(output) {
+async function finishShift(output,selectedIds=null) {
   if (invoiceSending) return;
-  const rows=shiftRows(state.jobs);
+  const owner=account.user?.owner;
+  const collect=()=>selectedIds ? bulkInvoices(state.jobs,selectedIds) : shiftRows(state.jobs);
+  const rows=collect();
+  if (selectedIds && (rows.length!==selectedIds.length || rows.some(r=>!r.job.revenue || r.problem))) {
+    output.textContent='Selection changed. Review the matching invoices again.';
+    return;
+  }
   if (!rows.length || rows.some(r=>r.problem)) return;
   if (!window.google?.accounts?.oauth2) { output.textContent='Google is loading. Try again.'; return; }
   const snapshot=JSON.stringify(rows);
-  const unchanged=()=>!account.blocked && snapshot===JSON.stringify(shiftRows(state.jobs));
+  const unchanged=()=>owner===account.user?.owner && !account.blocked && snapshot===JSON.stringify(collect());
   const base='https://gmail.googleapis.com/gmail/v1/users/me/';
   let count=0;
   invoiceSending=true;
@@ -419,35 +426,45 @@ async function finishShift(output) {
       return res.json();
     };
     await syncCalls();
+    if (selectedIds) {
+      // The account API accepts at most 50 changed calls at once.
+      for (let left=Math.ceil(pendingCalls().length/50); left && pendingCalls().length && !account.blocked && !account.syncFailed; left--) await syncCalls();
+      if (pendingCalls().length || account.syncFailed || !unchanged()) throw Error('Check sync and review the selection again.');
+    }
     const batch=[];
     for (const {job,total} of rows) {
+      if (owner!==account.user?.owner || account.blocked) throw Error('Account changed. Review again.');
+      output.textContent='Checking original email '+(batch.length+1)+' of '+rows.length+'…';
       const reply=await callReply(job,read,invoiceText(job),true);
       batch.push({job,reply,total,original:JSON.stringify(job)});
     }
     if (!unchanged() || pendingCalls().length) throw Error('Calls changed or are still syncing. Review again.');
-    if (!confirm(['Send separate invoices from '+account.user.email+'?',...batch.map(({job,reply,total})=>
-      [reply.to,invoiceText(job)].join('\n'))].join('\n'))) {
+    const question=selectedIds ?
+      'Send '+batch.length+' separate invoices from '+account.user.email+' for '+formatCurrency(roundCurrency(batch.reduce((sum,r)=>sum+r.total,0)))+' to the reviewed original senders?' :
+      ['Send separate invoices from '+account.user.email+'?',...batch.map(({job,reply})=>
+        [reply.to,invoiceText(job)].join('\n'))].join('\n');
+    if (!confirm(question)) {
       output.textContent='Cancelled. No invoices sent.';
       return;
     }
     for (const {job,reply,original} of batch) {
       const invoice=job.revenue;
-      if (!state.jobs.includes(job) || JSON.stringify(job)!==original || account.blocked) throw Error('Call changed. Review again.');
+      if (owner!==account.user?.owner || !state.jobs.includes(job) || JSON.stringify(job)!==original || account.blocked) throw Error('Call changed. Review again.');
       job.shiftSending=Date.now();
       persistState();
       await syncCalls();
       const {shiftSending,...rest}=job;
-      if (account.blocked || pendingCalls().length || !state.jobs.includes(job) || JSON.stringify(rest)!==original) {
+      if (!shiftSending || account.syncFailed || owner!==account.user?.owner || account.blocked || pendingCalls().length || !state.jobs.includes(job) || JSON.stringify(rest)!==original) {
         delete job.shiftSending;
         persistState();
         throw Error('Wait for calls to sync and retry.');
       }
-      output.textContent='Sending invoice '+job.id+'…';
+      output.textContent='Sending '+(count+1)+' of '+batch.length+' · #'+job.id+'…';
       const sent=await fetch(base+'messages/send',{method:'POST',headers:{...headers,'Content-Type':'application/json'},
         body:JSON.stringify(reply.payload)});
       delete job.shiftSending;
       if (!sent.ok) { persistState(); throw Error('Gmail declined invoice '+job.id+'.'); }
-      recordInvoiceSend(job,invoice,reply);
+      recordInvoiceSend(job,invoice,reply,true);
       count++;
       await syncCalls();
       if (pendingCalls().length || account.blocked) throw Error('Keep this screen open until the send record syncs.');
@@ -457,6 +474,8 @@ async function finishShift(output) {
     output.textContent=count+' confirmed sent. '+(error instanceof TypeError ? 'Check Gmail Sent before retrying.' : error.message);
   } finally {
     invoiceSending=false;
+    renderJobs();
+    renderSnapshot();
     renderInvoice();
     renderShift();
   }

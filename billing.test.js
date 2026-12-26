@@ -888,3 +888,58 @@ test('history isolates imports, released work and paid invoices with Pacific rec
   assert.equal(run("count({group:'Missing invoice'})"),3);
   assert.equal(run("count({group:'Imported',flagged:true})"),0);
 });
+
+test('bulk invoicing spans matching pages, previews eligible charges without mutating and skips exceptions',()=>{
+  const run=app();
+  run(`const jobs=Array.from({length:105},(_,i)=>({id:String(i),provider:'PDG',status:'Completed',
+    received:1,events:[{phase:'On scene',at:1000},{phase:'Stop',at:10000}],billingMode:'standard',draft:{}}));
+    jobs[0].invoiceStatus='Paid';
+    jobs[1].status='Historical';
+    jobs[2].dispatchChange={decision:'released'};
+    jobs[3].shiftSending=1;
+    jobs[4].events.pop();
+    jobs[5].payment=jobs[104].payment={invoiceNumber:'DUP'};
+    jobs[6].previousInvoices=[{sent:{at:42}}];
+    const snapshot=JSON.stringify(jobs);
+    const matches=historyPage(pastCalls(jobs),{group:'Completed'}).matches;
+    const batch=bulkInvoices(jobs,matches.map(r=>r.job.id));
+    const ready=batch.filter(r=>!r.problem);`);
+  assert.equal(run('ready.length'),97);
+  assert.equal(run('ready[0].total'),67.5);
+  assert.equal(run('JSON.stringify(jobs)===snapshot'),true);
+  assert.equal(run("bulkInvoices(jobs,['0','1','2','3','4','5','6']).every(r=>!!r.problem)"),true);
+});
+
+test('history send requires confirmation and replies only to selected originals, once',async()=>{
+  const run=app();
+  run(`const account={user:{owner:'op',email:'op@example.org'}};
+    const pendingCalls=()=>[],syncCalls=async()=>{},sent=[],out={};
+    renderShift=renderInvoice=renderJobs=renderSnapshot=persistState=()=>{};
+    const google=window.google={accounts:{oauth2:{initTokenClient:opts=>({
+      requestAccessToken:()=>opts.callback({access_token:'mock'})})}}};
+    let approve=false;
+    const confirm=()=>approve;
+    checkMailbox=async()=>{};
+    const fetch=async(url,opts)=>{
+      if (url.endsWith('messages/send')) { sent.push(JSON.parse(opts.body)); return {ok:true}; }
+      const id=url.match(/messages\\/m(\\d+)/)[1];
+      return {ok:true,json:()=>({id:'m'+id,threadId:'original'+id,payload:{mimeType:'text/plain',
+        body:{data:btoa('123 '+id+' TOW SYKES::RO Info:Test::Pickup at Main')},
+        headers:[{name:'From',value:'team'+id+'@example.org'},{name:'Message-ID',value:'<m'+id+'@example.org>'}]}})};
+    };
+    state.jobs=['007','008','009'].map(id=>{
+      const j={id,provider:'Sykes',status:'Completed',received:1,originalFrom:'team'+id+'@example.org',
+        mailIds:['m'+id],events:[{phase:'On scene',at:1000},{phase:'Stop',at:2000}],
+        draft:{Sykes:{Service:{qty:1,include:true}}}};
+      saveCallInvoice(j,calculateTotal(j.provider,j.draft));
+      return j;
+    });`);
+  await run("finishShift(out,['007','009'])");
+  assert.match(run('out.textContent'),/Cancelled/);
+  assert.equal(run('sent.length'),0);
+  await run("approve=true;finishShift(out,['007','009'])");
+  assert.equal(run('sent.map(s=>s.threadId).join()'),'original007,original009',run('out.textContent'));
+  assert.equal(run('state.jobs[1].invoiceSent'),undefined);
+  await run("finishShift(out,['007','009'])");
+  assert.equal(run('sent.length'),2);
+});

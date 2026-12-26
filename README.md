@@ -23,6 +23,8 @@ Invoice progress follows completion, saving and email. **Sent** reflects a recor
 
 ### Editing a draft
 
+**Bulk invoices** — Filter the history, then choose **Review matching invoices**. The selection spans every matching page. Uncheck exceptions, verify service-date prices, and save new drafts. Review the remaining saved invoices and original senders before confirming email. Keep the screen open until sending finishes. After interruption, check Gmail Sent before retrying any uncertain delivery. Prior billing, audit flags, unresolved assignments, duplicate invoice numbers and unconfirmed imports require individual review.
+
 **Shift → Review past invoices** shows 25 calls per page, newest first. Search by call, invoice, customer, vehicle, location or charge. Filter by provider, status, Pacific receipt dates or flagged items. Invoiced includes paid calls. Imported emails without completion evidence are listed separately. The total sums saved invoices across all matching pages, including drafts, and does not represent collected payments.
 
 **Shift → Review past invoices** checks the signed-in operator’s saved invoices and completed calls, including sent and paid work. Open **Invoice → Saved invoice review** to compare timestamps, work notes and billed quantities. Review flags are prompts, not proof of an amount owed. The current sheet may differ from the rate in effect on the service date. Verify coverage and any prior payments before editing. Supported missing time charges can be added to an unchanged unsent draft after confirmation. The review never sends email.

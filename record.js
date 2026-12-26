@@ -574,7 +574,7 @@ function historyPage(rows,{query='',group,provider,from,to,flagged},requested=1)
   const pages=Math.max(1,Math.ceil(matches.length/size));
   const page=Math.max(1,Math.min(requested,pages));
   const cents=matches.reduce((sum,r)=>sum+Math.round((r.job.revenue?.total || 0)*100),0);
-  return {count:matches.length,total:cents/100,page,pages,items:matches.slice((page-1)*size,page*size)};
+  return {matches,count:matches.length,total:cents/100,page,pages,items:matches.slice((page-1)*size,page*size)};
 }
 
 function showAuditHistory() {
@@ -599,6 +599,9 @@ function showAuditHistory() {
     panel.querySelector('.audit-count').textContent=filters.from && filters.to && filters.from>filters.to ?
       'Choose an end date on or after the start date.' :
       result.count+(result.count===1?' match · ':' matches · ')+formatCurrency(result.total)+' saved across all pages';
+    const review=panel.querySelector('#bulkReview');
+    review.disabled=invoiceSending || !result.count;
+    review.onclick=()=>reviewBulk(result.matches.map(row=>row.job.id));
     pages.hidden=result.pages===1;
     prev.disabled=result.page===1;
     next.disabled=result.page===result.pages;
@@ -629,4 +632,117 @@ function showAuditHistory() {
   next.onclick=()=>display(Number(picker.value)+1);
   panel.ontoggle=()=>display(Number(picker.value) || 1);
   display(Number(picker.value) || 1);
+}
+
+// Bulk review never promotes a Gmail import or replaces an existing invoice.
+function bulkInvoices(jobs,ids) {
+  const selected=new Set(ids);
+  const {duplicates}=paymentSummary(jobs.map(job=>({job,problem:true})));
+  return jobs.filter(job=>selected.has(job.id)).map(job=>{
+    const skip=problem=>({job,problem});
+    if (job.invoiceSent || ['Invoiced','Paid'].includes(job.invoiceStatus) ||
+        job.previousInvoices?.some(old=>old.sent || ['Paid','Invoiced'].includes(old.status)))
+      return skip('Previously billed');
+    if (job.shiftSending) return skip('Check Gmail Sent');
+    if (job.dispatchChange && job.dispatchChange.decision!=='kept') return skip('Check assignment');
+    if (!completedCall(job) || job.status==='Historical' && !job.revenue) return skip('Confirm completion individually');
+    if (ratesPending(job) || duplicates.has(job.id)) return skip('Verify call or duplicate invoice number');
+    const candidate=job.revenue?job:{...job,draft:JSON.parse(JSON.stringify(job.draft || {}))};
+    if (!job.revenue) refreshAutoCharges(candidate);
+    const {lines,total}=calculateTotal(job.provider,candidate.draft || {});
+    if (!lines.length) return skip('Add approved charges');
+    if (!job.revenue && candidate.billingMode==='time' &&
+        Object.values(candidate.draft[job.provider] || {}).filter(item=>item.include).every(item=>item.automatic))
+      return skip('Confirm base service before billing time alone');
+    if (!Number.isFinite(total) || lines.some(l=>!Number.isFinite(l.subtotal) || l.subtotal<0 ||
+        !(l.qty>0) || l.type==='per_hour' && !Number.isInteger(l.qty*2) ||
+        job.provider==='BCAA' && l.type==='per_unit' && !Number.isInteger(l.qty)))
+      return skip('Check quantities and prices');
+    if (job.revenue && (invoiceChanged(job,lines) || total!==job.revenue.total)) return skip('Review changed draft');
+    const issues=auditInvoice({...candidate,revenue:job.revenue || {lines,total,timeRevision:job.timeRevision}}).issues;
+    issues.push(...billingConflicts(candidate,lines));
+    if (issues.length) return skip(issues.join(' • '));
+    const to=invoiceRecipient(job);
+    if (job.revenue && (!to || !(job.originalMessageId || job.mailIds?.[0] || job.messageId)))
+      return skip('Original sender missing');
+    return {job,lines,total,to,draft:candidate.draft,mode:candidate.billingMode};
+  });
+}
+
+function reviewBulk(ids) {
+  if (!account.user || account.blocked || invoiceSending) return;
+  const dialog=document.querySelector('#bulkInvoices');
+  const list=dialog.querySelector('.bulk-list');
+  const all=dialog.querySelector('input');
+  const save=dialog.querySelector('#bulkSave');
+  const send=dialog.querySelector('#bulkSend');
+  const output=document.querySelector('#bulkStatus');
+  const owner=account.user.owner;
+  const rows=bulkInvoices(state.jobs,ids);
+  const snapshot=JSON.stringify(rows);
+  const choices=[];
+  list.replaceChildren();
+  const picked=()=>choices.filter(c=>c.input.checked).map(c=>c.row);
+  function update() {
+    const selected=picked();
+    const drafts=selected.filter(r=>!r.job.revenue).length;
+    const total=selected.reduce((sum,r)=>sum+r.total,0);
+    all.checked=choices.length>0 && selected.length===choices.length;
+    all.indeterminate=selected.length>0 && !all.checked;
+    dialog.querySelector('[role=status]').textContent=selected.length+' selected · '+formatCurrency(roundCurrency(total))+
+      ' · '+(rows.length-choices.length)+' skipped';
+    save.hidden=!drafts;
+    save.textContent='Save '+drafts+' new drafts';
+    send.disabled=!selected.length || !!drafts;
+  }
+  for (const row of [...rows].sort((a,b)=>Boolean(a.problem)-Boolean(b.problem))) {
+    const {job,problem,to,lines,total}=row;
+    const label=createElement('label');
+    const title='#'+(job.dispatchNumber || job.id)+' · '+job.provider;
+    if (problem) label.textContent=title+' · Skipped · '+problem;
+    else {
+      const input=createElement('input',{type:'checkbox',checked:true});
+      choices.push({row,input});
+      input.onchange=update;
+      label.append(input,document.createTextNode(title+' · '+formatCurrency(total)+(job.revenue?' · Saved':' · New')),
+        createElement('small',{textContent:(to || 'No original sender')+' · '+(tonksInvoice(job) || 'No invoice number')}),
+        createElement('small',{textContent:lines.map(l=>l.label+' × '+l.qty+' '+formatCurrency(l.subtotal)).join(' • ')}));
+    }
+    list.append(label);
+  }
+  all.onchange=()=>{ for (const c of choices) c.input.checked=all.checked; update(); };
+  function valid() {
+    if (owner===account.user?.owner && !account.blocked && !invoiceSending &&
+        snapshot===JSON.stringify(bulkInvoices(state.jobs,ids)) && rows.every(r=>state.jobs.includes(r.job))) return true;
+    dialog.close();
+    output.textContent='Calls changed. Review the selection again.';
+    return false;
+  }
+  save.onclick=()=>{
+    if (!valid()) return;
+    const selected=picked();
+    const drafts=selected.filter(r=>!r.job.revenue);
+    for (const row of drafts) {
+      Object.assign(row.job,{draft:row.draft,billingMode:row.mode});
+      saveCallInvoice(row.job,row);
+    }
+    addActivity('Saved '+drafts.length+' invoice drafts from history');
+    dialog.close();
+    selectCall(state.invoiceJobId);
+    renderJobs();
+    renderInvoice();
+    renderSnapshot();
+    output.textContent=drafts.length+' drafts saved. Review recipients before emailing.';
+    reviewBulk(selected.map(r=>r.job.id));
+  };
+  send.onclick=()=>{
+    if (!valid()) return;
+    const selection=picked().map(r=>r.job.id);
+    dialog.close();
+    finishShift(output,selection);
+  };
+  dialog.querySelector('.secondary').onclick=()=>dialog.close();
+  update();
+  dialog.showModal();
+  list.scrollTop=0;
 }
