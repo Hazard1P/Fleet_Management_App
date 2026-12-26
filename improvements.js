@@ -93,10 +93,12 @@ async function improvementFeed(store,authorization,ifNoneMatch,now=Date.now()) {
   if(!mapping || typeof mapping.owner!=='string' || !mapping.owner)return {status:401};
   const current=await readFeedbackState(store,mapping.owner);
   if(current.link?.digest!==digest || !(current.link.expires>now))return {status:401};
-  // Re-check authorization even on a cached revision. No raw events or owner ID.
-  const etag='"feedback-'+current.version+'"';
+  // Re-check authorization even on a cached response. Ranking and retention
+  // change over time without writes, so hash the actual bounded aggregate.
+  const data={...improvementReport(current.events,current.version,now),expiresAt:current.link.expires};
+  const etag='"feedback-'+require('node:crypto').createHash('sha256').update(JSON.stringify(data)).digest('hex')+'"';
   if(ifNoneMatch===etag)return {status:304,etag};
-  return {status:200,etag,data:{...improvementReport(current.events,current.version,now),expiresAt:current.link.expires}};
+  return {status:200,etag,data};
 }
 async function improvementRequest(store,owner,body,json,now=Date.now()) {
   const read=()=>readFeedbackState(store,owner);

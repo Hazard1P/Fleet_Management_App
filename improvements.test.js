@@ -105,3 +105,26 @@ test('read-only feed rejects POST, missing token, and cross-account access; hono
  assert.equal((await call('GET',{authorization:'Bearer '+token,'if-none-match':res.headers.ETag})).status,304);
  assert.equal((await call('GET',{'if-none-match':res.headers.ETag})).status,401);
 });
+
+test('conditional feed refreshes when feedback ages without a database write', async t => {
+ const store=sqliteStore(':memory:');t.after(()=>store.close());
+ const {randomBytes,createHash}=require('node:crypto');const {improvementFeed}=require('./improvements');
+ const token=randomBytes(32).toString('hex'),digest=createHash('sha256').update(token).digest('hex');
+ const req=(body,at=now)=>improvementRequest(store,'operator',body,(status,data)=>({status,data}),at);
+ const first=await req({action:'add',id:randomUUID(),theme:'sync',outcome:'blocker',screen:'home',consent:true},now-6*day);
+ const paired=await req({action:'connect',version:first.data.version,code:'FLEET-'+digest,consent:true});
+ assert.equal(paired.status,200);
+ const read=(at,tag)=>improvementFeed(store,'Bearer '+token,tag,at);
+ const initial=await read(now);assert.equal(initial.status,200);assert.equal(initial.data.ideas[0].score,5);
+ assert.equal((await read(now+day,initial.etag)).status,304);
+ const aged=await read(now+2*day,initial.etag);
+ assert.equal(aged.status,200);assert.equal(aged.data.version,initial.data.version);
+ assert.equal(aged.data.ideas[0].score,3.5);assert.notEqual(aged.etag,initial.etag);
+ assert.equal((await read(now+3*day,aged.etag)).status,304);
+ const expiredTrend=await read(now+25*day,aged.etag);
+ assert.equal(expiredTrend.status,200);assert.equal(expiredTrend.data.recent,0);
+ assert.deepEqual(expiredTrend.data.ideas,[]);
+ const expiredRetention=await read(now+85*day,expiredTrend.etag);
+ assert.equal(expiredRetention.status,200);assert.equal(expiredRetention.data.stored,0);
+ assert.equal((await read(now+90*day,expiredRetention.etag)).status,401);
+});
