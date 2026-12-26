@@ -558,7 +558,8 @@ function renderJobSelect() {
   const current = getInvoiceJob();
   callFilter ||= groups[0]==='All' ? 'All' : current ? callGroup(current) : 'Active';
   const filters = document.querySelector('#callFilters');
-  const query = document.querySelector('#findCall')?.value.trim().toLowerCase();
+  const rawQuery = document.querySelector('#findCall')?.value.trim().toLowerCase() || '';
+  const query = dispatchLookupNumber(rawQuery) || rawQuery;
   filters.hidden = Boolean(query);
   filters.replaceChildren();
   feed.replaceChildren();

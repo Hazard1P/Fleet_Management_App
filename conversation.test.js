@@ -453,3 +453,29 @@ test('DD agency dispatch imports once despite repeated RCMP, empty fields and a 
   const sparse=dispatchSource(mail('sparse','RCMP::Pickup at Main',1000,options),'sparse');
   assert.equal(sparse.data.id,'123456');
 });
+
+test('DD lookup preserves leading zeros and limits Gmail search to a validated number',()=>{
+  const {dispatchLookupNumber,dispatchLookupQuery}=require('./gmail');
+  for(const value of ['DD_0042','Re: dd_0042','#0042',' 0042 ']) assert.equal(dispatchLookupNumber(value),'0042');
+  for(const value of ['DD_0042 OR other','DD_','42-43']) {
+    assert.equal(dispatchLookupNumber(value),'');
+    assert.throws(()=>dispatchLookupQuery(value));
+  }
+});
+
+test('DD mail recovers an HTML alternative without treating a reply or attachment as a call',()=>{
+  const raw=mail('html','View this message in HTML',1000,{subject:'DD_0042'});
+  const html={mimeType:'text/html',body:{data:Buffer.from('<p>RCMP::Vehicle Info: / /::Pickup at North::Tow to -</p>').toString('base64url')}};
+  raw.payload={headers:raw.payload.headers,mimeType:'multipart/alternative',parts:[raw.payload,html]};
+  const result=dispatchSource(raw,'html');
+  assert.equal(result.data.id,'0042');
+  assert.equal(result.data.location,'North');
+  html.filename='file.html';
+  assert.equal(dispatchSource(raw,'html'),null);
+  delete html.filename;
+  raw.labelIds=['SENT'];
+  assert.equal(dispatchSource(raw,'html'),null);
+  const sparse=dispatchSource(mail('sparse','RO Info::Vehicle Info: Sedan::Tow to -',1000,{subject:'DD_0042'}),'sparse');
+  assert.equal(sparse.data.provider,'Unassigned');
+  assert.equal(sparse.data.id,'0042');
+});

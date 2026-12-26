@@ -310,9 +310,9 @@ function wireHistory() {
   const lookup=el('lookupCall');
   if (lookup) {
     const search=el('findCall');
-    search.addEventListener('input',()=>{ lookup.hidden=!/^\d{1,24}$/.test(search.value.trim()); });
+    search.addEventListener('input',()=>{ lookup.hidden=!dispatchLookupNumber(search.value); });
     lookup.onclick=async()=>{
-      const callNumber=search.value.trim();
+      const callNumber=dispatchLookupNumber(search.value);
       if (!/^\d{1,24}$/.test(callNumber)) return;
       if (account.blocked) return status('Resolve the sync conflict first.');
       lookup.disabled=true;
@@ -324,7 +324,7 @@ function wireHistory() {
           let page;
           if (manualRead) {
             const read=manualRead;
-            const params=new URLSearchParams({q:'-in:sent -in:drafts "'+callNumber+'"',maxResults:'20'});
+            const params=new URLSearchParams({q:dispatchLookupQuery(callNumber),maxResults:'20'});
             if (cursor) params.set('pageToken',cursor);
             const list=await read('messages?'+params);
             page={messages:[],nextPageToken:list.nextPageToken};
@@ -341,7 +341,7 @@ function wireHistory() {
         if (!matches.length) return status('No recognized dispatch for #'+callNumber+'. Check the full number including leading zeros and the signed-in Gmail account.');
         const result=importMail(matches);
         renderJobSelect();
-        status(state.jobs.some(job=>job.id===callNumber) ? '#'+callNumber+' · '+result+' · Tap the call below.' :
+        status(state.jobs.some(job=>(job.dispatchNumber || job.id)===callNumber) ? '#'+callNumber+' · '+result+' · Tap the call below.' :
           'Dispatch found but details are incomplete or conflicting. Check the original Gmail message.');
         if (pendingCalls().length) await syncCalls();
       } catch (error) {
@@ -401,7 +401,7 @@ function wireHistory() {
 // after the account has acknowledged its drafts, so an interrupted save retries.
 function scanOnOpen(panel) {
   const key = 'gmailHistoryV2:' + account.user.owner;
-  const providerScanKey='providerScanV7:'+account.user.owner;
+  const providerScanKey='providerScanV8:'+account.user.owner;
   const status = document.createElement('small');
   status.setAttribute('role','status');
   const rescan=createElement('button',{className:'secondary',textContent:'Rescan all Gmail history',hidden:true});

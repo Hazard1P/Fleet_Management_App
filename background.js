@@ -1,5 +1,5 @@
 const {randomBytes,createHash,timingSafeEqual} = require('node:crypto');
-const {dispatchSource,dispatchQuery} = require('./gmail');
+const {dispatchSource,dispatchQuery,dispatchLookupQuery} = require('./gmail');
 const callMail = require('./conversation');
 const {dispatchAddress,dispatchMessage} = require('./dispatch-mail');
 
@@ -82,9 +82,9 @@ async function poll(config,row) {
     const until = grant.until || Math.floor(Date.now()/1000);
     // Recheck delayed or newly indexed dispatches twice daily, including after upgrades.
     // Keep a fixed lower bound for every page of that replay.
-    if (!grant.page && (!grant.ddDispatchScan || until >= (grant.nextRecovery || 0))) {
+    if (!grant.page && (!grant.ddAlternativeScan || until >= (grant.nextRecovery || 0))) {
       grant.agencyAfter=Math.min(Number(row.checkpoint),until-86400);
-      grant.ddDispatchScan=true;
+      grant.ddAlternativeScan=true;
       grant.nextRecovery=until+12*3600;
     }
     const params = new URLSearchParams({maxResults:'20',
@@ -211,7 +211,7 @@ function background({store,origin,allowed,clientId,notify,secret=process.env.GOO
       const lookup=body.action==='history' && body.callNumber!==undefined;
       if (lookup && !/^\d{1,24}$/.test(body.callNumber)) return json(400);
       const params = new URLSearchParams({maxResults:'20',q:lookup ?
-        '-in:sent -in:drafts "'+body.callNumber+'"' : dispatchQuery +
+        dispatchLookupQuery(body.callNumber) : dispatchQuery +
         (Number.isSafeInteger(body.after) && body.after>0 ? ' after:'+body.after : '')});
       if (!conversation && body.cursor) params.set('pageToken',body.cursor);
       try {

@@ -1,5 +1,14 @@
 // Google Identity Services token model. Keep access tokens in this page only.
-const dispatchQuery = '-in:sent -in:drafts {pickup "pick up" "pick-up" RCMP "Royal Canadian Mounted Police" ICBC "Insurance Corporation of British Columbia" from:dispatch@rustystowingltd.com}';
+const dispatchQuery = '-in:sent -in:drafts {pickup subject:DD "pick up" "pick-up" RCMP "Royal Canadian Mounted Police" ICBC "Insurance Corporation of British Columbia" from:dispatch@rustystowingltd.com}';
+function dispatchLookupNumber(value) {
+  return value.trim().match(/^(?:(?:re:\s*)*dd_|#\s*)?(\d{1,24})$/i)?.[1] || '';
+}
+
+function dispatchLookupQuery(number) {
+  if (!/^\d{1,24}$/.test(number)) throw Error('Invalid call number');
+  return '-in:sent -in:drafts {"'+number+'" subject:"DD_'+number+'"}';
+}
+
 // Decimal degrees, latitude first. Never infer coordinates from an address.
 function dispatchPoint(value) {
   const pair=/^([+-]?\d{1,2}(?:\.\d+)?)\s*,\s*([+-]?\d{1,3}(?:\.\d+)?)$/.exec(value);
@@ -60,7 +69,9 @@ function parseDispatch(raw,subject='',dispatchMessageId='') {
   // DD subjects identify sparse single-number dispatches. In a two-number
   // header the first number can be a dispatch reference, not the job ID.
   const dd=subject.trim().match(/^DD_(\d{1,24})$/i);
-  if (dd && !header && structured && (provider || dispatch)) labelled.push(dd[1]);
+  const dispatchTemplate=fields.some(s=>/^vehicle info:/i.test(s)) &&
+    fields.some(s=>/^(?:ro info|tow to|bill to)\b/i.test(s));
+  if (dd && !header && structured && (provider || dispatch || dispatchTemplate)) labelled.push(dd[1]);
   const dispatchId=header?.[2] || single?.[1];
   if (new Set(labelled).size>1 || (dispatchId && labelled.length && labelled[0]!==dispatchId))
     throw Error('Conflicting call numbers.');
@@ -173,7 +184,15 @@ function dispatchSource(mail,id) {
   const mailFrom = mail.payload.headers?.find(h=>h.name.toLowerCase()==='from')?.value || '';
   try {
     const subject=mail.payload.headers?.find(h=>h.name.toLowerCase()==='subject')?.value || '';
-    const body=decodeBody(mail.payload).split(/\n(?:>+|On [^\n]* wrote:|[- ]+Original Message[- ]+)/i)[0];
+    let decoded=decodeBody(mail.payload);
+    // A DD message can have a plain-text placeholder and a complete HTML alternative.
+    // Never combine alternatives or override a numbered or quoted plain dispatch.
+    if (/^DD_\d{1,24}$/i.test(subject.trim()) && mail.payload.mimeType==='multipart/alternative' &&
+        !/\d|::|>|\b(?:cancel\w*|withdraw\w*|re-?assign\w*|re-?dispatch\w*|wrote|forwarded)\b/i.test(decoded)) {
+      const html=mail.payload.parts?.find(part=>part.mimeType==='text/html' && !part.filename);
+      if (html) decoded=decodeBody(html);
+    }
+    const body=decoded.split(/\n(?:>+|On [^\n]* wrote:|[- ]+Original Message[- ]+)/i)[0];
     const dispatch=invoiceRecipient({mailFrom}).toLowerCase()==='dispatch@rustystowingltd.com';
     // Only explicit dispatch instructions. Ignore quoted replies, questions and free-form mentions.
     if (dispatch) {
@@ -202,7 +221,7 @@ function dispatchSource(mail,id) {
   } catch { return null; }
 }
 
-if (typeof module !== 'undefined') module.exports = {dispatchQuery,parseDispatch,decodeBody,dispatchSource,invoiceRecipient};
+if (typeof module !== 'undefined') module.exports = {dispatchQuery,dispatchLookupNumber,dispatchLookupQuery,parseDispatch,decodeBody,dispatchSource,invoiceRecipient};
 
 function encodeEmail(to,subject,body,replyHeaders=[]) {
     const encode = text => btoa(Array.from(new TextEncoder().encode(text), n => String.fromCharCode(n)).join(''));
