@@ -77,10 +77,14 @@ function wireDispatchSound(anchor) {
   }
   function settings(on) {enabled=on;try{localStorage.setItem(preference,on?'on':'off');}catch{}}
   function signal() {try{return playDispatchTone(context);}catch{return false;}}
+  async function enable() {
+    if(!supported || !account.user || account.blocked || account.lock) return false;
+    settings(true);show();if(await arm() && signal()) {show('Test signal played. Sound armed for this tab.');return true;}
+    show('Browser has not armed audio. Tap Test sound to retry.');return false;
+  }
   toggle.onclick=async()=>{
     if(enabled) {settings(false);if(context?.state==='running') await context.suspend().catch(()=>{});show();return;}
-    settings(true);show();if(await arm() && signal()) {show('Test signal played. Sound armed for this tab.');}
-    else show('Browser has not armed audio. Tap Test sound to retry.');
+    await enable();
   };
   test.onclick=async()=>{if(await arm() && signal()) {show('Test signal played. Check your phone media volume.');}else show('Could not arm audio. Check browser sound permissions.');};
   // After a normal reload Chrome may require another real touch or click.
@@ -89,6 +93,8 @@ function wireDispatchSound(anchor) {
   window.addEventListener('storage',event=>{if(event.key===preference){enabled=event.newValue==='on';if(!enabled && context?.state==='running')context.suspend().catch(()=>{});show();}});
   show();
   return {
+    enable,
+    status:()=>({supported,enabled,ready:enabled && context?.state==='running'}),
     systemAlert(at=Date.now()) {suppressUntil=at+20000;},
     observe(jobs,at=Date.now()) {
       const fresh=tracker.observe(jobs,at);

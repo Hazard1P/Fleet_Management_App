@@ -1088,3 +1088,13 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 
 #invoiceAssociation[hidden], #invoiceAssociation button[hidden] { display:none; }
 #invoiceAssociation p { margin:0; overflow-wrap:anywhere; }
+
+.dispatch-permissions { width:min(92vw,480px); max-height:85vh; overflow:auto; box-sizing:border-box; background:#112337; color:#eef6ff; border:1px solid #42617b; border-radius:18px; padding:18px; }
+.dispatch-permissions::backdrop { background:#07101bd9; }
+.dispatch-permissions h2 { margin:0 0 8px; font-size:21px; }
+.dispatch-permissions section { border:1px solid #314961; border-radius:12px; padding:12px; margin:12px 0; background:#0c192a; }
+.dispatch-permissions h3 { margin:0; font-size:16px; }
+.dispatch-permissions p { font-size:14px; line-height:1.45; color:#bcd0e3; margin:8px 0; }
+.dispatch-permissions button { width:100%; min-height:44px; white-space:normal; margin:4px 0 0; }
+.dispatch-permissions .notify-state,.dispatch-permissions .sound-state { color:#8ddcff; }
+.dispatch-permissions-entry { min-height:44px; }

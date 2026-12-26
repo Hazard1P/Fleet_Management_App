@@ -336,7 +336,8 @@ async function startWorkspace() {
     if (activity) activity.hidden=false;
     wireOperatorTools();
     if (typeof wireDispatchSound==='function') account.dispatchSound=wireDispatchSound(panel);
-    if (signIn) wireNotifications(panel);
+    const notifications=wireNotifications(panel);
+    wireDispatchPermissions(panel,notifications,account.dispatchSound);
     backgroundSettings();
   }
   if (document.querySelector('#mail')) wireMail();
@@ -838,90 +839,150 @@ function wireOperatorTools() {
 
 function wireNotifications(panel) {
   const box=document.createElement('details');
-  box.className='phone-install';
+  box.className='phone-install dispatch-notifications';
   box.innerHTML=`<summary>Dispatch notifications</summary>
     <p>Get new and revised call alerts in Android Chrome while signed in. Keep background Gmail sync connected for alerts when the app is closed. Use Android notification settings to allow sound and choose its volume or tone.</p>
-    <button disabled>Enable notifications</button> <button class="secondary" hidden>Test on this phone</button>
+    <button type="button">Enable notifications</button> <button type="button" class="secondary" hidden>Test on this phone</button>
     <p role="status"></p>`;
   panel.after(box);
   const [toggle,test]=box.querySelectorAll('button');
   const info=box.querySelector('[role=status]');
-  if (!window.isSecureContext || !navigator.serviceWorker || !window.PushManager || !window.Notification) {
-    info.textContent='Open the secure site in Chrome on Android. In-app alerts remain available.';
-    return;
-  }
-  let enabled=false,registration;
-  function show(on) {
-    enabled=on;
-    toggle.disabled=false;
+  const supported=!!(window.isSecureContext && navigator.serviceWorker && window.PushManager && window.Notification);
+  const owner=account.user?.owner;
+  const current=()=>account.user?.owner===owner && !account.blocked && !account.lock;
+  let enabled=false,registration,busy=false,known=false;
+  function status(){return {supported,enabled,busy,known,permission:supported?Notification.permission:'unsupported',message:info.textContent};}
+  function show(on,message) {
+    enabled=!!on;
+    toggle.disabled=!supported || busy;
+    test.disabled=!supported || busy;
     toggle.textContent=on?'Turn off notifications':'Enable notifications';
     test.hidden=!on;
-    info.textContent=on?'On for this session. Enable again after signing in again.':
-      Notification.permission==='denied'?'Allow notifications in Chrome site settings, then retry.':'Off on this device.';
+    info.textContent=message || (!supported?'Open the secure site in Chrome on Android. In-app alerts remain available.':on?'On for this session. Enable again after signing in again.':
+      Notification.permission==='denied'?'Allow notifications in Chrome site settings, then retry.':'Off on this device.');
   }
-  box.ontoggle=async()=>{
-    if (!box.open || registration) return;
+  show(false);
+  // Do not block indefinitely if the browser cannot register its service worker.
+  async function getRegistration() {
+    if(registration) return registration;
+    let timer;
+    try {registration=await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Service worker unavailable')),10000);})]);return registration;}
+    finally {clearTimeout(timer);}
+  }
+  async function check() {
+    if(!supported || busy || !current()) return status();
+    if(Notification.permission!=='granted') {known=true;show(false);return status();}
+    busy=true;toggle.disabled=test.disabled=true;
     try {
-      const ready=await navigator.serviceWorker.ready;
-      const sub=await ready.pushManager.getSubscription();
+      const reg=await getRegistration();if(!current())return status();
+      const sub=await reg.pushManager.getSubscription();
       const active=sub && (await api('push',{action:'status',endpoint:sub.endpoint})).enabled;
-      registration=ready;
-      show(active && Notification.permission==='granted');
-    } catch { info.textContent='Unable to check alerts. Reopen this panel to retry.'; }
-  };
-  toggle.onclick=async()=>{
-    toggle.disabled=true;
+      if(current()){known=true;show(!!active && Notification.permission==='granted');}
+    } catch { if(current()) show(false,'Unable to check alerts. Check connectivity and retry.'); }
+    finally {busy=false;toggle.disabled=test.disabled=!supported;}
+    return status();
+  }
+  async function enable() {
+    if(!supported || busy || !current()) return status();
+    busy=true;toggle.disabled=test.disabled=true;
     try {
-      if (enabled) {
-        await api('push',{action:'off'});
-        show(false);
-        const sub=await registration.pushManager.getSubscription();
-        if (sub) await sub.unsubscribe();
-        return;
-      }
-      if (await Notification.requestPermission()!=='granted') return show(false);
-      const {publicKey}=await api('push',{action:'key'});
-      let sub=await registration.pushManager.getSubscription();
+      // Start the native request immediately in the explicit button handler.
+      const permission=Notification.permission==='default'?await Notification.requestPermission():Notification.permission;
+      if(!current()) return status();
+      if(permission!=='granted'){known=true;show(false);return status();}
+      const reg=await getRegistration();if(!current()) return status();
+      const {publicKey}=await api('push',{action:'key'});if(!current())return status();
+      let sub=await reg.pushManager.getSubscription();
       const key=Uint8Array.from(atob(publicKey.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
-      if (sub && String(new Uint8Array(sub.options.applicationServerKey))!==String(key)) {
-        await sub.unsubscribe();
-        sub=null;
-      }
-      sub ||= await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+      if(sub && String(new Uint8Array(sub.options.applicationServerKey))!==String(key)) {await sub.unsubscribe();sub=null;}
+      sub ||= await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+      if(!current()) return status();
       await api('push',{action:'on',subscription:sub.toJSON()});
-      show(true);
-    } catch {
-      info.textContent='Could not update notifications. Check your connection and Chrome permissions, then retry.';
-    } finally { toggle.disabled=false; }
-  };
+      if(current()){known=true;show(true);}
+    } catch {if(current())show(false,'Could not enable notifications. Check the connection and Chrome permissions, then retry.');}
+    finally {busy=false;toggle.disabled=test.disabled=!supported;}
+    return status();
+  }
+  async function disable() {
+    if(!enabled || busy || !current()) return status();
+    busy=true;toggle.disabled=test.disabled=true;
+    try {
+      await api('push',{action:'off'});if(!current())return status();
+      known=true;show(false);
+      const reg=await getRegistration(),sub=await reg.pushManager.getSubscription();
+      if(sub) await sub.unsubscribe();
+    } catch {if(current())info.textContent='Could not update notifications. Check your connection and retry.';}
+    finally {busy=false;toggle.disabled=test.disabled=!supported;}
+    return status();
+  }
+  box.ontoggle=()=>{if(box.open)check();};
+  toggle.onclick=()=>enabled?disable():enable();
   let pendingTest,timer;
   function finishTest(message) {
-    clearTimeout(timer);
-    pendingTest=null;
-    info.textContent=message;
-    toggle.disabled=test.disabled=false;
+    clearTimeout(timer);pendingTest=null;busy=false;info.textContent=message;toggle.disabled=test.disabled=false;
   }
-  navigator.serviceWorker.addEventListener('message',event=>{
-    if (pendingTest && event.data?.test===pendingTest)
+  if(supported)navigator.serviceWorker.addEventListener('message',event=>{
+    if(pendingTest && event.data?.test===pendingTest)
       finishTest('Test received on this device. Check the notification tray and Android sound settings if it was silent.');
   });
   test.onclick=async()=>{
-    toggle.disabled=test.disabled=true;
+    if(!supported || !enabled || busy || !current())return;
+    busy=true;toggle.disabled=test.disabled=true;
     const id=pendingTest=crypto.randomUUID();
     info.textContent='Sending a test from Fleet…';
     timer=setTimeout(()=>finishTest('Delivery unconfirmed. Check Chrome and Android notifications, then retry in a minute.'),30000);
     try {
-      const sub=await registration.pushManager.getSubscription();
-      if (!sub) throw {status:410};
+      const reg=await getRegistration(),sub=await reg.pushManager.getSubscription();
+      if(!current() || !sub) throw {status:410};
       await api('push',{action:'test',id,endpoint:sub.endpoint});
-      if (pendingTest===id) info.textContent='Push service accepted the test. Waiting for this device…';
-    } catch (error) {
-      if (pendingTest!==id) return;
-      if ([409,410].includes(error.status)) {
-        show(false);
-        finishTest('Registration expired. Enable notifications again.');
-      } else finishTest(error.status===429?'One test per minute. Please wait before retrying.':
-        'Test failed. Check your connection and notification settings.');
+      if(pendingTest===id)info.textContent='Push service accepted the test. Waiting for this device…';
+    } catch(error) {
+      if(pendingTest!==id)return;
+      if([409,410].includes(error.status)) {show(false);finishTest('Registration expired. Enable notifications again.');}
+      else finishTest(error.status===429?'One test per minute. Please wait before retrying.':'Test failed. Check your connection and notification settings.');
     }
   };
+  return {status,check,enable,disable};
+}
+
+// Separate, optional permissions. Never trigger a native browser prompt on page load.
+function wireDispatchPermissions(panel,notifications,sound) {
+  const owner=account.user?.owner,current=()=>account.user?.owner===owner && !account.blocked && !account.lock;
+  const choice=operatorKey('dispatchPermissionsV1');
+  const dismissed=()=>{try {return localStorage.getItem(choice)==='seen' || sessionStorage.getItem(choice)==='seen';}catch{try{return sessionStorage.getItem(choice)==='seen';}catch{return false;}}};
+  const remember=()=>{try{localStorage.setItem(choice,'seen');}catch{try{sessionStorage.setItem(choice,'seen');}catch{}}};
+  const entry=createElement('button',{type:'button',className:'secondary dispatch-permissions-entry',textContent:'Dispatch permissions'});
+  (document.querySelector('#syncActivity') || panel).append(entry);
+  const dialog=document.createElement('dialog');dialog.className='dispatch-permissions';dialog.setAttribute('aria-labelledby','dispatchPermissionsTitle');
+  dialog.innerHTML=`<h2 id="dispatchPermissionsTitle">Enable dispatch alerts</h2>
+    <p>Choose which alerts you want on this device. You can change these at any time.</p>
+    <section><h3>Phone notifications</h3><p>Receive dispatch notifications when Fleet is closed. Android controls the notification sound.</p><p class="notify-state" role="status"></p><button type="button" class="allow-notify">Enable notifications</button></section>
+    <section><h3>In-app dispatch sound</h3><p>Play a short audible alert while Fleet is open, using media volume.</p><p class="sound-state" role="status"></p><button type="button" class="allow-sound">Enable sound</button></section>
+    <p>Background Gmail sync must also be connected for closed-app delivery. No Gmail access, camera or location permissions are requested here.</p>
+    <button type="button" class="secondary permission-gmail">Open Gmail sync settings</button>
+    <button type="button" class="secondary permission-close">Not now</button>`;
+  document.body.append(dialog);
+  const notify=dialog.querySelector('.allow-notify'),audio=dialog.querySelector('.allow-sound'),close=dialog.querySelector('.permission-close');
+  function draw() {
+    const n=notifications.status(),s=sound?.status?.() || {supported:false};
+    dialog.querySelector('.notify-state').textContent=n.enabled?'Enabled on this device.':n.message;
+    notify.disabled=!n.supported || n.enabled || n.busy || !current();
+    notify.textContent=n.enabled?'Notifications enabled':n.permission==='denied'?'Retry after allowing in settings':'Enable notifications';
+    dialog.querySelector('.sound-state').textContent=!s.supported?'In-app sound unavailable.':s.ready?'Sound armed in this tab.':s.enabled?'Tap to arm sound in this tab.':'Sound is off.';
+    audio.disabled=!s.supported || s.ready || !current();
+    audio.textContent=s.ready?'Sound enabled':s.enabled?'Arm / test sound':'Enable sound';
+    close.textContent=n.enabled || s.ready?'Done':'Not now';
+  }
+  function open(){if(!current() || dialog.open)return;remember();draw();dialog.showModal();}
+  entry.onclick=()=>{open();notifications.check().then(()=>{if(dialog.open)draw();});};
+  dialog.addEventListener('close',remember);
+  close.onclick=()=>dialog.close();
+  dialog.querySelector('.permission-gmail').onclick=()=>{dialog.close();account.openMailbox?.();};
+  notify.onclick=async()=>{notify.disabled=true;dialog.querySelector('.notify-state').textContent='Waiting for browser permission…';await notifications.enable();draw();};
+  audio.onclick=async()=>{audio.disabled=true;await sound?.enable?.();draw();};
+  if(!dismissed()) {
+    const n=notifications.status(),s=sound?.status?.();
+    if(n.supported && n.permission==='granted') notifications.check().then(()=>{if(!dismissed() && (!notifications.status().enabled || s?.supported && !s.enabled))open();});
+    else if(n.supported || s?.supported)open();
+  }
 }
