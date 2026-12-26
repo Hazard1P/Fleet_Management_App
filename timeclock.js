@@ -6,6 +6,12 @@ function scheduledWork(shifts,now) {
     (s.end?calendar.shiftEnd(s)>local:s.date===local.slice(0,10))) || null;
 }
 
+function plannedEndReached(work,now=Date.now()) {
+  if (!work?.plan?.end || work.end!=null) return false;
+  const calendar=typeof module==='undefined'?{fleetNow,shiftEnd}:require('./schedule');
+  return calendar.fleetNow(new Date(now))>=calendar.shiftEnd(work.plan);
+}
+
 function clockChange(active,body,plan,now) {
   const reading=body.reading ?? null;
   if (reading!==null && (!Number.isFinite(reading) || reading<0 || reading>99999999)) throw Error('READING');
@@ -49,10 +55,27 @@ async function clockRequest(store,owner,edit,json) {
   return json(200,{version:result.revision,active:next,history});
 }
 
+// Match the accounting report's half-open window, including overnight shifts.
+function shiftCloseout(work,jobs,now=Date.now()) {
+  const pending=[],active=[],uncertain=[];
+  const end=work.end ?? now;
+  for (const job of jobs) {
+    if (job.status==='Historical' || job.dispatchChange?.decision==='released') continue;
+    const at=job.workStartedAt ?? job.events?.[0]?.at ?? job.received;
+    if (!Number.isFinite(at) || at<work.start || at>=end) continue;
+    if (job.shiftSending) {uncertain.push(job.id);continue;}
+    if (job.invoiceSent || job.invoiceEvidence || ['Paid','Invoiced'].includes(job.invoiceStatus) ||
+        job.previousInvoices?.some(old=>old.sent || ['Paid','Invoiced'].includes(old.status))) continue;
+    if (['Delivered','Completed'].includes(job.status)) pending.push(job.id);
+    else active.push(job.id);
+  }
+  return {pending,active,uncertain};
+}
+
 function workTotals(work,jobs) {
   const totals={calls:0,completed:0,billed:0,drafts:0,due:0};
   for (const job of jobs) {
-    if (job.status==='Historical') continue;
+    if (job.status==='Historical' || job.dispatchChange?.decision==='released') continue;
     const at=job.workStartedAt ?? job.events?.[0]?.at ?? job.received;
     if (!Number.isFinite(at) || at<work.start ||
         (work.end!=null && at>=work.end)) continue;
@@ -60,9 +83,10 @@ function workTotals(work,jobs) {
     if (!['Delivered','Completed'].includes(job.status)) continue;
     totals.completed++;
     const cents=Number.isFinite(job.revenue?.total)?Math.round(job.revenue.total*100):0;
-    if (['Paid','Invoiced'].includes(job.invoiceStatus)) totals.billed+=cents;
-    else { totals.drafts+=cents; totals.due++; }
+    if (job.invoiceSent || ['Paid','Invoiced'].includes(job.invoiceStatus)) totals.billed+=cents;
+    else if (!job.invoiceEvidence) totals.drafts+=cents;
   }
+  totals.due=shiftCloseout(work,jobs).pending.length;
   return totals;
 }
 
@@ -208,7 +232,10 @@ function wireTimeclock() {
   if (!panel || !account.user) return;
   panel.innerHTML=`
     <div class="work-heading"><h2>Shift clock</h2><time></time></div>
+    <small data-clock-owner></small>
     <div data-summary></div>
+    <p data-end-reminder role="status" hidden>Scheduled end reached. Still on duty until you clock out.</p>
+    <div class="closeout-review" hidden></div>
     <details class="shift-entry">
       <summary>Shift details</summary>
     <form>
@@ -240,6 +267,8 @@ function wireTimeclock() {
         <label>To (Vancouver)<input type="datetime-local" data-accounting-to></label>
         <label>Truck number (optional)<input maxlength="40" data-accounting-truck></label>
       </div>
+      <button type="button" data-review-shift hidden></button>
+      <p id="closeoutStatus" role="status"></p>
       <div data-accounting-report aria-live="polite"></div>
       <div class="accounting-actions">
         <button type="button" data-accounting-email disabled>Review &amp; email summary</button>
@@ -267,7 +296,7 @@ function wireTimeclock() {
         <button type="button" data-mail-send>Send summary and CSV</button><button type="button" data-mail-cancel class="secondary">Cancel</button>
       </dialog>
     </section>
-    <a class="tax-link" href="statistics.html#taxRecords">Tax records &amp; CSV exports →</a>`;
+`;
   panel.hidden=false;
   const form=panel.querySelector('form');
   const {truck,reading,note}=form.elements;
@@ -279,6 +308,19 @@ function wireTimeclock() {
   const recent=panel.querySelector('[data-recent]');
   let clock,busy=false,clockVerified=false;
   const owner=account.user.owner;
+  const finishWork=document.querySelector('#finishWork');
+  const reminder=panel.querySelector('[data-end-reminder]');
+  const checklist=panel.querySelector('.closeout-review');
+  const homeReport=!finishWork && createElement('details');
+  if (homeReport) {
+    const report=panel.querySelector('#accountingReport');
+    report.before(homeReport);
+    homeReport.append(createElement('summary',{textContent:'Accounting shift summary'}),report);
+    report.querySelector('h3').hidden=true;
+  }
+  const reviewShift=panel.querySelector('[data-review-shift]');
+  const closeoutStatus=panel.querySelector('#closeoutStatus');
+  panel.querySelector('[data-clock-owner]').textContent='Signed in as '+account.user.email;
   const reportSelect=panel.querySelector('[data-accounting-shift]');
   const reportPanel=panel.querySelector('[data-accounting-report]');
   const copy=panel.querySelector('[data-accounting-copy]'), csv=panel.querySelector('[data-accounting-csv]');
@@ -347,6 +389,15 @@ function wireTimeclock() {
     copy.disabled=csv.disabled=!work || !mayExport();
     email.disabled=!work || work.end==null || !mayExport() || mailBusy;
     reportHint.textContent=!clockVerified?'Shift not verified. Reload or reconnect.':!work?'Select a valid reporting period.':work.end==null?'Clock out to email a completed shift. Copy or download a provisional report now.':'Email is sent separately to dispatch after you review and confirm.';
+    const due=work?.end && !work.manual ? shiftCloseout(work,state.jobs).pending : [];
+    reviewShift.hidden=!due.length;
+    reviewShift.disabled=!mayExport() || invoiceSending;
+    reviewShift.textContent='Review '+due.length+' pending invoice'+(due.length===1?'':'s')+' from this shift';
+    reviewShift.onclick=()=>{
+      if (!mayExport() || invoiceSending || !work?.end || work.manual) return;
+      const ids=shiftCloseout(work,state.jobs).pending;
+      if (ids.length) reviewBulk(ids,'Truck '+work.truck+' · '+accountingTime(work.start)+' to '+accountingTime(work.end));
+    };
     const report=work?shiftAccounting(work,state.jobs):null;
     const signature=JSON.stringify([work,report]);
     if (signature===reportSignature) return;
@@ -359,7 +410,7 @@ function wireTimeclock() {
     heading.append(createElement('strong',{textContent:work.manual?'Manual report':work.end==null?'On duty':'Completed shift'}),
       createElement('span',{className:'accounting-provider',textContent:work.truck?'Truck '+work.truck:'Truck not recorded'}),
       createElement('small',{textContent:accountingTime(work.start)+' → '+(work.end==null?'Now':accountingTime(work.end))+' · Vancouver time'}));
-    reportPanel.append(heading,createElement('p',{className:'accounting-count',textContent:`${rows.length} calls · ${totals.review} financial review · ${rows.filter(r=>r.flags.length).length} with flags`}));
+    reportPanel.append(heading,createElement('p',{className:'accounting-count',textContent:`${rows.length} call${rows.length===1?'':'s'} · ${totals.review} financial review · ${rows.filter(r=>r.flags.length).length} with flags`}));
     const grid=createElement('div',{className:'work-metrics accounting-metrics'});
     for (const [label,cents] of [['Marked paid',totals.paid],['Invoiced, not marked paid',totals.invoiced],['Saved drafts',totals.draft],['Prior evidence only',totals.evidence]]) {
       const tile=createElement('div');tile.append(createElement('small',{textContent:label}),createElement('strong',{textContent:formatCurrency(cents/100)}));grid.append(tile);
@@ -367,7 +418,7 @@ function wireTimeclock() {
     reportPanel.append(grid,createElement('small',{textContent:'Saved amounts only. Financial review rows are excluded from totals.'}));
     drawRows();
   };
-  reportSelect.onchange=()=>{selectedShift=reportSelect.value;reportStatus.textContent='';reportLimit=20;search.value='';filter.value='all';drawReport();};
+  reportSelect.onchange=()=>{closeoutStatus.textContent='';selectedShift=reportSelect.value;reportStatus.textContent='';reportLimit=20;search.value='';filter.value='all';drawReport();};
   for(const input of [from,to,manualTruck]) input.onchange=()=>{reportStatus.textContent='';reportLimit=20;drawReport();};
   const reportNow=()=>{
     if (!mayExport()) return null;
@@ -459,6 +510,21 @@ function wireTimeclock() {
       duty.textContent=clock.active?'On duty · Truck '+clock.active.truck:'Off duty';
     }
     const work=clock.active || clock.history[0];
+    if (finishWork) {
+      finishWork.hidden=!clock.active;
+      finishWork.onclick=()=>{form.parentElement.open=true;};
+    }
+    reminder.hidden=!plannedEndReached(clock.active);
+    checklist.hidden=!clock.active;
+    checklist.replaceChildren();
+    if (clock.active) {
+      const {pending,active,uncertain}=shiftCloseout(work,state.jobs);
+      checklist.append(createElement('strong',{textContent:'Before clock-out'}));
+      checklist.append(createElement('small',{textContent:pending.length+' pending invoices · '+active.length+' open calls'}));
+      if (uncertain.length) checklist.append(createElement('a',{href:'operations.html#shift',textContent:'Check Gmail Sent for '+uncertain.length+' unconfirmed sends →'}));
+      for (const id of active) checklist.append(createElement('a',{
+        href:'operations.html?call='+encodeURIComponent(id)+'#call',textContent:'Review open call #'+id+' →'}));
+    }
     title.textContent=clock.active?'On duty':work?'Last shift':'Start a shift';
     duration();
     const summary=panel.querySelector('[data-summary]');
@@ -484,11 +550,26 @@ function wireTimeclock() {
     drawReport();
   }
   async function sync(edit) {
-    if (busy) return;
+    if (busy || account.user?.owner!==owner || account.lock || account.blocked) return;
     busy=true;
     fields.disabled=retry.disabled=true;
     try {
+      if (edit?.action==='end') {
+        output.textContent='Checking shift and syncing calls…';
+        if (account.inFlight) await account.inFlight;
+        await syncCalls();
+        if (account.user?.owner!==owner || account.lock || account.blocked) throw Error('ACCOUNT');
+        const {active,pending,uncertain}=shiftCloseout(clock.active,state.jobs);
+        const summary=['Clock out of truck '+clock.active.truck+' now?',account.user.email,
+          active.length && active.length+' open calls will stay open. Running timers will continue.',
+          uncertain.length && uncertain.length+' unconfirmed sends need review.',
+          pending.length+' pending invoice'+(pending.length===1?'':'s')+'. No email will be sent.',
+          (account.syncFailed || pendingCalls().length) && 'Call sync incomplete. Review invoices later in Reports.'];
+        if (!confirm(summary.filter(Boolean).join('\n'))) {output.textContent='Still on duty.';return;}
+      }
+      if (account.user?.owner!==owner || account.lock || account.blocked) return;
       const result=await api('timeclock',edit);
+      if (account.user?.owner!==owner || account.lock || account.blocked) return;
       if (edit || (clock && clock.version!==result.version)) form.reset();
       clock=result;clockVerified=true;
       const active=clock.active;
@@ -500,12 +581,14 @@ function wireTimeclock() {
       form.previousElementSibling.textContent=active?'Finish shift & post-trip checks':'Clock in & pre-trip checks';
       if (edit) {
         selectedShift=shiftKey(active || clock.history[0]);
+        closeoutStatus.textContent='';
+        filter.value='all';search.value='';reportLimit=20;
         if (!active && location.hash==='#shift-clock') location.hash='#accounting';
         reportStatus.textContent='';
         form.querySelector('details').open=false;
         form.parentElement.open=false;
       }
-      form.querySelector('button').textContent=active?'Clock out':'Clock in';
+      form.querySelector('button').textContent=active?'Finish shift & clock out':'Clock in';
       output.textContent=edit?(active?'Clocked in.':'Clocked out. Invoice sending remains separate.'):'';
       retry.hidden=true;
       draw();
@@ -520,19 +603,30 @@ function wireTimeclock() {
       retry.disabled=false;
     }
   }
-  form.onsubmit=e=>{
+  form.onsubmit=async e=>{
     e.preventDefault();
     if (!clock || busy) return;
-    if (clock.active && !confirm('Clock out of truck '+clock.active.truck+' now? Pending invoices will remain available.')) return;
-    sync({version:clock.version,action:clock.active?'end':'start',truck:truck.value,
+    if (invoiceSending || mailBusy) {output.textContent='Wait for email sending to finish.';return;}
+    const ending=clock.active;
+    await sync({version:clock.version,action:clock.active?'end':'start',truck:truck.value,
       checks:[...form.querySelectorAll('input:checked')].map(item=>item.value),
       reading:reading.value===''?null:reading.valueAsNumber,note:note.value});
+    if (!ending || !mayExport() || clock.active || clock.history[0]?.start!==ending.start) return;
+    const closed=clock.history[0];
+    const {pending,active,uncertain}=shiftCloseout(closed,state.jobs);
+    const ready=!account.syncFailed && !pendingCalls().length;
+    output.textContent='Clocked out · '+elapsed(closed.end-closed.start)+' worked · '+pending.length+' pending invoice'+(pending.length===1?'':'s');
+    closeoutStatus.textContent=[!ready && 'Sync calls before reviewing invoices.',
+      active.length && active.length+' calls remain open.',uncertain.length && 'Check Gmail Sent before retrying.'].filter(Boolean).join(' ');
+    if (homeReport) homeReport.open=true;
+    if (ready && pending.length && (homeReport || location.hash==='#accounting') && !document.querySelector('dialog[open]')) reviewShift.click();
   };
   retry.onclick=()=>sync();
   document.addEventListener('visibilitychange',()=>{if (!document.hidden) sync();});
   document.addEventListener('callchange',draw);
   document.addEventListener('shiftchange',draw);
   setInterval(duration,1000);
+  setInterval(()=>{reminder.hidden=!plannedEndReached(clock?.active);},30000);
   sync();
 }
-if (typeof module!=='undefined') module.exports={clockRequest,clockChange,scheduledWork,workTotals,shiftAccounting,accountingCsv,accountingText,accountingLocalTime,shiftSummaryMessage,deliverShiftSummary,accountingRowsForView};
+if (typeof module!=='undefined') module.exports={plannedEndReached,shiftCloseout,clockRequest,clockChange,scheduledWork,workTotals,shiftAccounting,accountingCsv,accountingText,accountingLocalTime,shiftSummaryMessage,deliverShiftSummary,accountingRowsForView};

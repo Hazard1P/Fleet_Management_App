@@ -150,3 +150,42 @@ test('accounting filters search all three reference types without reducing expor
   assert.equal(report.totals.draft,1000);assert.equal(report.rows.length,3);
   assert.match(accountingCsv(work,report),/"003"/);
 });
+
+test('clock-out review selects only this overnight shift and separates open and uncertain work',()=>{
+  const {shiftCloseout}=require('./timeclock');
+  const start=Date.parse('2026-07-23T17:00:00-07:00'),end=Date.parse('2026-07-24T03:00:00-07:00');
+  const call=(id,extra={})=>({id,status:'Completed',received:start+1,...extra});
+  const jobs=[call('before',{workStartedAt:start-1}),call('at-end',{received:end}),
+    call('first',{received:start-100,events:[{at:start}]}),call('last',{workStartedAt:end-1}),
+    call('open',{status:'En route'}),call('sent',{invoiceSent:{at:end}}),
+    call('paid',{invoiceStatus:'Paid'}),call('linked',{invoiceEvidence:{number:'777'}}),
+    call('import',{status:'Historical'}),call('released',{dispatchChange:{decision:'released'}}),
+    call('old',{previousInvoices:[{status:'Invoiced'}]}),call('check',{shiftSending:start})];
+  const snapshot=JSON.stringify(jobs);
+  assert.deepEqual(shiftCloseout({start,end},jobs),{pending:['first','last'],active:['open'],uncertain:['check']});
+  assert.equal(workTotals({start,end},jobs).due,2);
+  assert.equal(JSON.stringify(jobs),snapshot);
+});
+
+test('a stale or different account cannot close the newly active shift',async()=>{
+  const {clockRequest}=require('./timeclock');
+  let writes=0;
+  const store={sync:async(key,version,changes)=>{
+    if(changes.length) writes++;
+    return key==='timeclock:driver'?{revision:4,changes:[{version:4,call:{id:'clock',active:{start:1,opening:null}}}]}:{revision:0,changes:[]};
+  }};
+  assert.equal(await clockRequest(store,'driver',{action:'end',version:2},status=>status),409);
+  assert.equal(await clockRequest(store,'other',{action:'end',version:4},status=>status),409);
+  assert.equal(writes,0);
+});
+
+test('scheduled end reminder follows overnight Vancouver plans and never clocks out an operator',()=>{
+  const {plannedEndReached}=require('./timeclock');
+  const work={plan:{date:'2026-07-23',start:'17:00',end:'03:00'}};
+  const end=Date.parse('2026-07-24T03:00:00-07:00');
+  assert.equal(plannedEndReached(work,end-1),false);
+  assert.equal(plannedEndReached(work,end),true);
+  assert.equal(work.end,undefined);
+  assert.equal(plannedEndReached({...work,end},end),false);
+  assert.equal(plannedEndReached({plan:{...work.plan,end:null}},end),false);
+});

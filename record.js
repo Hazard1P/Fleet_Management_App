@@ -791,14 +791,33 @@ function bulkInvoices(jobs,ids) {
   });
 }
 
-function reviewBulk(ids) {
+function reviewBulk(ids,shiftLabel) {
   if (!account.user || account.blocked || invoiceSending) return;
-  const dialog=document.querySelector('#bulkInvoices');
+  let dialog=document.querySelector('#bulkInvoices');
+  if (!dialog) {
+    dialog=createElement('dialog',{id:'bulkInvoices'});
+    dialog.setAttribute('aria-labelledby','bulkTitle');
+    dialog.innerHTML=`
+          <h3 id="bulkTitle">Invoice matching calls</h3>
+          <p id="bulkScope"></p>
+          <label><input type="checkbox" checked> Select all eligible</label>
+          <div class="bulk-list"></div>
+          <p role="status"></p>
+          <button type="button" id="bulkSave">Save selected drafts</button>
+          <button type="button" id="bulkSend">Review and email saved invoices</button>
+          <button type="button" class="secondary">Close</button>
+    `;
+    document.body.append(dialog);
+  }
+  if (dialog.open) return;
   const list=dialog.querySelector('.bulk-list');
   const all=dialog.querySelector('input');
   const save=dialog.querySelector('#bulkSave');
   const send=dialog.querySelector('#bulkSend');
-  const output=document.querySelector('#bulkStatus');
+  const output=document.querySelector(shiftLabel?'#closeoutStatus':'#bulkStatus');
+  dialog.querySelector('#bulkTitle').textContent=shiftLabel?'Shift invoice review':'Invoice matching calls';
+  dialog.querySelector('#bulkScope').textContent=(shiftLabel || 'All matching pages')+
+    ' · Verify service-date rates and prior payments. Saving drafts sends no email.';
   const owner=account.user.owner;
   const rows=bulkInvoices(state.jobs,ids);
   const snapshot=JSON.stringify(rows);
@@ -855,7 +874,7 @@ function reviewBulk(ids) {
     renderInvoice();
     renderSnapshot();
     output.textContent=drafts.length+' drafts saved. Review recipients before emailing.';
-    reviewBulk(selected.map(r=>r.job.id));
+    reviewBulk(selected.map(r=>r.job.id),shiftLabel);
   };
   send.onclick=()=>{
     if (!valid()) return;

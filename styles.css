@@ -1210,3 +1210,15 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 .index .shift-shortcuts { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .index .shift-shortcuts > a { font-size:clamp(13px,3.6vw,16px); font-weight:700; padding:10px; }
 #shift .shift-reference { color:#c3d5e6; margin-bottom:0; }
+
+#shift #finishWork:not([hidden]) { display:block; padding:14px; text-align:center; border:1px solid #367369; color:#8cf5d3; background:#103335; border-radius:12px; margin-bottom:12px; text-decoration:none; }
+#timeclock .closeout-review { background:#0b2333; border-radius:12px; padding:12px; margin:12px 0; }
+#timeclock .closeout-review a { display:block; padding:10px 0; }
+#timeclock [data-clock-owner],#closeoutStatus { overflow-wrap:anywhere; }
+#timeclock [data-review-shift] { margin:10px 0; }
+#closeoutStatus:empty { display:none; }
+#timeclock [data-end-reminder] { color:#ffd18b; font-weight:650; }
+#bulkInvoices button { width:100%; margin-top:8px; min-height:46px; }
+#bulkInvoices button:disabled { opacity:.45; }
+#bulkInvoices input { width:22px; height:22px; accent-color:#54e2bf; vertical-align:middle; margin-right:8px; }
+#bulkInvoices small { display:block; margin:6px 0; }
