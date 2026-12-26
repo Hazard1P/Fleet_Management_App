@@ -87,3 +87,6 @@
 .index .legal-links { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:0 1.25rem; margin:8px auto; }
 .index .legal-links a { display:inline-flex; align-items:center; min-height:44px; font-size:.875rem; color:#bad5ea; text-decoration:underline; text-underline-offset:3px; }
 .index .legal-links a:focus-visible { outline:2px solid #ffbb51; outline-offset:2px; }
+
+.index .import-shortcut { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin:0 0 16px; padding:14px; border:1px solid #375b73; border-radius:14px; background:#16334a; color:#eaf7ff; min-height:48px; }
+.import-shortcut #importReviewCount { margin-left:auto; color:#ffd18b; font-size:13px; }

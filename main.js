@@ -639,6 +639,88 @@ function callBadge(job) {
   return createElement('b',{className:'stage '+group,textContent:text});
 }
 
+// Review Gmail-linked imports independently of the work and billing lifecycle.
+// Only message references are stored; reviewing never changes dispatch or charges.
+function importReviewKey(job) {
+  const ids=[...new Set([job.originalMessageId,job.messageId,...(job.mailIds || [])].filter(id=>typeof id==='string' && id))].sort();
+  if (!ids.length) return '';
+  return JSON.stringify([ids,job.mailAt || 0,job.dispatchNumber || job.id,job.provider || '']);
+}
+
+function importReviewRows(jobs,mode='pending',query='') {
+  const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return jobs.flatMap(job=>{
+    const key=importReviewKey(job);
+    if (!key) return [];
+    const reviewed=job.importReview?.key===key;
+    const missing=[];
+    if (String(job.id).startsWith('TEMP-') && !job.dispatchNumber) missing.push('Call number');
+    if (!job.provider || job.provider==='Unassigned') missing.push('Provider');
+    if (!String(job.location || '').trim()) missing.push('Pickup');
+    if (!String(job.vehicle || '').trim()) missing.push('Vehicle');
+    if (mode==='pending' && reviewed || mode==='missing' && !missing.length || mode==='reviewed' && !reviewed) return [];
+    const haystack=[job.id,job.dispatchNumber,job.provider,job.location,job.destination,job.vehicle,job.customer].filter(Boolean).join(' ').toLowerCase();
+    if (!terms.every(term=>haystack.includes(term.replace(/^#/,'')))) return [];
+    return [{job,key,reviewed,missing}];
+  }).sort((a,b)=>(b.job.mailAt || b.job.received || 0)-(a.job.mailAt || a.job.received || 0) || String(a.job.id).localeCompare(String(b.job.id)));
+}
+
+function markImportReviewed(job,expected,at=Date.now()) {
+  if (!expected || importReviewKey(job)!==expected || job.importReview?.key===expected) return false;
+  job.importReview={key:expected,at};
+  return true;
+}
+
+let importReviewLimit=20;
+function renderImportReview() {
+  const panel=document.querySelector('#importReview');
+  const pending=importReviewRows(state.jobs).length;
+  const total=importReviewRows(state.jobs,'all').length;
+  const label=pending ? pending+' to review' : total ? 'All reviewed' : 'No imports yet';
+  const shortcut=document.querySelector('#importReviewCount');
+  if (shortcut) shortcut.textContent=label;
+  if (!panel) return;
+  panel.querySelector('summary span').textContent=label;
+  if (!panel.open) return;
+  const mode=panel.querySelector('select'),search=panel.querySelector('input[type=search]');
+  const list=panel.querySelector('.import-list'),count=panel.querySelector('.import-count'),more=panel.querySelector('.import-more');
+  const rows=importReviewRows(state.jobs,mode.value,search.value);
+  count.textContent=rows.length+' matching calls · newest dispatch first';
+  list.replaceChildren();
+  if (!rows.length) list.textContent=mode.value==='pending' && !search.value ? 'No imported calls awaiting review.' : 'No matching imported calls.';
+  for (const {job,key,reviewed,missing} of rows.slice(0,importReviewLimit)) {
+    const card=createElement('article',{className:'import-row'});
+    const heading=createElement('div',{className:'feed-heading'});
+    heading.append(createElement('strong',{textContent:'#'+(job.dispatchNumber || job.id)+' · '+(job.provider || 'Unassigned')}),callBadge(job));
+    card.append(heading,createElement('small',{textContent:[formatTimestamp(job.mailAt || job.received),reviewed?'Reviewed':'Needs review'].join(' · ')}),
+      createElement('span',{textContent:'Pickup: '+(job.location || 'Not supplied')}));
+    if (job.destination) card.append(createElement('span',{textContent:'Drop-off: '+job.destination}));
+    if (job.vehicle) card.append(createElement('span',{textContent:job.vehicle}));
+    if (missing.length) card.append(createElement('small',{className:'import-missing',textContent:'Check: '+missing.join(', ')}));
+    if (job.dispatchChange && !job.dispatchChange.decision) card.append(createElement('small',{className:'import-missing',textContent:'Dispatch change · confirm with dispatch'}));
+    const actions=createElement('div',{className:'import-actions'});
+    const open=createElement('a',{href:'operations.html?call='+encodeURIComponent(job.id)+'#call',textContent:'Open call →'});
+    actions.append(open);
+    if (!reviewed) {
+      const mark=createElement('button',{type:'button',className:'secondary',textContent:'Mark reviewed',disabled:typeof account!=='undefined' && !!account.blocked});
+      mark.onclick=()=>{
+        const current=state.jobs.find(j=>j.id===job.id);
+        if (!current || (typeof account!=='undefined' && account.blocked) || !markImportReviewed(current,key)) {
+          renderImportReview();
+          return;
+        }
+        persistState();
+        renderImportReview();
+      };
+      actions.append(mark);
+    }
+    card.append(actions);
+    list.append(card);
+  }
+  more.hidden=rows.length<=importReviewLimit;
+  more.onclick=()=>{importReviewLimit+=20;renderImportReview();};
+}
+
 let callFilter;
 function renderJobSelect() {
   const feed = document.querySelector('#callFeed');
@@ -793,6 +875,7 @@ function renderInvoice() {
 }
 
 function renderSnapshot() {
+  renderImportReview();
   if (typeof account !== "undefined") account.refreshDispatch?.();
   if (document.querySelector('#timeclock')) document.dispatchEvent(new Event('shiftchange'));
   if (typeof renderStatistics==="function") renderStatistics();
@@ -1000,12 +1083,16 @@ function showCallScreen(scroll=false) {
     (getInvoiceJob() || link.hash==='#shift')) || links[0];
   steps.parentElement.dataset.screen=current.hash.slice(1);
   if (current.hash==='#shift') showAuditHistory();
+  if (location.hash==='#imports') {
+    const imports=document.querySelector('#importReview');
+    if (imports) { imports.open=true;renderImportReview();if (scroll) imports.scrollIntoView({block:'start'}); }
+  }
   if (current.hash!=='#call' && state.invoiceJobId) sessionStorage.setItem(operatorKey('operatorCall'),state.invoiceJobId);
   for (const link of links) {
     if (link===current) link.setAttribute('aria-current','step');
     else link.removeAttribute('aria-current');
   }
-  if (scroll) {
+  if (scroll && location.hash!=='#imports') {
     steps.scrollIntoView({block:'start'});
     if (current.hash==='#photos' && sessionStorage.getItem(operatorKey('focusOdometer'))) {
       sessionStorage.removeItem(operatorKey('focusOdometer'));
@@ -1015,6 +1102,13 @@ function showCallScreen(scroll=false) {
 }
 
 function wireControls() {
+  const imports=document.querySelector('#importReview');
+  if (imports) {
+    imports.ontoggle=()=>renderImportReview();
+    const reset=()=>{importReviewLimit=20;renderImportReview();};
+    imports.querySelector('select').onchange=reset;
+    imports.querySelector('input[type=search]').oninput=reset;
+  }
   document.querySelector('#findCall')?.addEventListener('input', renderJobSelect);
   const steps = document.querySelector('.steps');
   if (steps) {

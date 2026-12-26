@@ -34,6 +34,17 @@
     <div id="progressNotice" role="status" hidden></div>
     <a id="releaseNotice" aria-live="polite" hidden></a>
     <section class="card operator" id="call">
+      <details id="importReview">
+        <summary>Review imported calls <span></span></summary>
+        <p class="muted">Review Gmail-linked calls without starting a timer or changing invoices. A new dispatch message returns the call to Needs review.</p>
+        <div class="import-controls">
+          <label>Show<select aria-label="Imported call filter"><option value="pending">Needs review</option><option value="missing">Missing details</option><option value="all">All imported</option><option value="reviewed">Reviewed</option></select></label>
+          <label>Search<input type="search" placeholder="Call, vehicle, address or provider" aria-label="Search imported calls"></label>
+        </div>
+        <p class="import-count" role="status"></p>
+        <div class="import-list"></div>
+        <button type="button" class="secondary import-more" hidden>Show 20 more</button>
+      </details>
       <details id="switchCall" open>
       <summary>Find a call</summary>
       <div id="history" hidden>

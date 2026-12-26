@@ -1066,3 +1066,22 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 .bulk-list label { display:block; padding:12px 0; border-top:1px solid #37516a; }
 #shift #bulkInvoices button { margin-top:6px; }
 #shift #bulkInvoices button:disabled { opacity:.45; }
+
+/* Mobile-first Gmail import review; independent of work and billing. */
+#importReview { margin:0 0 14px; border:1px solid #304a62; padding:12px; border-radius:14px; scroll-margin-top:70px; }
+#importReview summary { color:#8bdcff; font-weight:750; cursor:pointer; min-height:44px; line-height:1.8; }
+#importReview summary span { color:#ffd18b; float:right; font-size:13px; }
+.import-controls { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:10px; }
+.import-controls label { display:grid; gap:4px; min-width:0; font-size:13px; }
+.import-controls input,.import-controls select { width:100%; min-height:44px; min-width:0; font-size:16px; }
+.import-list { display:grid; gap:10px; }
+.import-row { background:#0c192a; border:1px solid #263f56; border-radius:12px; padding:12px; display:grid; gap:7px; overflow-wrap:anywhere; }
+.import-row small,.import-count { color:#aebfd3; }
+.import-row .import-missing { color:#ffd18b; }
+.import-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.import-actions a,.import-actions button { flex:1 1 110px; display:flex; align-items:center; justify-content:center; min-height:44px; text-align:center; padding:8px 10px; margin:0; border-radius:10px; }
+.import-actions a { background:#16364e; text-decoration:none; font-weight:700; }
+.import-more { width:100%; margin:12px 0 0; min-height:44px; }
+.import-more[hidden] { display:none; }
+.workspace[data-screen="photos"] #importReview { display:none; }
+@media(max-width:480px) { .import-controls { grid-template-columns:1fr; } #importReview summary span { float:none; display:block; } }

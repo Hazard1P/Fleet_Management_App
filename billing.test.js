@@ -977,3 +977,44 @@ test('autofill compares milestone event times, preserves cleared references and 
   assert.equal(run('historyFill(job,[mail]).blocked'),false);
   assert.equal(run("job.statusEmails['On scene-2000']={at:90000};historyFill(job,[mail]).blocked"),true);
 });
+
+test('import review includes recent, historical and paid Gmail-linked calls but not manual calls',()=>{
+  const run=app();
+  run(`const calls=[
+    {id:'007',provider:'PDG',status:'Received',mailIds:['a'],mailAt:30,location:'Main',vehicle:'Truck'},
+    {id:'008',provider:'RCMP',status:'Historical',originalMessageId:'b',mailAt:20,location:'Yard'},
+    {id:'009',provider:'ICBC',status:'Completed',invoiceStatus:'Paid',messageId:'c',mailAt:10,location:'Main',vehicle:'Car'},
+    {id:'010',provider:'PDG',status:'Received',received:40},
+    {id:'TEMP-1',provider:'Unassigned',status:'Received',mailIds:['d'],mailAt:40}
+  ];`);
+  assert.equal(run("importReviewRows(calls).map(r=>r.job.id).join(',')"),'TEMP-1,007,008,009');
+  assert.equal(run("importReviewRows(calls,'missing').map(r=>r.job.id).join(',')"),'TEMP-1,008');
+  assert.equal(run("importReviewRows(calls,'all','#009 car').map(r=>r.job.id).join(',')"),'009');
+  assert.equal(run("importReviewRows(calls,'pending')[0].missing.join(',')"),'Call number,Provider,Pickup,Vehicle');
+});
+
+test('review is separate from billing, is stable across replays, and reopens on dispatch updates',()=>{
+  const run=app();
+  run(`const job={id:'007',provider:'PDG',status:'Completed',invoiceStatus:'Paid',mailIds:['a','b'],messageId:'b',mailAt:10,
+    received:1,location:'Main',vehicle:'Car',revenue:{total:50},events:[{phase:'Stop',at:3}],draft:{}};
+    const snapshot=JSON.stringify(job), key=importReviewKey(job);`);
+  assert.equal(run('markImportReviewed(job,key,20)'),true);
+  assert.equal(run('JSON.stringify(Object.fromEntries(Object.entries(job).filter(([k])=>k!=="importReview")))===snapshot'),true);
+  assert.equal(run('importReviewRows([job]).length'),0);
+  assert.equal(run("importReviewRows([job],'reviewed').length"),1);
+  assert.equal(run("job.mailIds=['b','a','b'];importReviewRows([job]).length"),0);
+  assert.equal(run("job.mailIds.push('c');job.mailAt=30;importReviewRows([job]).length"),1);
+  assert.equal(run('markImportReviewed(job,key,40)'),false);
+  assert.equal(run('markImportReviewed(job,importReviewKey(job),40)'),true);
+  assert.equal(run('job.invoiceStatus'),'Paid');
+  assert.equal(run('job.revenue.total'),50);
+});
+
+test('quick import review searches all calls and paginates without changing records',()=>{
+  const run=app();
+  run(`const calls=Array.from({length:103},(_,i)=>({id:String(1000+i),provider:'PDG',mailIds:['m'+i],mailAt:i,location:'Pickup '+i}));
+    const before=JSON.stringify(calls);`);
+  assert.equal(run('importReviewRows(calls).length'),103);
+  assert.equal(run("importReviewRows(calls,'all','1000')[0].job.id"),'1000');
+  assert.equal(run('JSON.stringify(calls)===before'),true);
+});
