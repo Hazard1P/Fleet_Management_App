@@ -42,7 +42,13 @@ function rcmpRates() {
   });
 }
 
+// Keep the dispatch provider and its draft intact when using accident rates.
+function billingProvider(provider,draft) {
+  return provider==='RCMP' && draft?.accident?.enabled===true ? 'ICBC' : provider;
+}
+
 function invoiceRates(provider,draft) {
+  provider=billingProvider(provider,draft);
   const rates=state.rates[provider] || [];
   if (provider==='RCMP') return rates.filter(rate=>rate.band===draft?.rcmpClass?.band);
   if (provider!=='ICBC') return rates;
@@ -205,7 +211,7 @@ function billingPlan(job,t=measure(job)) {
     plan[key]={qty,include:true,automatic:true,reason};
   }
   if (job.status==='Historical') return {plan,notes:['Imported call · Verify the original rates and enter charges manually.']};
-  if (provider==='ICBC') return {plan,notes:['Confirm the approved distance, category, time and any eligible fuel charges.']};
+  if (billingProvider(provider,draft)==='ICBC') return {plan,notes:['Confirm the approved distance, category, time and any eligible fuel charges.']};
   if (mode==='manual') return {plan,notes:['Manual billing · Check time, base charge and distance.']};
   if (provider==='RCMP') {
     for (const rate of invoiceRates(provider,draft)) {

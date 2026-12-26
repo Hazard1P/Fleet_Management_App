@@ -743,3 +743,22 @@ test('navigation uses only the validated pin for the selected stop and current a
   assert.equal(target(job,'Tow to','Shop'),'Shop');
   assert.equal(target({},'Pickup','Main'),'Main');
 });
+
+test('RCMP accident uses ICBC charges while retaining police identity and isolating impound drafts',()=>{
+  const run=app();
+  run(`const job={provider:'RCMP',status:'Delivered',events:[],draft:{RCMP:{accident:{enabled:true}}}};
+    const draft=job.draft.RCMP;
+    const charge={include:true,qty:1};
+    draft.icbcTow={...charge,band:1,km:6};
+    draft.Dollies=charge;
+    draft['Cat I · Recovery']={...charge,qty:0.5};
+    draft[state.rates.ICBC.find(r=>r.type==='percent').key]={...charge,base:87.32};
+    refreshAutoCharges(job);
+    const saved=JSON.parse(JSON.stringify(job.draft));
+    const invoice=calculateTotal(job.provider,saved);`);
+  assert.equal(run('job.provider'),'RCMP');
+  assert.equal(run('invoice.total'),184.13);
+  assert.equal(run('billingConflicts(job,invoice.lines).length'),0);
+  assert.equal(run('saved.RCMP.icbcTow.overridePrice=90;calculateTotal("RCMP",saved).total'),186.81);
+  assert.equal(run('delete saved.RCMP.accident; saved.RCMP.rcmpClass={band:0}; calculateTotal("RCMP",saved).total'),0);
+});
