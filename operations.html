@@ -211,6 +211,11 @@
           <p>All matching pages. Saved invoices are comparison only. Verified prior Gmail invoices can be linked as evidence without changing charges or payment status. Verify suggested charges against the service date.</p>
           <p role="status"></p>
           <div class="bulk-list"></div>
+          <div id="scanRecovery" hidden>
+            <button type="button" id="retryScan">Retry this call</button>
+            <button type="button" id="skipScan">Skip this call</button>
+            <button type="button" id="finishScan">Review checked calls</button>
+          </div>
           <button type="button" id="applyFill" disabled>Apply selected changes</button>
           <button type="button" class="secondary">Close</button>
         </dialog>

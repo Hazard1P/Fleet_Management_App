@@ -892,7 +892,7 @@ function historyFill(job,messages) {
     if (mail.direction!=='Sent' || mail.party?.toLowerCase()!==invoiceRecipient(job).toLowerCase()) continue;
     const lines=text.split(/\r?\n/).map(line=>line.trim());
     if (lines[0]!=='Tonks Towing · Call '+number) continue;
-    if (lines.some(line=>/^Total CAD · /i.test(line))) prior=true;
+    if (isInvoiceBody(job,text)) prior=true;
     for (const line of lines) {
       const ref=line.match(/^(Tonks invoice|Pay slip|Credit card slip|Authentication|Authorization)\s*[#:]\s*([a-z0-9_-]{1,32})$/i);
       if (ref && /\d/.test(ref[2]) && ref[2].replace(/\D/g,'').length<13)
@@ -980,29 +980,54 @@ async function reviewHistoryFill(jobs) {
   dialog.showModal();
   const numbers=new Map();
   for (const job of state.jobs) for (const value of [job.payment?.invoiceNumber,job.invoiceEvidence?.number]) if (value) numbers.set(value.trim().toUpperCase(),job.id);
-  let checked=0;
-  for (const job of jobs) {
+  const recovery=dialog.querySelector('#scanRecovery');
+  recovery.hidden=true;
+  let checked=0,skipped=0;
+  scan: for (const job of jobs) {
     if (!current()) return;
-    status.textContent='Checking Gmail · '+(checked+1)+' of '+jobs.length;
+    status.textContent='Checking Gmail · '+(checked+skipped+1)+' of '+jobs.length;
     const snapshot=JSON.stringify(job);
     const messages=[];
-    try {
-      let cursor;
-      const seen=new Set();
-      do {
-        const key=JSON.stringify(cursor);
+    let cursor;
+    const seen=new Set();
+    do {
+      const key=JSON.stringify(cursor);
+      try {
         if (seen.has(key)) throw Error('Gmail pagination stalled.');
-        seen.add(key);
         const page=await account.callInbox.historyPage(job,cursor);
         if (!current()) return;
         messages.push(...page.messages);
+        seen.add(key);
         cursor=page.cursor;
-      } while (cursor);
-    } catch {
-      if (!current()) return;
-      status.textContent='Gmail scan interrupted. Check the connection and retry. No changes applied.';
-      return;
-    }
+      } catch (error) {
+        if (!current()) return;
+        status.textContent='#'+(job.dispatchNumber || job.id)+' · '+
+          (error.reason==='RECONNECT'?'Reconnect Gmail.':'Could not read this call.')+' '+checked+' checked.';
+        recovery.hidden=false;
+        const action=await new Promise(resolve=>{
+          const close=()=>resolve('close');
+          dialog.addEventListener('close',close,{once:true});
+          recovery.onclick=e=>{
+            if (e.target.tagName!=='BUTTON') return;
+            dialog.removeEventListener('close',close);
+            resolve(e.target.id);
+          };
+        });
+        if (!current() || action==='close') return;
+        recovery.hidden=true;
+        recovery.onclick=null;
+        if (action==='finishScan') break scan;
+        if (action==='skipScan') {
+          list.append(createElement('small',{textContent:'#'+(job.dispatchNumber || job.id)+' · Skipped'}));
+          skipped++;
+          continue scan;
+        }
+        status.textContent='Retrying #'+(job.dispatchNumber || job.id)+'…';
+        continue;
+      }
+      if (!cursor) break;
+    } while (current());
+    if (!current()) return;
     const result=historyFill(job,messages);
     if (!messages.length) result.issues.push('No matching Gmail messages');
     const {preview,issues,payment}=result;
@@ -1034,7 +1059,7 @@ async function reviewHistoryFill(jobs) {
     checked++;
   }
   apply.disabled=!choices.some(c=>!c.input.disabled);
-  status.textContent=checked+' checked · '+choices.filter(c=>!c.input.disabled).length+' available to fill';
+  status.textContent=checked+' checked · '+(jobs.length>checked?(jobs.length-checked)+' unchecked · ':'')+choices.filter(c=>!c.input.disabled).length+' available to fill';
   apply.onclick=()=>{
     if (!current() || invoiceSending) return;
     const chosen=choices.filter(c=>c.input.checked && !c.input.disabled);

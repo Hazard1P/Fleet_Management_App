@@ -325,6 +325,8 @@ function sendOperatorInvoice(job) {
   if (!window.google?.accounts?.oauth2) return status('Google is loading. Try again.');
   const to = invoiceRecipient(job);
   const invoice = job.revenue;
+  const sourceId=job.originalMessageId || job.mailIds?.[0] || job.messageId;
+  const owner=account.user.owner;
   const body = invoiceText(job);
   invoiceSending = true;
   const finish = ()=>{
@@ -343,14 +345,18 @@ function sendOperatorInvoice(job) {
         if (!token) return fail();
         try {
           await checkMailbox(token);
-          const reply = await callReply(job,async path=>{
+          const read=async path=>{
             const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+path,
               {headers:{Authorization:'Bearer '+token}});
             if (!res.ok) throw Error('Cannot open the original call email. Nothing sent.');
             return res.json();
-          },body,true);
-          if (job!==getInvoiceJob() || invoice!==job.revenue || body!==invoiceText(job) || invoiceProblem(job) || invoiceRecipient(job)!==to)
+          };
+          const reply=await callReply(job,read,body,true);
+          const prior=await threadHasInvoice(job,reply,read);
+          if (account.user?.owner!==owner || sourceId!==(job.originalMessageId || job.mailIds?.[0] || job.messageId) ||
+              reply.sourceId!==sourceId || job!==getInvoiceJob() || invoice!==job.revenue || body!==invoiceText(job) || invoiceProblem(job) || invoiceRecipient(job)!==to)
             throw Error('Call changed. Review the invoice again.');
+          if (prior && !confirm('An invoice for this call is already in Gmail Sent. Send another full invoice for #'+(job.dispatchNumber || job.id)+'?')) return finish();
           if (!confirmReply(job,reply,body)) return finish();
           const sent = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{
             method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
@@ -400,6 +406,22 @@ function confirmReply(job,reply,body) {
     'To '+reply.to,'',body,'','Send reply?'].join('\n'));
 }
 
+// Match our invoice format, not completion notices that also contain a receipt number.
+function isInvoiceBody(job,text) {
+  const lines=text.trim().split(/\r?\n/).map(line=>line.trim());
+  return lines[0]==='Tonks Towing · Call '+(job.dispatchNumber || job.id) &&
+    lines.some(line=>/^Total CAD · /i.test(line));
+}
+
+async function threadHasInvoice(job,reply,read) {
+  const id=reply.payload.threadId;
+  const thread=await read('threads/'+encodeURIComponent(id)+'?format=full');
+  if (thread.id!==id || !thread.messages?.some(mail=>mail.id===reply.sourceId))
+    throw Error('Could not verify Gmail thread for #'+job.id+'. Review before retrying.');
+  return thread.messages.some(mail=>mail.labelIds?.includes('SENT') &&
+    !mail.labelIds.includes('DRAFT') && mail.payload && isInvoiceBody(job,decodeBody(mail.payload)));
+}
+
 // Authorize once, verify each original message, then confirm the complete recipient list.
 async function finishShift(output,selectedIds=null) {
   if (invoiceSending) return;
@@ -439,20 +461,26 @@ async function finishShift(output,selectedIds=null) {
       for (let left=Math.ceil(pendingCalls().length/50); left && pendingCalls().length && !account.blocked && !account.syncFailed; left--) await syncCalls();
       if (pendingCalls().length || account.syncFailed || !unchanged()) throw Error('Check sync and review the selection again.');
     }
-    const batch=[];
+    const batch=[],skipped=[];
     for (const {job,total} of rows) {
       if (owner!==account.user?.owner || account.blocked) throw Error('Account changed. Review again.');
-      output.textContent='Checking original email '+(batch.length+1)+' of '+rows.length+'…';
+      output.textContent='Checking original email '+(batch.length+skipped.length+1)+' of '+rows.length+'…';
       const reply=await callReply(job,read,invoiceText(job),true);
+      if (await threadHasInvoice(job,reply,read)) {
+        skipped.push('#'+(job.dispatchNumber || job.id));
+        continue;
+      }
       batch.push({job,reply,total,original:JSON.stringify(job)});
     }
     if (!unchanged() || pendingCalls().length) throw Error('Calls changed or are still syncing. Review again.');
+    const warning=skipped.length?'Already in Gmail Sent · skipped '+skipped.join(', ')+'. ':'';
+    if (!batch.length) { output.textContent=warning+'No invoices sent.'; return; }
     const question=selectedIds ?
       'Send '+batch.length+' separate invoices from '+account.user.email+' for '+formatCurrency(roundCurrency(batch.reduce((sum,r)=>sum+r.total,0)))+' to the reviewed original senders?' :
       ['Send separate invoices from '+account.user.email+'?',...batch.map(({job,reply})=>
         [reply.to,invoiceText(job)].join('\n'))].join('\n');
-    if (!confirm(question)) {
-      output.textContent='Cancelled. No invoices sent.';
+    if (!confirm(warning+question)) {
+      output.textContent=warning+'Cancelled. No invoices sent.';
       return;
     }
     for (const {job,reply,original} of batch) {
@@ -477,7 +505,7 @@ async function finishShift(output,selectedIds=null) {
       await syncCalls();
       if (pendingCalls().length || account.blocked) throw Error('Keep this screen open until the send record syncs.');
     }
-    output.textContent=count+' invoice'+(count===1?'':'s')+' sent. Clock out separately when finished.';
+    output.textContent=warning+count+' invoice'+(count===1?'':'s')+' sent. Clock out separately when finished.';
   } catch(error) {
     output.textContent=count+' confirmed sent. '+(error instanceof TypeError ? 'Check Gmail Sent before retrying.' : error.message);
   } finally {

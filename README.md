@@ -23,6 +23,8 @@ Invoice progress follows completion, saving and email. **Sent** reflects a recor
 
 ### Editing a draft
 
+**Gmail checks** — If a history scan stops, retry the current call, skip it, or review the completed portion. Incomplete calls are excluded from that preview. Before emailing invoices, the app verifies each original thread. A prior sent Tonks invoice for the same call in that thread is skipped in batches. An individual resend requires explicit confirmation. Check other threads and external billing records separately.
+
 **Autofill from Gmail** under Shift → Review past invoices scans all matching pages using the operator’s Gmail connection. Leave filters empty for all past calls. Compare the proposed fields and uncheck any exceptions before applying. The scan uses anchored dispatch fields, explicit Tonks references in sent replies, and recorded service intervals under the configured billing mode. Verify the service-date rates. Missing timestamps, unlabelled payments and ambiguous records require manual review. Existing saved invoices are comparison only. The scan does not send email.
 
 **Bulk invoices** — Filter the history, then choose **Review matching invoices**. The selection spans every matching page. Uncheck exceptions, verify service-date prices, and save new drafts. Review the remaining saved invoices and original senders before confirming email. Keep the screen open until sending finishes. After interruption, check Gmail Sent before retrying any uncertain delivery. Prior billing, audit flags, unresolved assignments, duplicate invoice numbers and unconfirmed imports require individual review.

@@ -922,6 +922,12 @@ test('history send requires confirmation and replies only to selected originals,
     checkMailbox=async()=>{};
     const fetch=async(url,opts)=>{
       if (url.endsWith('messages/send')) { sent.push(JSON.parse(opts.body)); return {ok:true}; }
+      if (url.includes('threads/')) {
+        const number=url.match(/original(\\d+)/)[1];
+        const text='Tonks Towing · Call '+number+'\\nTonks invoice #321\\n'+(number==='008'?'Total CAD · $52':'Service completed');
+        return {ok:true,json:()=>({id:'original'+number,messages:[{id:'m'+number},
+          {labelIds:['SENT'],payload:{mimeType:'text/plain',body:{data:btoa(unescape(encodeURIComponent(text)))}}}]})};
+      }
       const id=url.match(/messages\\/m(\\d+)/)[1];
       return {ok:true,json:()=>({id:'m'+id,threadId:'original'+id,payload:{mimeType:'text/plain',
         body:{data:btoa('123 '+id+' TOW SYKES::RO Info:Test::Pickup at Main')},
@@ -937,7 +943,11 @@ test('history send requires confirmation and replies only to selected originals,
   await run("finishShift(out,['007','009'])");
   assert.match(run('out.textContent'),/Cancelled/);
   assert.equal(run('sent.length'),0);
-  await run("approve=true;finishShift(out,['007','009'])");
+  await run("approve=true;finishShift(out,['008'])");
+  assert.match(run('out.textContent'),/skipped #008/);
+  assert.equal(run('sent.length'),0);
+  await run("finishShift(out,['007','008','009'])");
+  assert.match(run('out.textContent'),/skipped #008/);
   assert.equal(run('sent.map(s=>s.threadId).join()'),'original007,original009',run('out.textContent'));
   assert.equal(run('state.jobs[1].invoiceSent'),undefined);
   await run("finishShift(out,['007','009'])");
@@ -1078,7 +1088,7 @@ test('bulk history review associates prior invoices without saving charges or ch
   const run=app();
   run(`const el=()=>({children:[],textContent:'',append(...items){for(const item of items){this.children.push(item);if(item&&typeof item==='object')item.parentElement=this;}},replaceChildren(){this.children=[]}});
     const list=el(),status=el(),apply=el(),close=el(),bulkStatus=el();
-    const dialog={open:false,querySelector:s=>({'.bulk-list':list,'[role=status]':status,'#applyFill':apply,'.secondary':close}[s]),showModal(){this.open=true},close(){this.open=false;this.onclose?.()}};
+    const dialog={open:false,querySelector:s=>({'.bulk-list':list,'[role=status]':status,'#applyFill':apply,'#scanRecovery':el(),'.secondary':close}[s]),showModal(){this.open=true},close(){this.open=false;this.onclose?.()}};
     document.querySelector=s=>s==='#fillReview'?dialog:bulkStatus;document.createElement=()=>el();document.createTextNode=text=>text;
     state.jobs=['101','102','103'].map(id=>({id,provider:'PDG',status:'Historical',received:100,originalMessageId:'m'+id,originalThreadId:'t'+id,originalFrom:'dispatch@example.org',draft:{},...(id==='103'?{invoiceStatus:'Paid',revenue:{total:99,lines:[]}}:{})}));
     const account={user:{owner:'operator'},callInbox:{historyPage:async job=>({messages:[{direction:'Received',id:'m'+job.id,threadId:'t'+job.id,at:100,subject:'',text:'123 '+job.id+' TOW PDG::Pickup at Main'},...(job.id==='102'?[]:[{direction:'Sent',id:'s'+job.id,threadId:'t'+job.id,party:'dispatch@example.org',at:200,text:'Tonks Towing · Call '+job.id+'\\nTonks invoice #TK'+job.id+'\\nTotal CAD · $50.00'}])]})}};
@@ -1170,4 +1180,17 @@ test('import and past-call searches resolve accounting job references without ch
   assert.equal(run("importReviewRows([job],'all','job-007')[0].job.id"),'001');
   assert.equal(run("historyPage(pastCalls([job]),{query:'JOB-007'}).count"),1);
   assert.equal(run('pastCalls([job])[0].invoice'),'INV1');
+});
+
+test('invoice send checks the source thread and distinguishes other calls, drafts and completion messages',async()=>{
+  const run=app();
+  run(`const call={id:'007'},reply={sourceId:'source',payload:{threadId:'t'}};
+    const check=async messages=>threadHasInvoice(call,reply,async()=>({id:'t',messages}));
+    const source={id:'source'};
+    const message=(number,body,labels=['SENT'])=>({labelIds:labels,payload:{mimeType:'text/plain',
+      body:{data:btoa(unescape(encodeURIComponent('Tonks Towing · Call '+number+'\\nTonks invoice #111\\n'+body)))}}});
+    const total='Total CAD · $15.00';`);
+  await assert.rejects(run("check([message('007',total)])"),/Could not verify/);
+  assert.equal(await run("check([source,message('008',total),message('007','Service completed'),message('007',total,['DRAFT'])])"),false);
+  assert.equal(await run("check([source,message('007',total)])"),true);
 });
