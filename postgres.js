@@ -1,4 +1,5 @@
 const { Pool } = require('pg');
+const lifecycle=require('./account-lifecycle');
 
 const {databaseTLS,recordProtection} = require('./protection');
 
@@ -15,10 +16,12 @@ function postgresStore(config, protection = recordProtection(), trustSource = 's
     },
     async session(token) {
       const result = await pool.query(
-        'SELECT owner,email FROM fleet_private.sessions WHERE token=$1 AND expires>$2',[token,Date.now()]);
-      const user = result.rows[0];
-      if (user) user.email = protection.open(user.email,['session',user.owner,token]);
-      return user;
+        `SELECT s.owner,s.email,c.version,c.body FROM fleet_private.sessions s LEFT JOIN fleet_private.calls c
+         ON c.owner=concat('account-lifecycle:',s.owner) AND c.id='state' WHERE s.token=$1 AND s.expires>$2`,[token,Date.now()]);
+      const row=result.rows[0];if(!row)return undefined;
+      const namespace=lifecycle.accountNamespace(row.owner);
+      if(row.body && !lifecycle.activeRecord(JSON.parse(protection.open(row.body,['call',namespace,'state',Number(row.version)]))))return undefined;
+      return {owner:row.owner,email:protection.open(row.email,['session',row.owner,token])};
     },
     async login(token, id, claims, expires) {
       await pool.query('DELETE FROM fleet_private.sessions WHERE token=$1 OR expires<=$2',[token,Date.now()]);
@@ -26,6 +29,10 @@ function postgresStore(config, protection = recordProtection(), trustSource = 's
         [id,claims.sub,protection.seal(claims.email,['session',claims.sub,id]),expires]);
     },
     logout: token => pool.query('DELETE FROM fleet_private.sessions WHERE token=$1',[token]),
+    logoutOwner:owner=>pool.query('DELETE FROM fleet_private.sessions WHERE owner=$1',[owner]),
+    accountActive(owner){return lifecycle.accountActive(this,owner);},
+    activateAccount(owner){return lifecycle.activateAccount(this,owner);},
+    deactivateAccount(owner){return lifecycle.deactivateAccount(this,owner);},
     async sync(owner,since,changes) {
       const client = await pool.connect();
       try {

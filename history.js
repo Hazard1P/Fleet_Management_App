@@ -376,6 +376,7 @@ function wireHistory() {
           el('stopMail').hidden = false;
           timer = setTimeout(disconnect,result.expires_in*1000);
           const read=async path=>{
+            if(account.lock || account.blocked || token!==session)throw Error('Fleet account is inactive.');
             const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+path,
               {headers:{Authorization:'Bearer '+session}});
             if (token !== session) throw Error('Disconnected');
@@ -394,7 +395,7 @@ function wireHistory() {
       },
     }).requestAccessToken();
   };
-  const refresh = ()=>{ if (!document.hidden) scan?.(); };
+  const refresh = async()=>{if(document.hidden||!scan||account.lock||account.blocked)return;try{await checkSendAccount();if(!account.lock)scan?.();}catch{disconnect();}};
   setInterval(refresh,60000);
   document.addEventListener('visibilitychange',refresh);
 }

@@ -470,6 +470,7 @@ function wireTimeclock() {
           error_callback:fail,callback:r=>r.access_token?resolve(r.access_token):fail()}).requestAccessToken();
       });
       const request=async(path,body)=>{
+        if(body){await checkSendAccount(owner);if(!current())throw Error('Account changed. Nothing sent.');}
         const response=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+path,{method:body?'POST':'GET',
           headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
         if (!response.ok) throw Error('Gmail check failed. Verify permissions.');

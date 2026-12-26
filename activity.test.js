@@ -107,3 +107,14 @@ test('server map cleanup settles without a save loop or replacing newer edits',a
   await run('syncCalls()');
   assert.equal(run('pendingCalls()[0].call.location'),'New address');
 });
+
+test('an external action revalidates the exact Fleet account after Google consent',async()=>{
+  const {context,run}=workspace();
+  run('lockWorkspace=()=>{account.lock={}}');
+  context.fetch=async()=>Response.json({user:{owner:'driver'}});
+  assert.equal(await run('verifyFleetSession("driver")'),true);
+  context.fetch=async()=>Response.json({});
+  await assert.rejects(run('verifyFleetSession("driver")'),/account changed or was deactivated/);
+  assert.equal(run('!!account.lock'),true);
+  await assert.rejects(run('verifyFleetSession("driver")'),/no longer active/);
+});

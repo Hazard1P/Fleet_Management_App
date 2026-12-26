@@ -1,4 +1,5 @@
 const {validateMapPins}=require('./map-pins');
+const lifecycle=require('./account-lifecycle');
 const http = require('node:http');
 const { randomBytes, createHash } = require('node:crypto');
 const { readFileSync, mkdirSync, existsSync } = require('node:fs');
@@ -74,7 +75,11 @@ function sqliteStore(database, protection = require('./protection').recordProtec
     ready:()=>db.prepare('SELECT 1').get(),
     session(token) {
       const user=db.prepare('SELECT owner,email FROM sessions WHERE token=? AND expires>?').get(token,Date.now());
-      if (user) user.email=protection.open(user.email,['session',user.owner,token]);
+      if (user) {
+        const namespace=lifecycle.accountNamespace(user.owner),row=get.get(namespace,'state');
+        if(row && !lifecycle.activeRecord(JSON.parse(protection.open(row.body,['call',namespace,'state',Number(row.version)]))))return undefined;
+        user.email=protection.open(user.email,['session',user.owner,token]);
+      }
       return user;
     },
     login(token,id,claims,expires) {
@@ -82,6 +87,10 @@ function sqliteStore(database, protection = require('./protection').recordProtec
       db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(id,claims.sub,protection.seal(claims.email,['session',claims.sub,id]),expires);
     },
     logout:token=>db.prepare('DELETE FROM sessions WHERE token=?').run(token),
+    logoutOwner:owner=>db.prepare('DELETE FROM sessions WHERE owner=?').run(owner),
+    accountActive(owner){return lifecycle.accountActive(this,owner);},
+    activateAccount(owner){return lifecycle.activateAccount(this,owner);},
+    deactivateAccount(owner){return lifecycle.deactivateAccount(this,owner);},
     sync(owner,since,changes) {
       let revision = latest.get(owner).revision;
       if (changes.length) {
@@ -191,6 +200,7 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
         if (allowed.length && !allowed.includes(claims.email.toLowerCase())) return json(403,{error:'ACCOUNT_NOT_ALLOWED'});
         const id = randomBytes(32).toString('hex');
         const age = body.remember===true ? 30*86400 : 86400;
+        if(store.activateAccount)await store.activateAccount(claims.sub);
         await store.login(token,sessionDigest(id),claims,Date.now()+age*1000);
         res.setHeader('Set-Cookie',cookie(id,age));
         return json(200);
@@ -206,6 +216,12 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
       const {owner} = user;
       // A tab opened under a previous account must never write into a new session.
       if (req.headers['x-fleet-account'] !== owner) return json(401);
+      if(path==='/api/account' && post) {
+        if(body?.action!=='deactivate' || !store.deactivateAccount) return json(400);
+        await store.deactivateAccount(owner);
+        res.setHeader('Set-Cookie',cookie('',0));
+        return json(200,{active:false});
+      }
       if (path==='/api/vehicle' && post) {
         const result=await require('./vehicle-lookup').vehicleLookup(body?.pattern);
         return json(result.status,result.data);

@@ -56,7 +56,22 @@ function wireProfile() {
   if(!account.user) {identity.textContent='Sign in to view your private shift and schedule records.';return;}
   const owner=account.user.owner;
   const current=()=>profileSessionCurrent(account,owner);
-  identity.textContent=account.user.email;
+  identity.textContent=account.user.email+' · Active account';
+  const deactivate=hero.querySelector('[data-profile-deactivate]'),accountStatusEl=hero.querySelector('[data-profile-account-status]');
+  deactivate.disabled=false;
+  deactivate.onclick=async()=>{
+    if(!current()||deactivate.disabled)return;
+    if(account.busy||pendingCalls().length||(typeof photoUploads!=='undefined'&&photoUploads.size)||invoiceSending){accountStatusEl.textContent='Finish saving calls, photos and emails before deactivating.';return;}
+    if(!confirm('Deactivate Fleet for '+account.user.email+' on all devices? Calls, invoices, photos, shifts and statistics will be retained. Background Gmail imports and alerts pause until you sign in with this same Google account again. You may need to re-enable phone notifications after reactivation.'))return;
+    deactivate.disabled=true;accountStatusEl.textContent='Deactivating your account…';
+    try {
+      if(!current()||pendingCalls().length)throw Error('Account changed or calls need saving. Review again.');
+      await api('account',{action:'deactivate'});
+      lockWorkspace();
+      try {localStorage.setItem('fleetLogout',String(Date.now()));}catch{}
+      window.google?.accounts.id?.disableAutoSelect();location.reload();
+    }catch(error){accountStatusEl.textContent='Deactivation could not be confirmed. Reload to verify your account status before retrying.';deactivate.disabled=false;}
+  };
   const duty=document.querySelector('[data-profile-duty]'),metrics=document.querySelector('[data-profile-metrics]');
   const history=document.querySelector('[data-profile-history]'),more=document.querySelector('[data-profile-more]');
   const roster=document.querySelector('[data-profile-roster]'),rosterStatus=document.querySelector('[data-profile-roster-status]');

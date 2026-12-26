@@ -85,7 +85,8 @@ function wireMail() {
   }
   async function gmail(path,options={}) {
     const session=token;
-    if (!session) throw Error('Reconnect Gmail.');
+    if (!session || account.lock || account.blocked) throw Error('Reconnect Gmail.');
+    if(options.method==='POST') {await checkSendAccount();if(token!==session)throw Error('Gmail session changed.');}
     const res=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+path,{
       ...options,headers:{Authorization:'Bearer '+session,'Content-Type':'application/json'}});
     if (token!==session) throw Error('Gmail session changed.');

@@ -254,3 +254,9 @@ test('scheduled recovery pages also deliver new dispatch withdrawals immediately
   assert.equal(saved.stamp,100);
   assert.equal(saved.items[0].change,'Withdrawn');
 });
+
+test('inactive account background poll pauses only its own lease without opening Gmail',async t=>{
+  const fetch=t.mock.method(global,'fetch',async()=>{throw Error('No Gmail access should occur');});
+  const paused=[];await poll({allowed:[user.email],accountActive:async owner=>owner!=='inactive',boxes:{pause:async owner=>paused.push(owner)}},{owner:'inactive'});
+  assert.deepEqual(paused,['inactive']);assert.equal(fetch.mock.callCount(),0);
+});

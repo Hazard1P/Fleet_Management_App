@@ -78,3 +78,10 @@
 .profile-daily [data-profile-daily-more] {min-height:44px;background:#16364e;color:#e8f6ff;border:1px solid #375b73;margin-top:10px;}
 .profile-daily .profile-section-head h2 {margin:0;}
 .profile-daily [data-profile-daily-total] {color:#82edc7;font-weight:700;}
+
+.profile-account-controls {border-top:1px solid #35576f;margin-top:14px;padding:8px 0 0;}
+.profile-account-controls summary {color:#80dcff;font-weight:700;cursor:pointer;padding:8px 0;}
+.profile-account-controls p {color:#bdd2e4;font-size:14px;line-height:1.45;}
+.profile-account-controls button {min-height:44px;border:1px solid #99774b;color:#ffd18b;background:#243140;}
+.profile-account-controls button:disabled {opacity:.5;}
+.profile-account-controls [data-profile-account-status]:empty {display:none;}

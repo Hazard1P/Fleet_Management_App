@@ -97,6 +97,8 @@ function wireAgenda() {
     info.textContent='Reading calendar…';
     connect.disabled=true;
     try {
+      if(typeof verifyFleetSession==='function')await verifyFleetSession();
+      if(account.lock||account.blocked)throw Error('Fleet account is inactive.');
       if (verify) {
         const user=await request('https://openidconnect.googleapis.com/v1/userinfo');
         if (current!==generation) return;

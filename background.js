@@ -74,6 +74,7 @@ async function readPage(read,params) {
 async function poll(config,row) {
   const {boxes,allowed} = config;
   try {
+    if(config.accountActive && !await config.accountActive(row.owner)){await boxes.pause(row.owner);return;}
     const grant = boxes.credentials(row);
     if (!allowed.includes(grant.email)) throw reconnect();
     const tokens = await exchange(config,{grant_type:'refresh_token',refresh_token:grant.refresh});
@@ -131,6 +132,7 @@ async function poll(config,row) {
         if (error.reason==='page') delete grant.historyPage;
       }
     }
+    if(config.accountActive && !await config.accountActive(row.owner)){await boxes.pause(row.owner);return;}
     const imported=await boxes.finish(row,grant,grant.page ? row.checkpoint : Math.max(Number(row.checkpoint),until-120),
       messages);
     if (imported?.length) await config.notify?.(row.owner,imported);
@@ -145,7 +147,7 @@ function background({store,origin,allowed,clientId,notify,secret=process.env.GOO
   secret = secret?.trim();
   cron = cron?.trim();
   const boxes = store.mailboxes;
-  const config = {boxes,allowed,clientId,secret,notify};
+  const config = {boxes,allowed,clientId,secret,notify,accountActive:store.accountActive?.bind(store)};
   const setup = [];
   if (!boxes) setup.push('POSTGRES_REQUIRED');
   if (!secret?.trim()) setup.push('GOOGLE_SECRET_REQUIRED');
@@ -180,11 +182,14 @@ function background({store,origin,allowed,clientId,notify,secret=process.env.GOO
         const profile = await gmail(data.access_token,'profile');
         if (profile.emailAddress?.toLowerCase()!==user.email.toLowerCase()) throw failure('account');
         if (!data.refresh_token) throw failure('offline');
+        // The browser may have signed out or deactivated during OAuth consent.
+        if(store.session && (await store.session(token))?.owner!==user.owner)throw failure('session');
         try {
           await boxes.connect(user,data.refresh_token);
         } catch (error) {
           throw failure(error.code==='42P01'?'schema':error.code==='42501'?'permissions':'storage');
         }
+        if(config.accountActive && !await config.accountActive(user.owner)){await boxes.pause(user.owner);throw failure('session');}
         outcome = 'connected';
       } catch (error) {
         // Only static local codes may appear in redirects and logs.

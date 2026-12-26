@@ -176,12 +176,18 @@ function saveDispatch(jobs, data, source, now = Date.now()) {
   return job;
 }
 
+async function checkSendAccount(owner=account.user?.owner) {
+  if(typeof verifyFleetSession==='function') await verifyFleetSession(owner);
+  if(account.lock || account.blocked || account.user?.owner!==owner)throw Error('Fleet account changed. Nothing sent.');
+}
+
 async function checkMailbox(token) {
+  const owner=account.user?.owner;await checkSendAccount(owner);
   const response = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile',
     {headers:{Authorization:'Bearer ' + token}});
   if (!response.ok) throw Error('Gmail access failed. Check the Gmail API and permissions.');
   const profile = await response.json();
-  if (profile.emailAddress?.toLowerCase() !== account.user.email.toLowerCase())
+  if (account.user?.owner!==owner || account.lock || account.blocked || profile.emailAddress?.toLowerCase() !== account.user.email.toLowerCase())
     throw Error('Choose the same Gmail address as your signed-in account.');
 }
 
@@ -359,6 +365,8 @@ function sendOperatorInvoice(job) {
             throw Error('Call changed. Review the invoice again.');
           if (prior && !confirm('An invoice for this call is already in Gmail Sent. Send another full invoice for #'+(job.dispatchNumber || job.id)+'?')) return finish();
           if (!confirmReply(job,reply,body)) return finish();
+          await checkSendAccount(owner);
+          if(job!==getInvoiceJob() || invoice!==job.revenue || body!==invoiceText(job) || invoiceProblem(job))throw Error('Call changed. Review again. Nothing sent.');
           const sent = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{
             method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
             body:JSON.stringify(reply.payload),
@@ -496,6 +504,7 @@ async function finishShift(output,selectedIds=null) {
         persistState();
         throw Error('Wait for calls to sync and retry.');
       }
+      await checkSendAccount(owner);
       output.textContent='Sending '+(count+1)+' of '+batch.length+' · #'+job.id+'…';
       const sent=await fetch(base+'messages/send',{method:'POST',headers:{...headers,'Content-Type':'application/json'},
         body:JSON.stringify(reply.payload)});

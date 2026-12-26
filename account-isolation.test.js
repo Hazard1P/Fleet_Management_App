@@ -109,6 +109,44 @@ for(const backend of ['SQLite',...(process.env.TEST_POSTGRES_SOCKET?['PostgreSQL
   const feed=await require('./improvements').improvementFeed(store,'Bearer '+token);
   assert.equal(feed.status,200);assert.deepEqual(feed.data.ideas.map(x=>x.theme),['billing']);
   assert.equal((await request('improvements',b,bob,{action:'connect',version:1,code:'FLEET-'+fingerprint,consent:true})).status,409);
+  // An explicitly inactive account retains all records, but none of its old
+  // sessions, paired readers or background leases can still access them.
+  const secondAlice=await login('alice');
+  if(store.mailboxes)await store.mailboxes.connect({owner:alice,email:identities.alice.email},'paused-test-grant');
+  assert.equal((await request('account',b,alice,{action:'deactivate'})).status,401);
+  const deactivated=await request('account',again,alice,{action:'deactivate'});
+  assert.equal(deactivated.status,200);assert.equal(deactivated.data.active,false);
+  assert.equal(await store.accountActive(alice),false);
+  assert.equal(await store.accountActive(bob),true);
+  // Inactive status survives a server/database restart, not just memory.
+  await store.close();store=open();handler=makeHandler();
+  assert.equal(await store.accountActive(alice),false);
+  for(const stale of [again,secondAlice]) {
+    for(const endpoint of ['calls','schedule','timeclock','improvements','background'])assert.equal((await request(endpoint,stale,alice)).status,401,endpoint);
+    assert.equal((await request('photos',stale,alice,{id,action:'list'})).status,401);
+    assert.equal((await request('session',stale,alice)).data.user,undefined);
+  }
+  assert.deepEqual((await request('calls',b,bob)).data.changes[0].call,callB);
+  assert.equal((await require('./improvements').improvementFeed(store,'Bearer '+token)).status,401);
+  if(store.mailboxes) {
+    assert.equal((await store.mailboxes.forOwner(alice)).refresh,'paused-test-grant');
+    assert.ok(!(await store.mailboxes.claim()).some(row=>row.owner===alice));
+  }
+  // Reactivation requires fresh verified Google sign-in with the same subject.
+  const restored=await login('renamed');
+  assert.equal(await store.accountActive(alice),true);
+  assert.equal((await request('calls',again,alice)).status,401);
+  assert.equal((await request('calls',secondAlice,alice)).status,401);
+  assert.deepEqual((await request('calls',restored,alice)).data.changes[0].call,callA);
+  assert.equal((await request('timeclock',restored,alice)).data.active.truck,'A-1');
+  assert.equal((await request('schedule',restored,alice)).data.shifts[0].date,'2026-12-26');
+  assert.deepEqual((await request('photos',restored,alice,{id,action:'list'})).data.photos,[{slot:'vin',thumb:imageA,version:av}]);
+  assert.equal((await require('./improvements').improvementFeed(store,'Bearer '+token)).status,200);
+  if(store.mailboxes) {
+    assert.ok((await store.mailboxes.claim()).some(row=>row.owner===alice));
+    await store.mailboxes.disconnect(alice);
+  }
+
 });
 
 if(process.env.TEST_POSTGRES_SOCKET) test('PostgreSQL concurrent registrations keep one account per notification endpoint',async t=>{
@@ -133,4 +171,21 @@ if(process.env.TEST_POSTGRES_SOCKET) test('PostgreSQL concurrent registrations k
   assert.equal((await req(stale,'off')).status,200);
   assert.equal((await req(active,'status')).data.enabled,true);
   assert.equal(sent.length,0);
+});
+
+test('partial deactivation cannot restore old sessions on a later verified reactivation',async()=>{
+  const store=sqliteStore(':memory:');
+  try {
+    await store.login('','old-cookie',{sub:'owner',email:'test@example.invalid'},Date.now()+60000);
+    await store.login('','other-cookie',{sub:'other',email:'other@example.invalid'},Date.now()+60000);
+    const revoke=store.logoutOwner;store.logoutOwner=()=>{throw Error('synthetic revoke failure');};
+    await assert.rejects(store.deactivateAccount('owner'),/synthetic revoke failure/);
+    assert.equal(await store.accountActive('owner'),false);
+    assert.equal(await store.session('old-cookie'),undefined);
+    assert.equal((await store.session('other-cookie')).owner,'other');
+    store.logoutOwner=revoke;await store.activateAccount('owner');
+    assert.equal(await store.accountActive('owner'),true);assert.equal(await store.session('old-cookie'),undefined);
+    await store.login('','new-cookie',{sub:'owner',email:'renamed@example.invalid'},Date.now()+60000);
+    assert.equal((await store.session('new-cookie')).owner,'owner');
+  }finally{store.close();}
 });

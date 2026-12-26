@@ -18,6 +18,14 @@ function mailboxes(pool, protection) {
     async disconnect(owner) {
       await pool.query('DELETE FROM fleet_private.mailboxes WHERE owner=$1',[owner]);
     },
+    // Preserve the encrypted grant and checkpoint, but invalidate any claimed
+    // polling lease and stop scheduling this account until verified sign-in.
+    async pause(owner) {
+      await pool.query("UPDATE fleet_private.mailboxes SET lease=NULL,available_at='infinity' WHERE owner=$1",[owner]);
+    },
+    async resume(owner) {
+      await pool.query("UPDATE fleet_private.mailboxes SET available_at=now() WHERE owner=$1 AND available_at='infinity'",[owner]);
+    },
     async forOwner(owner) {
       const {rows} = await pool.query('SELECT owner,grant_data FROM fleet_private.mailboxes WHERE owner=$1',[owner]);
       return rows.length ? this.credentials(rows[0]) : null;

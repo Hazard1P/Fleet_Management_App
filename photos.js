@@ -402,6 +402,7 @@ async function sendDispatchPhotos(job,items,request,active,info) {
     await syncCalls();
     check();
     if (pendingCalls().length) throw Error('Wait for call sync before retrying.');
+    await checkSendAccount();check();
     info.textContent='Sending to dispatch…';
     try {
       const response=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',

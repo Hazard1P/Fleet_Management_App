@@ -68,9 +68,27 @@ async function api(path, data) {
     const error = new Error('Request failed');
     error.status = response.status;
     error.reason = (await response.json().catch(()=>null))?.error;
+    if(error.status===401 && account.user && path!=='login') {
+      account.syncFailed=true;
+      if (!account.lock && typeof document.body?.append==='function') lockWorkspace();
+      if(!pendingCalls().length && !(typeof photoUploads!=='undefined' && photoUploads.size)) location.reload();
+    }
     throw error;
   }
   return response.json();
+}
+
+// Check the current secure Fleet session immediately before external actions
+// such as sending Gmail, independent of a still-valid Google access token.
+async function verifyFleetSession(owner=account.user?.owner) {
+  const valid=()=>!!owner&&account.user?.owner===owner&&!account.lock&&!account.blocked;
+  if(!valid())throw Error('Fleet account is no longer active. Nothing sent.');
+  const session=await api('session');
+  if(!valid()||session.user?.owner!==owner) {
+    if(!account.lock)lockWorkspace();
+    throw Error('Fleet account changed or was deactivated. Sign in again. Nothing sent.');
+  }
+  return true;
 }
 
 function pendingCalls() {
@@ -157,7 +175,7 @@ async function syncBatch() {
       accountStatus('Another device changed a call. Resolve the conflict before leaving.');
     } else if (error.status === 401) {
       if (!pendingCalls().length) location.reload();
-      else lockWorkspace();
+      else if(!account.lock)lockWorkspace();
     } else accountStatus('Sync unavailable. Keep this page open while retrying.');
   } finally { account.busy = false; }
 }
@@ -255,6 +273,7 @@ async function startWorkspace() {
       if (pendingCalls().length) return accountStatus('Wait for calls to sync before signing out.');
       try {
         await api('logout',{});
+        if(!account.lock)lockWorkspace();
         try {
           sessionStorage.removeItem(operatorKey('operatorCall'));
           sessionStorage.removeItem(operatorKey('focusOdometer'));
@@ -266,11 +285,11 @@ async function startWorkspace() {
     };
     window.addEventListener('storage', e => {
       if (!['fleetLogout','fleetLogin'].includes(e.key)) return;
+      if (!account.lock) lockWorkspace();
       if (!pendingCalls().length && (typeof photoUploads==='undefined' || !photoUploads.size)) return location.reload();
-      lockWorkspace();
       syncCalls();
     });
-    window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+    window.addEventListener('pageshow', e => { if (e.persisted) {if(!account.lock)lockWorkspace();location.reload();} });
     window.addEventListener('beforeunload', e => {
       if (pendingCalls().length) { e.preventDefault(); e.returnValue = true; }
     });

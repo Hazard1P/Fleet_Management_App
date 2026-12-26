@@ -91,6 +91,7 @@ async function improvementFeed(store,authorization,ifNoneMatch,now=Date.now()) {
   const digest=require('node:crypto').createHash('sha256').update(token,'utf8').digest('hex');
   const mapping=(await store.sync('ux-reader:'+digest,0,[])).changes[0]?.call;
   if(!mapping || typeof mapping.owner!=='string' || !mapping.owner)return {status:401};
+  if(store.accountActive && !await store.accountActive(mapping.owner))return {status:401};
   const current=await readFeedbackState(store,mapping.owner);
   if(current.link?.digest!==digest || !(current.link.expires>now))return {status:401};
   // Re-check authorization even on a cached response. Ranking and retention

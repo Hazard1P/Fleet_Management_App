@@ -162,6 +162,8 @@ async function sendCallReply(job,body,current,{milestone=false,automatic=false}=
   },body,milestone);
   if (!current() || account.blocked) throw Error('Call or message changed. Review before sending.');
   if (!(milestone && automatic) && !confirmReply(job,reply,body)) return null;
+  await checkSendAccount(owner);
+  if(!current())throw Error('Call changed. Nothing sent.');
   try {
     const response=await fetch(base+'messages/send',{method:'POST',
       headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(reply.payload)});
