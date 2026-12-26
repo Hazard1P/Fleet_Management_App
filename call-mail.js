@@ -117,6 +117,11 @@ function wireCallMail() {
     panel.scrollIntoView();
   }
   return {
+    async historyPage(job,cursor) {
+      if (manual) return callMail.page(job,manual,cursor);
+      if (!background) throw Error('Connect Gmail first.');
+      return api('background',{action:'conversation',id:job.id,cursor});
+    },
     notice(text) { if (!connected() && panel.open) status.textContent=text; },
     manual(read) { manual=read; select(true); },
     background(ready) {

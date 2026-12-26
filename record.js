@@ -400,6 +400,13 @@ function paymentEditor(job,finishing=false) {
     }
     showCardFields();
     if (finishing) return;
+    // An intentionally cleared receipt field must stay empty on later imports.
+    const cleared=new Set(current.clearedPaymentFields || []);
+    for (const [key,input] of Object.entries(inputs)) {
+      if (input.value.trim()) cleared.delete(key);
+      else if (previous[key]) cleared.add(key);
+    }
+    current.clearedPaymentFields=[...cleared];
     current.payment=Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value.trim()]));
     renderPaymentSummary();
     persistState();
@@ -599,6 +606,9 @@ function showAuditHistory() {
     panel.querySelector('.audit-count').textContent=filters.from && filters.to && filters.from>filters.to ?
       'Choose an end date on or after the start date.' :
       result.count+(result.count===1?' match · ':' matches · ')+formatCurrency(result.total)+' saved across all pages';
+    const fill=panel.querySelector('#fillHistory');
+    fill.disabled=invoiceSending || !result.count;
+    fill.onclick=()=>reviewHistoryFill(result.matches.map(row=>row.job));
     const review=panel.querySelector('#bulkReview');
     review.disabled=invoiceSending || !result.count;
     review.onclick=()=>reviewBulk(result.matches.map(row=>row.job.id));
@@ -745,4 +755,188 @@ function reviewBulk(ids) {
   update();
   dialog.showModal();
   list.scrollTop=0;
+}
+
+// Only collect structured fields. Never save the Gmail conversation or infer
+// work durations from when the operator happened to send an email.
+function historyFill(job,messages) {
+  const number=job.dispatchNumber || job.id;
+  const anchors=new Set([job.originalMessageId,job.messageId,...(job.mailIds || [])].filter(Boolean));
+  const titles={...callFields,...caseFields(job),invoiceNumber:'Tonks invoice #',type:'Payment type',
+    authorization:'Authentication #',slip:'Pay slip #'};
+  const candidates=new Map(), issues=new Set(), changes={}, payment={}, preview=[];
+  const add=(key,value)=>{
+    if (!value || !titles[key] || /^(?:unknown|n\/?a|pending|[-/ ]+)$/i.test(value)) return;
+    if (!candidates.has(key)) candidates.set(key,new Set());
+    candidates.get(key).add(value.trim());
+  };
+  let prior=false;
+  for (const mail of messages) {
+    const text=mail.text.split(/^(?:>|On .+ wrote:|-----Original Message-----)/mi)[0].trim();
+    if (mail.direction==='Received' && anchors.has(mail.id)) {
+      let parsed;
+      try { parsed=parseDispatch(text,mail.subject); } catch { continue; }
+      if (![job.id,number].includes(parsed.id) || (parsed.provider!=='Unassigned' && parsed.provider!==job.provider)) continue;
+      for (const key of ['vehicle','vin','customer','phone','location','destination','billTo','access','badgeNumber','fileNumber'])
+        add(key,parsed[key]);
+    }
+    if (mail.direction!=='Sent' || mail.party?.toLowerCase()!==invoiceRecipient(job).toLowerCase()) continue;
+    const lines=text.split(/\r?\n/).map(line=>line.trim());
+    if (lines[0]!=='Tonks Towing · Call '+number) continue;
+    if (lines.some(line=>/^Total CAD · /i.test(line))) prior=true;
+    for (const line of lines) {
+      const ref=line.match(/^(Tonks invoice|Pay slip|Credit card slip|Authentication|Authorization)\s*[#:]\s*([a-z0-9_-]{1,32})$/i);
+      if (ref && /\d/.test(ref[2]) && ref[2].replace(/\D/g,'').length<13)
+        add(/^Tonks/i.test(ref[1])?'invoiceNumber':/slip/i.test(ref[1])?'slip':'authorization',ref[2]);
+      const method=line.match(/^Payment type:\s*(Cash|Visa|Mastercard)$/i);
+      if (method) add('type',method[1][0].toUpperCase()+method[1].slice(1).toLowerCase());
+    }
+  }
+  const locked=prior || job.revenue || job.invoiceSent || job.shiftSending || ratesPending(job) ||
+    ['Invoiced','Paid'].includes(job.invoiceStatus) || job.previousInvoices?.length ||
+    (job.dispatchChange && job.dispatchChange.decision!=='kept');
+  if (prior && !job.invoiceSent) issues.add('Prior invoice email found. Check Gmail Sent before billing.');
+  for (const [key,values] of candidates) {
+    const financial=['invoiceNumber','type','slip','authorization'].includes(key);
+    const existing=financial?job.payment?.[key]:job[key];
+    const [value]=values;
+    const saved=job.revenue?.details?.[key];
+    if (values.size!==1 || existing && existing!==value || saved && saved!==value) {
+      issues.add('Check '+titles[key]+' · conflicting records');
+      continue;
+    }
+    if (existing || job.clearedPaymentFields?.includes(key) || job.corrections?.some(c=>c.label===titles[key])) continue;
+    preview.push(titles[key]+' · '+value);
+    if (!locked) (financial?payment:changes)[key]=value;
+  }
+  if ((payment.type || job.payment?.type)==='Cash' &&
+      (payment.slip || payment.authorization || job.payment?.slip || job.payment?.authorization))
+    issues.add('Cash and card references conflict');
+  if (!job.payment?.invoiceNumber && !candidates.has('invoiceNumber')) issues.add('Missing Tonks invoice #');
+  const events=job.events || [];
+  const timed=events.length>1 && events.at(-1).phase==='Stop' &&
+    events.every((e,i)=>Number.isFinite(e.at) && e.at>=(i?events[i-1].at:job.received || 0));
+  if (!timed) issues.add('Verify service times manually');
+  // The milestone key contains the recorded event time. Its receipt's at
+  // field is the email transmission time and must never drive billing.
+  for (const key of Object.keys(job.statusEmails || {})) {
+    const marker=key.match(/^(En route|On scene|Vehicle picked up|Delivered|Completed)-(\d+)$/);
+    if (!marker) continue;
+    const phase=['Delivered','Completed'].includes(marker[1])?'Stop':marker[1];
+    if (!events.some(e=>e.phase===phase && e.at===Number(marker[2])))
+      issues.add(marker[1]+' milestone conflicts with the time log');
+  }
+  const additions={};
+  if (!locked && timed && ['Completed','Delivered'].includes(job.status)) {
+    const draft=job.draft?.[job.provider] || {};
+    const {plan}=billingPlan(job);
+    for (const rate of invoiceRates(job.provider,draft)) {
+      if (!plan[rate.key] || draft[rate.key] || draft.manualCharges?.items?.length) continue;
+      const item=plan[rate.key];
+      additions[rate.key]=item;
+      preview.push(rate.label+' × '+item.qty+' · '+formatCurrency(rateSubtotal(billingProvider(job.provider,draft),rate,item.qty,rate.amount)));
+    }
+  }
+  if (locked && job.revenue) for (const issue of auditInvoice(job).issues) issues.add(issue);
+  const blocked=!!locked || [...issues].some(s=>s.includes('conflict'));
+  return {changes,payment,additions,preview,issues:[...issues],blocked};
+}
+
+async function reviewHistoryFill(jobs) {
+  const dialog=document.querySelector('#fillReview');
+  const list=dialog.querySelector('.bulk-list');
+  const status=dialog.querySelector('[role=status]');
+  const apply=dialog.querySelector('#applyFill');
+  const owner=account.user?.owner;
+  if (!owner || invoiceSending || account.blocked || dialog.open) return;
+  const choices=[];
+  const run=Symbol();
+  dialog.onclose=()=>{
+    if (dialog.scan!==run) return;
+    list.replaceChildren();
+    apply.onclick=null;
+    dialog.onclose=null;
+  };
+  dialog.scan=run;
+  const current=()=>dialog.open && dialog.scan===run && account.user?.owner===owner && !account.blocked;
+  list.replaceChildren();
+  apply.disabled=true;
+  dialog.querySelector('.secondary').onclick=()=>dialog.close();
+  dialog.showModal();
+  const numbers=new Set(state.jobs.map(j=>j.payment?.invoiceNumber?.trim().toUpperCase()).filter(Boolean));
+  let checked=0;
+  for (const job of jobs) {
+    if (!current()) return;
+    status.textContent='Checking Gmail · '+(checked+1)+' of '+jobs.length;
+    const snapshot=JSON.stringify(job);
+    const messages=[];
+    try {
+      let cursor;
+      const seen=new Set();
+      do {
+        const key=JSON.stringify(cursor);
+        if (seen.has(key)) throw Error('Gmail pagination stalled.');
+        seen.add(key);
+        const page=await account.callInbox.historyPage(job,cursor);
+        if (!current()) return;
+        messages.push(...page.messages);
+        cursor=page.cursor;
+      } while (cursor);
+    } catch {
+      if (!current()) return;
+      status.textContent='Gmail scan interrupted. Check the connection and retry. No changes applied.';
+      return;
+    }
+    const result=historyFill(job,messages);
+    if (!messages.length) result.issues.push('No matching Gmail messages');
+    const {preview,issues,payment}=result;
+    if (payment.invoiceNumber) {
+      const key=payment.invoiceNumber.toUpperCase();
+      if (numbers.has(key)) {
+        issues.push('Duplicate invoice number');
+        result.blocked=true;
+        const other=choices.find(c=>c.result.payment.invoiceNumber?.toUpperCase()===key);
+        if (other) {
+          other.input.checked=false;
+          other.input.disabled=true;
+          other.input.parentElement.append(' · Duplicate invoice number');
+        }
+      }
+      numbers.add(key);
+    }
+    const label=createElement('label');
+    if (!result.blocked && preview.length) {
+      const input=createElement('input',{type:'checkbox',checked:true});
+      choices.push({input,job,snapshot,result});
+      label.append(input);
+    }
+    label.append(document.createTextNode('#'+(job.dispatchNumber || job.id)+(result.blocked?' · Compare only':'')),
+      createElement('small',{textContent:[...preview,...issues].join(' • ') || 'No missing fields found'}));
+    list.append(label);
+    checked++;
+  }
+  apply.disabled=!choices.some(c=>!c.input.disabled);
+  status.textContent=checked+' checked · '+choices.filter(c=>!c.input.disabled).length+' available to fill';
+  apply.onclick=()=>{
+    if (!current() || invoiceSending) return;
+    const chosen=choices.filter(c=>c.input.checked && !c.input.disabled);
+    if (!chosen.length) { status.textContent='Select at least one call.'; return; }
+    if (chosen.some(({job,snapshot,result})=>!state.jobs.includes(job) || JSON.stringify(job)!==snapshot ||
+        (result.payment.invoiceNumber && state.jobs.some(j=>j.payment?.invoiceNumber?.trim().toUpperCase()===result.payment.invoiceNumber.toUpperCase())))) {
+      status.textContent='Records changed. Close and scan again.';
+      return;
+    }
+    for (const {job,result} of chosen) {
+      Object.assign(job,result.changes);
+      if (Object.keys(result.payment).length) Object.assign(job.payment ||= {},result.payment);
+      if (Object.keys(result.additions).length) Object.assign((job.draft ||= {})[job.provider] ||= {},result.additions);
+    }
+    dialog.close();
+    addActivity('Filled missing fields on '+chosen.length+' calls');
+    selectCall(state.invoiceJobId);
+    renderInvoice();
+    renderJobs();
+    renderSnapshot();
+    document.querySelector('#bulkStatus').textContent=chosen.length+' calls updated. Review draft charges before billing.';
+  };
 }

@@ -479,3 +479,12 @@ test('DD mail recovers an HTML alternative without treating a reply or attachmen
   assert.equal(sparse.data.provider,'Unassigned');
   assert.equal(sparse.data.id,'0042');
 });
+
+test('a Tonks invoice reference is distinct from the explicit call on a sent reply',()=>{
+  const sent=body=>mail('reply',body,2000,{labels:['SENT'],to:from,from:'op@example.org'});
+  const update='Tonks Towing · Call 0042\nService completed\nTonks invoice #8765';
+  const linked=body=>messages(job,{messages:[mail('a',text,1000),sent(body)]}).map(m=>m.id);
+  assert.deepEqual(linked(update),['a','reply']);
+  assert.deepEqual(linked(update+'\nCall 0043'),['a']);
+  assert.deepEqual(linked(update.replace('0042','0043')),['a']);
+});

@@ -25,7 +25,10 @@ const callMail = (() => {
       const item=source(mail,mail.id);
       const parsed=item?.data;
       const reassignment=item?.change && anchors.has(mail.id) && [item.changedId,parsed.id].includes(number);
-      const refs = [...(subject+'\n'+text).matchAll(/\b(?:call|invoice|job)\s*(?:no\.?|number|id)?\s*[:#-]?\s*(\d+)\b/gi),
+      // A Tonks receipt number is independent of the call on our sent updates.
+      const referenceText=sent && text.split(/\r?\n/)[0]==='Tonks Towing · Call '+number ?
+        text.replace(/^Tonks invoice #[a-z0-9_-]+\r?$/gim,'') : text;
+      const refs = [...(subject+'\n'+referenceText).matchAll(/\b(?:call|invoice|job)\s*(?:no\.?|number|id)?\s*[:#-]?\s*(\d+)\b/gi),
         ...text.matchAll(/\b\d+\s+(\d+)\s+[^:\n]+::/g)].map(m=>m[1]);
       if (!reassignment && (refs.some(id=>id!==number) || (parsed && ((parsed.id!==job.id && parsed.id!==number) || (parsed.provider!=='Unassigned' && parsed.provider!==job.provider) ||
           (parsed.vin && job.vin && parsed.vin.toUpperCase()!==job.vin.toUpperCase()))))) {

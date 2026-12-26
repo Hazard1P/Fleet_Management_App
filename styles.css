@@ -1060,8 +1060,8 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 #shift #auditHistory button { margin:0; padding:8px 4px; min-height:44px; font-size:14px; }
 #shift #auditHistory button:disabled { opacity:.5; }
 .audit-list summary { font-size:14px; }
-#bulkInvoices { width:min(94vw,540px); max-height:92dvh; box-sizing:border-box; background:#102339; color:#eef7ff; border:1px solid #50768d; border-radius:18px; padding:16px; overflow-wrap:anywhere; }
-#bulkInvoices::backdrop { background:#020915cc; }
+#bulkInvoices, #fillReview { width:min(94vw,540px); max-height:92dvh; box-sizing:border-box; background:#102339; color:#eef7ff; border:1px solid #50768d; border-radius:18px; padding:16px; overflow-wrap:anywhere; }
+#bulkInvoices::backdrop, #fillReview::backdrop { background:#020915cc; }
 .bulk-list { max-height:35dvh; overflow:auto; overscroll-behavior:contain; }
 .bulk-list label { display:block; padding:12px 0; border-top:1px solid #37516a; }
 #shift #bulkInvoices button { margin-top:6px; }

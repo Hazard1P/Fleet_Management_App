@@ -943,3 +943,37 @@ test('history send requires confirmation and replies only to selected originals,
   await run("finishShift(out,['007','009'])");
   assert.equal(run('sent.length'),2);
 });
+
+test('history autofill uses anchored dispatch details, explicit sent references and eligible clock intervals',()=>{
+  const run=app();
+  run(`const job={id:'0042',provider:'PDG',received:1000,status:'Completed',originalFrom:'team@example.org',
+    mailIds:['first'],events:[{phase:'Standby',at:1000},{phase:'Stop',at:1801000}],draft:{},billingMode:'standard'};
+    const dispatch={direction:'Received',id:'first',subject:'',text:'123 0042 TOW PDG::Vehicle Info:Car::Pickup at North::Tow to - Garage'};
+    const sent={direction:'Sent',party:'team@example.org',text:'Tonks Towing · Call 0042\\nTonks invoice #00988\\nPayment type: VISA\\nPay slip #7712\\nAuthentication #A334'};
+    const plan=historyFill(job,[dispatch,sent]);`);
+  assert.equal(run('plan.blocked'),false);
+  assert.equal(run('plan.changes.location'),'North');
+  assert.equal(run('plan.changes.destination'),'Garage');
+  assert.equal(run('plan.additions.pdgStandby.qty'),15);
+  assert.equal(run('plan.additions.Service.qty'),1);
+  assert.deepEqual({...run('plan.payment')},{invoiceNumber:'00988',type:'Visa',slip:'7712',authorization:'A334'});
+  assert.equal(run('job.location'),undefined);
+  assert.equal(run('historyFill(job,[{...dispatch,id:"unrelated"}]).changes.vehicle'),undefined);
+  assert.equal(run("historyFill(job,[sent,{...sent,text:sent.text.replace('00988','00456')}]).blocked"),true);
+  assert.equal(run("historyFill(job,[{...sent,text:sent.text.replace('7712','1234567890123456')}]).payment.slip"),undefined);
+  assert.equal(run("historyFill(job,[{...sent,text:sent.text+'\\nTotal CAD · $30'}]).blocked"),true);
+  assert.equal(run("historyFill({...job,invoiceStatus:'Paid'},[sent]).payment.invoiceNumber"),undefined);
+  assert.equal(run("historyFill({...job,events:[]},[sent]).additions.Service"),undefined);
+  assert.equal(run("historyFill({...job,corrections:[{label:'Pickup'}]},[dispatch]).changes.location"),undefined);
+});
+
+test('autofill compares milestone event times, preserves cleared references and never bills email delay',()=>{
+  const run=app();
+  run(`const job={id:'42',status:'Completed',provider:'PDG',received:1,originalFrom:'op@example.org',
+    events:[{phase:'On scene',at:1000},{phase:'Stop',at:4000}],
+    clearedPaymentFields:['invoiceNumber'],statusEmails:{'Completed-4000':{at:500000}}};
+    const mail={direction:'Sent',party:job.originalFrom,text:'Tonks Towing · Call 42\\nTonks invoice #1234'};`);
+  assert.equal(run('historyFill(job,[mail]).payment.invoiceNumber'),undefined);
+  assert.equal(run('historyFill(job,[mail]).blocked'),false);
+  assert.equal(run("job.statusEmails['On scene-2000']={at:90000};historyFill(job,[mail]).blocked"),true);
+});
