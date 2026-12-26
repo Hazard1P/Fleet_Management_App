@@ -245,6 +245,8 @@ function invoiceRecipient(job) {
 }
 
 function invoiceProblem(job) {
+  if (job.invoiceEvidence) return 'Prior invoice linked. Review the existing evidence before sending again.';
+  if (linkedInvoiceNumberUsed(job,state.jobs)) return 'Invoice number linked to another call. Verify the reference.';
   if (ratesPending(job)) return pendingRateMessage(job);
   if (!account.user) return 'Sign in with your Google account.';
   if (!completedCall(job) || (job.events?.length && job.events.at(-1).phase!=='Stop')) return 'Complete the call first.';

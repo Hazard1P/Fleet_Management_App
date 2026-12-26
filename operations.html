@@ -38,8 +38,8 @@
         <summary>Review imported calls <span></span></summary>
         <p class="muted">Review Gmail-linked calls without starting a timer or changing invoices. A new dispatch message returns the call to Needs review.</p>
         <div class="import-controls">
-          <label>Show<select aria-label="Imported call filter"><option value="pending">Needs review</option><option value="missing">Missing details</option><option value="all">All imported</option><option value="reviewed">Reviewed</option></select></label>
-          <label>Search<input type="search" placeholder="Call, vehicle, address or provider" aria-label="Search imported calls"></label>
+          <label>Show<select aria-label="Imported call filter"><option value="pending">Needs review</option><option value="missing">Missing details</option><option value="all">All imported</option><option value="reviewed">Reviewed</option><option value="invoiceMissing">No invoice record</option><option value="invoiceLinked">Has invoice reference</option></select></label>
+          <label>Search<input type="search" placeholder="Call, invoice, vehicle or address" aria-label="Search imported calls"></label>
         </div>
         <p class="import-count" role="status"></p>
         <div class="import-list"></div>
@@ -158,6 +158,12 @@
     </section>
     <section class="card" id="invoice" hidden>
       <h2 id="invoiceTitle">Invoice</h2>
+      <section id="invoiceAssociation" class="billing-guide" hidden>
+        <strong>Imported call · Invoice association</strong>
+        <p role="status"></p>
+        <button type="button" class="secondary find-prior">Check Gmail for existing invoice</button>
+        <button type="button" class="secondary unlink-prior" hidden>Remove evidence link</button>
+      </section>
       <div id="invoiceTimes"></div>
       <ol class="checkpoints" aria-label="Invoice progress">
         <li id="finishCheck"></li>
@@ -201,10 +207,10 @@
         <button id="fillHistory" class="secondary" type="button">Autofill from Gmail</button>
         <dialog id="fillReview" aria-labelledby="fillTitle">
           <h3 id="fillTitle">Check historical calls</h3>
-          <p>All matching pages. Saved invoices are comparison only. Verify suggested charges against the service date.</p>
+          <p>All matching pages. Saved invoices are comparison only. Verified prior Gmail invoices can be linked as evidence without changing charges or payment status. Verify suggested charges against the service date.</p>
           <p role="status"></p>
           <div class="bulk-list"></div>
-          <button type="button" id="applyFill" disabled>Apply verified fields</button>
+          <button type="button" id="applyFill" disabled>Apply selected changes</button>
           <button type="button" class="secondary">Close</button>
         </dialog>
         <button id="bulkReview" type="button">Review matching invoices</button>

@@ -658,8 +658,9 @@ function importReviewRows(jobs,mode='pending',query='') {
     if (!job.provider || job.provider==='Unassigned') missing.push('Provider');
     if (!String(job.location || '').trim()) missing.push('Pickup');
     if (!String(job.vehicle || '').trim()) missing.push('Vehicle');
-    if (mode==='pending' && reviewed || mode==='missing' && !missing.length || mode==='reviewed' && !reviewed) return [];
-    const haystack=[job.id,job.dispatchNumber,job.provider,job.location,job.destination,job.vehicle,job.customer].filter(Boolean).join(' ').toLowerCase();
+    const hasInvoice=!!(job.invoiceEvidence || job.revenue || job.invoiceSent || job.payment?.invoiceNumber || ['Paid','Invoiced'].includes(job.invoiceStatus));
+    if (mode==='pending' && reviewed || mode==='missing' && !missing.length || mode==='reviewed' && !reviewed || mode==='invoiceMissing' && hasInvoice || mode==='invoiceLinked' && !hasInvoice) return [];
+    const haystack=[job.id,job.dispatchNumber,job.provider,job.location,job.destination,job.vehicle,job.customer,job.payment?.invoiceNumber,job.invoiceEvidence?.number].filter(Boolean).join(' ').toLowerCase();
     if (!terms.every(term=>haystack.includes(term.replace(/^#/,'')))) return [];
     return [{job,key,reviewed,missing}];
   }).sort((a,b)=>(b.job.mailAt || b.job.received || 0)-(a.job.mailAt || a.job.received || 0) || String(a.job.id).localeCompare(String(b.job.id)));
@@ -696,11 +697,13 @@ function renderImportReview() {
       createElement('span',{textContent:'Pickup: '+(job.location || 'Not supplied')}));
     if (job.destination) card.append(createElement('span',{textContent:'Drop-off: '+job.destination}));
     if (job.vehicle) card.append(createElement('span',{textContent:job.vehicle}));
+    const invoiceLabel=job.invoiceEvidence ? 'Prior Gmail invoice linked · '+formatCurrency(job.invoiceEvidence.total) : job.revenue ? (job.invoiceStatus || 'Draft')+' · '+formatCurrency(job.revenue.total) : job.payment?.invoiceNumber ? 'Invoice #'+job.payment.invoiceNumber+' · no saved charges' : ['Paid','Invoiced'].includes(job.invoiceStatus) ? job.invoiceStatus+' · check saved records' : 'No linked invoice';
+    card.append(createElement('small',{textContent:'Invoice: '+invoiceLabel}));
     if (missing.length) card.append(createElement('small',{className:'import-missing',textContent:'Check: '+missing.join(', ')}));
     if (job.dispatchChange && !job.dispatchChange.decision) card.append(createElement('small',{className:'import-missing',textContent:'Dispatch change · confirm with dispatch'}));
     const actions=createElement('div',{className:'import-actions'});
     const open=createElement('a',{href:'operations.html?call='+encodeURIComponent(job.id)+'#call',textContent:'Open call →'});
-    actions.append(open);
+    actions.append(open,createElement('a',{href:'operations.html?call='+encodeURIComponent(job.id)+'#invoice',textContent:'Review invoice →'}));
     if (!reviewed) {
       const mark=createElement('button',{type:'button',className:'secondary',textContent:'Mark reviewed',disabled:typeof account!=='undefined' && !!account.blocked});
       mark.onclick=()=>{
@@ -985,6 +988,8 @@ function attachChargesToJob() {
   const job = state.jobs.find((j) => j.id === jobId);
   if (!job) return;
   if (job.id !== state.invoiceJobId || state.provider !== job.provider) return;
+  if (job.invoiceEvidence) return alert('Prior invoice evidence is linked. Review it before creating a new invoice.');
+  if (linkedInvoiceNumberUsed(job,state.jobs)) return alert('This invoice number is linked as prior evidence on another call. Verify the reference.');
   if (ratesPending(job)) return alert(pendingRateMessage(job));
   if (!completedCall(job)) return alert('Finish the call before saving an invoice.');
   if (job.status==='Historical' && !confirm('Confirm this historical job was completed and the selected rates apply on the service date.')) return;
@@ -1278,7 +1283,7 @@ function shiftRows(jobs) {
   return jobs.filter(j=>pendingShiftInvoice(j) && !shiftOnHold(j)).map(job=>{
     const {lines,total}=calculateTotal(job.provider,job.draft || {});
     const to=invoiceRecipient(job);
-    const problem=job.shiftSending ? 'Check Gmail Sent before retrying' :
+    const problem=job.invoiceEvidence ? 'Prior invoice linked · review evidence' : linkedInvoiceNumberUsed(job,jobs) ? 'Invoice number linked to another call' : job.shiftSending ? 'Check Gmail Sent before retrying' :
       !job.revenue || !lines.length || invoiceChanged(job,lines) || total!==job.revenue.total ? 'Review and save invoice' :
       job.events?.length && job.events.at(-1).phase!=='Stop' ? 'Finish timing' :
       !to || !(job.originalMessageId || job.mailIds?.[0] || job.messageId) ? 'Original email missing' : '';

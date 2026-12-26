@@ -1018,3 +1018,77 @@ test('quick import review searches all calls and paginates without changing reco
   assert.equal(run("importReviewRows(calls,'all','1000')[0].job.id"),'1000');
   assert.equal(run('JSON.stringify(calls)===before'),true);
 });
+
+test('prior invoice evidence requires the exact original thread, recipient and call number',()=>{
+  const run=app();
+  run(`const job={id:'0042',provider:'PDG',status:'Historical',received:1000,originalMessageId:'source',originalThreadId:'thread1',originalFrom:'dispatch@example.org',draft:{}};
+    const source={id:'source',direction:'Received',threadId:'thread1',at:1000,text:'123 0042 TOW PDG::Pickup at Main'};
+    const sent={id:'sent1',direction:'Sent',threadId:'thread1',party:'dispatch@example.org',at:2000,text:'Tonks Towing · Call 0042\\nTonks invoice #TK123\\nTotal CAD · $123.45'};
+    const result=existingInvoiceEvidence(job,[source,sent]);`);
+  assert.equal(run('result.evidence.total'),123.45);
+  assert.equal(run('result.evidence.number'),'TK123');
+  assert.equal(run('result.evidence.sourceId'),'source');
+  assert.equal(run('result.evidence.threadId'),'thread1');
+  assert.equal(run('result.evidence.messageId'),'sent1');
+  assert.equal(run("existingInvoiceEvidence(job,[source,{...sent,threadId:'thread2'}]).evidence"),undefined);
+  assert.equal(run("existingInvoiceEvidence(job,[source,{...sent,party:'other@example.org'}]).evidence"),undefined);
+  assert.equal(run("existingInvoiceEvidence(job,[source,{...sent,text:sent.text.replace('0042','0043')}]).evidence"),undefined);
+  assert.equal(run("existingInvoiceEvidence(job,[source,sent,{...sent,id:'sent2',text:sent.text.replace('123.45','222.00')}]).evidence"),undefined);
+  assert.equal(run("existingInvoiceEvidence({...job,originalThreadId:undefined},[source,sent]).evidence.threadId"),'thread1');
+  assert.equal(run("existingInvoiceEvidence({...job,originalThreadId:undefined},[sent]).evidence"),undefined);
+});
+
+test('linking prior invoice evidence leaves paid status, charges, and service time unchanged and holds duplicate billing',()=>{
+  const run=app();
+  run(`const job={id:'007',provider:'PDG',status:'Completed',invoiceStatus:'Draft',originalMessageId:'m',originalThreadId:'t',received:1,shiftPending:true,draft:{},events:[{phase:'Stop',at:3}],revenue:{total:50}};
+    const evidence={sourceId:'m',threadId:'t',callNumber:'007',number:'TK123',messageId:'sent1',sentAt:2,total:50};
+    const other={id:'008',payment:{invoiceNumber:'tk123'}};const snapshot=JSON.stringify(job);`);
+  assert.equal(run('linkInvoiceEvidence(job,evidence,[job,other],4)'),false);
+  assert.equal(run('JSON.stringify(job)===snapshot'),true);
+  assert.equal(run('linkInvoiceEvidence(job,evidence,[job],4)'),true);
+  assert.equal(run('job.invoiceStatus'),'Draft');assert.equal(run('job.revenue.total'),50);assert.equal(run('job.events[0].at'),3);
+  assert.equal(run('job.invoiceSent'),undefined);assert.equal(run('job.payment'),undefined);
+  assert.match(run('invoiceProblem(job)'),/Prior invoice linked/);
+  assert.match(run("bulkInvoices([job],['007'])[0].problem"),/Prior invoice linked/);
+  assert.match(run('shiftRows([job])[0].problem'),/Prior invoice linked/);
+  assert.equal(run('linkedInvoiceNumberUsed(other,[job,other])'),true);
+});
+
+test('historical autofill can associate an unbilled prior invoice but saved and paid records remain comparison-only',()=>{
+  const run=app();
+  run(`const job={id:'0042',provider:'PDG',status:'Historical',received:1000,originalMessageId:'source',originalThreadId:'thread1',originalFrom:'dispatch@example.org',draft:{}};
+    const source={id:'source',direction:'Received',threadId:'thread1',at:1000,subject:'',text:'123 0042 TOW PDG::Pickup at Main'};
+    const sent={id:'sent1',direction:'Sent',threadId:'thread1',party:'dispatch@example.org',at:2000,text:'Tonks Towing · Call 0042\\nTonks invoice #TK123\\nTotal CAD · $123.45'};
+    const plan=historyFill(job,[source,sent]);`);
+  assert.equal(run('plan.blocked'),true);assert.equal(run('plan.evidence.number'),'TK123');
+  assert.equal(run('plan.payment.invoiceNumber'),undefined);assert.equal(run('plan.changes.location'),undefined);
+  assert.equal(run("historyFill({...job,invoiceStatus:'Paid'},[source,sent]).evidence"),undefined);
+  assert.equal(run("historyFill({...job,revenue:{total:123.45,lines:[]}},[source,sent]).evidence"),undefined);
+  assert.equal(run("historyFill(job,[source,{...sent,threadId:'thread2'}]).evidence"),undefined);
+});
+
+test('import review can find linked invoice references or calls without invoices',()=>{
+  const run=app();
+  run(`const jobs=[{id:'007',mailIds:['a'],provider:'PDG',invoiceEvidence:{number:'TK123',total:50}}, {id:'008',mailIds:['b'],provider:'PDG'}, {id:'009',mailIds:['c'],provider:'PDG',revenue:{total:20}}];`);
+  assert.equal(run("importReviewRows(jobs,'invoiceMissing').map(r=>r.job.id).join(',')"),'008');
+  assert.equal(run("importReviewRows(jobs,'invoiceLinked','tk123')[0].job.id"),'007');
+});
+
+test('bulk history review associates prior invoices without saving charges or changing paid records',async()=>{
+  const run=app();
+  run(`const el=()=>({children:[],textContent:'',append(...items){for(const item of items){this.children.push(item);if(item&&typeof item==='object')item.parentElement=this;}},replaceChildren(){this.children=[]}});
+    const list=el(),status=el(),apply=el(),close=el(),bulkStatus=el();
+    const dialog={open:false,querySelector:s=>({'.bulk-list':list,'[role=status]':status,'#applyFill':apply,'.secondary':close}[s]),showModal(){this.open=true},close(){this.open=false;this.onclose?.()}};
+    document.querySelector=s=>s==='#fillReview'?dialog:bulkStatus;document.createElement=()=>el();document.createTextNode=text=>text;
+    state.jobs=['101','102','103'].map(id=>({id,provider:'PDG',status:'Historical',received:100,originalMessageId:'m'+id,originalThreadId:'t'+id,originalFrom:'dispatch@example.org',draft:{},...(id==='103'?{invoiceStatus:'Paid',revenue:{total:99,lines:[]}}:{})}));
+    const account={user:{owner:'operator'},callInbox:{historyPage:async job=>({messages:[{direction:'Received',id:'m'+job.id,threadId:'t'+job.id,at:100,subject:'',text:'123 '+job.id+' TOW PDG::Pickup at Main'},...(job.id==='102'?[]:[{direction:'Sent',id:'s'+job.id,threadId:'t'+job.id,party:'dispatch@example.org',at:200,text:'Tonks Towing · Call '+job.id+'\\nTonks invoice #TK'+job.id+'\\nTotal CAD · $50.00'}])]})}};
+    addActivity=selectCall=renderInvoice=renderJobs=renderSnapshot=()=>{};`);
+  await run('reviewHistoryFill(state.jobs)');
+  assert.match(run('status.textContent'),/3 checked · 2 available/);
+  run('apply.onclick()');
+  assert.equal(run('state.jobs[0].invoiceEvidence.number'),'TK101');
+  assert.equal(run('state.jobs[0].revenue'),undefined);assert.equal(run('state.jobs[0].invoiceStatus'),undefined);
+  assert.equal(run('state.jobs[1].location'),'Main');assert.equal(run('state.jobs[1].invoiceEvidence'),undefined);
+  assert.equal(run('state.jobs[2].revenue.total'),99);assert.equal(run('state.jobs[2].invoiceEvidence'),undefined);
+  assert.match(run('bulkStatus.textContent'),/1 prior invoices linked/);
+});

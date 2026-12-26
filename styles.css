@@ -1085,3 +1085,6 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 .import-more[hidden] { display:none; }
 .workspace[data-screen="photos"] #importReview { display:none; }
 @media(max-width:480px) { .import-controls { grid-template-columns:1fr; } #importReview summary span { float:none; display:block; } }
+
+#invoiceAssociation[hidden], #invoiceAssociation button[hidden] { display:none; }
+#invoiceAssociation p { margin:0; overflow-wrap:anywhere; }

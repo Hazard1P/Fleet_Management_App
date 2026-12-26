@@ -44,7 +44,7 @@ const callMail = (() => {
       const parties = (sent ? field(mail,'to').split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/) : [field(mail,'from')]).map(mailbox);
       const explicit = refs.includes(number) || subject.split(/[^a-z0-9]+/i).includes(number) ||
         [...text.matchAll(/#(\d+)\b/g)].some(match=>match[1]===number);
-      rows.push({id:mail.id,subject,at,text,parties,explicit,anchor,direction:sent?'Sent':'Received'});
+      rows.push({id:mail.id,threadId:valid(mail.threadId) ? mail.threadId : valid(thread.id) ? thread.id : '',subject,at,text,parties,explicit,anchor,direction:sent?'Sent':'Received'});
     }
     const result=[];
     for (const row of rows) {
@@ -53,7 +53,7 @@ const callMail = (() => {
       // Untagged replies belong only to a thread with one unambiguous source.
       if (!row.anchor && (!linked || mixed) && !row.explicit) continue;
       if (!linked && (!job.received || Math.abs(row.at-job.received)>7*86400000)) continue;
-      result.push({id:row.id,at:row.at,direction:row.direction,party:party || '',subject:row.subject.slice(0,300),
+      result.push({id:row.id,at:row.at,direction:row.direction,party:party || '',threadId:row.threadId,subject:row.subject.slice(0,300),
         text:row.text.length>12000 ? row.text.slice(0,12000)+'… [continued in Gmail]' : row.text});
     }
     return result;

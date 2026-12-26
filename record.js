@@ -162,11 +162,118 @@ function invoiceProgress(job, lines) {
   return {complete, saved, sent, next};
 }
 
+// A historical Gmail invoice link is evidence only, not a new invoice or proof of payment.
+// Require the exact dispatch call, its original correspondent and original Gmail thread.
+function existingInvoiceEvidence(job,messages) {
+  const sourceId=job.originalMessageId || job.mailIds?.[0] || job.messageId;
+  const number=job.dispatchNumber || job.id;
+  const recipient=invoiceRecipient(job).toLowerCase();
+  if (!sourceId || !recipient || String(number).startsWith('TEMP-')) return {problem:'Confirm the call number and original Gmail sender first.'};
+  const original=messages.find(m=>m.id===sourceId && m.direction==='Received');
+  const threadId=job.originalThreadId || original?.threadId;
+  if (!original || !threadId || original.threadId!==threadId) return {problem:'The original dispatch thread could not be verified.'};
+  const matches=[];
+  let ambiguous=false;
+  for (const m of messages) {
+    if (m.direction!=='Sent' || m.party?.toLowerCase()!==recipient || !/^[a-zA-Z0-9_-]+$/.test(m.id || '') || !Number.isFinite(m.at) || m.at<(job.received || 0)) continue;
+    const text=String(m.text || '').split(/^(?:>|On .+ wrote:|-----Original Message-----)/mi)[0].trim();
+    const lines=text.split(/\r?\n/).map(line=>line.trim());
+    if (lines[0]!=='Tonks Towing · Call '+number) continue;
+    const totals=lines.filter(line=>/^Total CAD · /i.test(line));
+    if (!totals.length) continue;
+    const amount=totals[0].match(/^Total CAD · (?:CA|C)?\$\s*((?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})$/i);
+    const refs=lines.filter(line=>/^Tonks invoice #/i.test(line));
+    const ref=refs[0]?.match(/^Tonks invoice #([a-z0-9_-]{1,32})$/i)?.[1] || '';
+    if (m.threadId!==threadId || totals.length!==1 || !amount || refs.length>1 || refs.length && (!ref || !/\d/.test(ref) || ref.replace(/\D/g,'').length>=13)) { ambiguous=true;continue; }
+    const cents=Math.round(Number(amount[1].replace(/,/g,''))*100);
+    if (!Number.isSafeInteger(cents) || cents<0) { ambiguous=true;continue; }
+    matches.push({messageId:m.id,sourceId,threadId,callNumber:String(number),number:ref,total:cents/100,sentAt:m.at});
+  }
+  const unique=[...new Set(matches.map(m=>JSON.stringify([m.number.toUpperCase(),m.total])))];
+  if (ambiguous || unique.length>1) return {problem:'Conflicting or unverified invoice emails found. Review the original conversation manually.'};
+  if (!matches.length) return {problem:'No matching sent invoice found in the original dispatch thread.'};
+  const evidence=matches.sort((a,b)=>a.sentAt-b.sentAt || a.messageId.localeCompare(b.messageId))[0];
+  if (evidence.number && job.payment?.invoiceNumber && evidence.number.toUpperCase()!==job.payment.invoiceNumber.trim().toUpperCase())
+    return {problem:'The Gmail invoice number differs from the saved reference. Review both before linking.'};
+  return {evidence};
+}
+
+function invoiceEvidenceConflict(job,evidence,jobs) {
+  if (!evidence || evidence.sourceId!==(job.originalMessageId || job.mailIds?.[0] || job.messageId) || evidence.callNumber!==String(job.dispatchNumber || job.id) ||
+      job.originalThreadId && evidence.threadId!==job.originalThreadId) return true;
+  const number=evidence.number?.toUpperCase();
+  return jobs.some(other=>other.id!==job.id && (other.invoiceEvidence?.messageId===evidence.messageId || number &&
+    [other.payment?.invoiceNumber,other.invoiceEvidence?.number].some(value=>value?.trim().toUpperCase()===number)));
+}
+
+function linkedInvoiceNumberUsed(job,jobs) {
+  const number=job.payment?.invoiceNumber?.trim().toUpperCase();
+  return !!number && jobs.some(other=>other.id!==job.id && other.invoiceEvidence?.number?.toUpperCase()===number);
+}
+
+function linkInvoiceEvidence(job,evidence,jobs,at=Date.now()) {
+  if (job.invoiceEvidence || invoiceEvidenceConflict(job,evidence,jobs)) return false;
+  job.invoiceEvidence={...evidence,linkedAt:at};
+  return true;
+}
+
+function evidenceSummary(evidence) {
+  return [evidence.number ? 'Tonks invoice #'+evidence.number : 'Sent invoice · no number recorded',
+    formatCurrency(evidence.total),formatTimestamp(evidence.sentAt)].join(' · ');
+}
+
+function showInvoiceAssociation(job) {
+  const panel=document.querySelector('#invoiceAssociation');
+  if (!panel) return;
+  const source=job.originalMessageId || job.mailIds?.[0] || job.messageId;
+  panel.hidden=!source;
+  const status=panel.querySelector('[role=status]'),scan=panel.querySelector('.find-prior'),unlink=panel.querySelector('.unlink-prior');
+  if (panel.dataset.job!==job.id) { panel.dataset.job=job.id;panel.scan=null;status.textContent=''; }
+  scan.disabled=!!panel.scan || !account.user || account.blocked || invoiceSending;
+  unlink.hidden=!job.invoiceEvidence;
+  unlink.disabled=account.blocked || invoiceSending;
+  if (!panel.scan) status.textContent=job.invoiceEvidence ? evidenceSummary(job.invoiceEvidence)+' · Linked evidence only. Not proof of payment; new billing is held.' :
+    'Find a previously sent invoice for this call before creating a new one.';
+  scan.onclick=async()=>{
+    if (!account.user || account.blocked || invoiceSending || panel.scan) return;
+    const owner=account.user.owner,snapshot=JSON.stringify(job),run=Symbol();panel.scan=run;scan.disabled=true;
+    const current=()=>panel.scan===run && getInvoiceJob()===job && account.user?.owner===owner && !account.blocked;
+    status.textContent='Checking linked Gmail history…';
+    try {
+      const messages=[],seen=new Set();let cursor;
+      do {
+        const key=JSON.stringify(cursor);if (seen.has(key)) throw Error('Gmail pagination stalled');seen.add(key);
+        const result=await account.callInbox.historyPage(job,cursor);
+        if (!current()) return;
+        messages.push(...result.messages);cursor=result.cursor;
+      } while (cursor);
+      if (JSON.stringify(job)!==snapshot) throw Error('Call changed. Check again.');
+      const result=existingInvoiceEvidence(job,messages);
+      if (!result.evidence) {status.textContent=result.problem;return;}
+      const evidence=result.evidence;
+      if (job.invoiceEvidence) {status.textContent=evidenceSummary(evidence)+' · Compare with the existing link. No records changed.';return;}
+      if (invoiceEvidenceConflict(job,evidence,state.jobs)) {status.textContent='This invoice reference is already associated with another call.';return;}
+      const compare=job.revenue && Math.round(job.revenue.total*100)!==Math.round(evidence.total*100) ? '\nSaved total differs from Gmail. Keep both for manual comparison.' : '';
+      if (!confirm('Associate this sent invoice with call #'+(job.dispatchNumber || job.id)+'?\n'+evidenceSummary(evidence)+compare+'\nThis stores evidence only and prevents duplicate billing. It does not mark the call paid or change charges.')) {status.textContent='Not linked. No records changed.';return;}
+      if (!current() || JSON.stringify(job)!==snapshot || !linkInvoiceEvidence(job,evidence,state.jobs)) {status.textContent='Call changed. Check again.';return;}
+      persistState();renderSnapshot();renderInvoice();renderJobs();
+      status.textContent=evidenceSummary(evidence)+' · Linked evidence only. New billing is held.';
+    } catch { if (current()) status.textContent='Could not complete the Gmail check. Connect Gmail or retry; no records changed.'; }
+    finally { if (panel.scan===run) {panel.scan=null;scan.disabled=account.blocked || invoiceSending;} }
+  };
+  unlink.onclick=()=>{
+    if (account.blocked || invoiceSending || !job.invoiceEvidence || getInvoiceJob()!==job) return;
+    if (!confirm('Remove this invoice-evidence link? Verify the original invoice and payment history before any new billing. Saved invoices are unchanged.')) return;
+    delete job.invoiceEvidence;persistState();renderSnapshot();renderInvoice();renderJobs();
+  };
+}
+
 function showBilling(job, lines) {
   const panel = document.querySelector('#invoice');
   if (!panel) return;
   panel.hidden = document.querySelector('#billing').hidden = !job;
   if (!job) return;
+  showInvoiceAssociation(job);
   const saved = job.revenue;
   const progress = invoiceProgress(job, lines);
   const checkpoint = (id,done,text) => {
@@ -185,12 +292,12 @@ function showBilling(job, lines) {
   document.querySelector('#invoiceTitle').textContent = 'Invoice ' + (job.dispatchNumber || job.id) + ' · ' + (job.billTo || job.customer || job.provider);
   const save = panel.querySelector('.attach-to-job');
   save.textContent = saved ? 'Update invoice ' + job.id : 'Save invoice ' + job.id;
-  save.disabled = save.hidden = progress.next!=='save';
+  save.disabled = save.hidden = Boolean(job.invoiceEvidence) || progress.next!=='save';
   const email = panel.querySelector('#emailInvoice');
   const to = invoiceRecipient(job);
   const linked = Boolean(job.originalMessageId || job.mailIds?.[0] || job.messageId);
   email.hidden = !progress.saved;
-  email.disabled = !!job.shiftSending || !account.user || !linked || !to || !progress.saved || !progress.complete || !lines.length || invoiceSending;
+  email.disabled = !!job.invoiceEvidence || !!job.shiftSending || !account.user || !linked || !to || !progress.saved || !progress.complete || !lines.length || invoiceSending;
   email.textContent = job.invoiceSent ? 'Review and resend invoice' : 'Review and email invoice';
   email.onclick = ()=>sendOperatorInvoice(job);
   panel.querySelector('#invoiceRecipient').textContent = !linked ? 'No original Gmail message linked to this call.' :
@@ -221,7 +328,7 @@ function showBilling(job, lines) {
   const held=ratesPending(job);
   document.querySelector('#billing').classList.toggle('rates-pending',held);
   panel.classList.toggle('rates-pending',held);
-  panel.querySelector('#billingState').textContent = held ? pendingRateMessage(job) : guidance[progress.next];
+  panel.querySelector('#billingState').textContent = job.invoiceEvidence ? 'Prior invoice linked · Review the evidence before any new billing.' : held ? pendingRateMessage(job) : guidance[progress.next];
 }
 
 // Keep the call being viewed local to this tab when the other workspace saves.
@@ -559,7 +666,7 @@ function pastCalls(jobs) {
     const {issues,clock}=group==='Imported'?{issues:[]}:auditInvoice(job);
     const invoice=job.payment?.invoiceNumber || '';
     const date=Number.isFinite(job.received)?auditDate.format(job.received):'';
-    const text=[job.id,job.dispatchNumber,invoice,job.customer,job.vehicle,job.vin,job.provider,
+    const text=[job.id,job.dispatchNumber,invoice,job.invoiceEvidence?.number,job.customer,job.vehicle,job.vin,job.provider,
       job.location,job.destination,job.fileNumber,job.reference,job.notes,job.billTo,
       ...(job.revenue?.lines || []).map(line=>line.label)].join(' ').toLowerCase();
     rows.push({job,group,date,invoice,text,issues,clock});
@@ -650,6 +757,8 @@ function bulkInvoices(jobs,ids) {
   const {duplicates}=paymentSummary(jobs.map(job=>({job,problem:true})));
   return jobs.filter(job=>selected.has(job.id)).map(job=>{
     const skip=problem=>({job,problem});
+    if (job.invoiceEvidence) return skip('Prior invoice linked · review evidence');
+    if (linkedInvoiceNumberUsed(job,jobs)) return skip('Invoice number linked to another call');
     if (job.invoiceSent || ['Invoiced','Paid'].includes(job.invoiceStatus) ||
         job.previousInvoices?.some(old=>old.sent || ['Paid','Invoiced'].includes(old.status)))
       return skip('Previously billed');
@@ -792,10 +901,11 @@ function historyFill(job,messages) {
       if (method) add('type',method[1][0].toUpperCase()+method[1].slice(1).toLowerCase());
     }
   }
-  const locked=prior || job.revenue || job.invoiceSent || job.shiftSending || ratesPending(job) ||
+  const locked=prior || job.invoiceEvidence || job.revenue || job.invoiceSent || job.shiftSending || ratesPending(job) ||
     ['Invoiced','Paid'].includes(job.invoiceStatus) || job.previousInvoices?.length ||
     (job.dispatchChange && job.dispatchChange.decision!=='kept');
   if (prior && !job.invoiceSent) issues.add('Prior invoice email found. Check Gmail Sent before billing.');
+  if (job.invoiceEvidence) issues.add('Prior invoice evidence linked. New billing held.');
   for (const [key,values] of candidates) {
     const financial=['invoiceNumber','type','slip','authorization'].includes(key);
     const existing=financial?job.payment?.[key]:job[key];
@@ -839,7 +949,12 @@ function historyFill(job,messages) {
   }
   if (locked && job.revenue) for (const issue of auditInvoice(job).issues) issues.add(issue);
   const blocked=!!locked || [...issues].some(s=>s.includes('conflict'));
-  return {changes,payment,additions,preview,issues:[...issues],blocked};
+  let evidence;
+  if (prior && !job.invoiceEvidence && !job.revenue && !job.invoiceSent && !['Invoiced','Paid'].includes(job.invoiceStatus) && !job.previousInvoices?.length && !job.shiftSending && ![...issues].some(issue=>issue.includes('conflict'))) {
+    evidence=existingInvoiceEvidence(job,messages).evidence;
+    if (evidence) preview.push('Link prior invoice evidence · '+evidenceSummary(evidence)+' · No new billing');
+  }
+  return {changes,payment,additions,preview,issues:[...issues],blocked,evidence};
 }
 
 async function reviewHistoryFill(jobs) {
@@ -863,7 +978,8 @@ async function reviewHistoryFill(jobs) {
   apply.disabled=true;
   dialog.querySelector('.secondary').onclick=()=>dialog.close();
   dialog.showModal();
-  const numbers=new Set(state.jobs.map(j=>j.payment?.invoiceNumber?.trim().toUpperCase()).filter(Boolean));
+  const numbers=new Map();
+  for (const job of state.jobs) for (const value of [job.payment?.invoiceNumber,job.invoiceEvidence?.number]) if (value) numbers.set(value.trim().toUpperCase(),job.id);
   let checked=0;
   for (const job of jobs) {
     if (!current()) return;
@@ -890,27 +1006,29 @@ async function reviewHistoryFill(jobs) {
     const result=historyFill(job,messages);
     if (!messages.length) result.issues.push('No matching Gmail messages');
     const {preview,issues,payment}=result;
-    if (payment.invoiceNumber) {
-      const key=payment.invoiceNumber.toUpperCase();
-      if (numbers.has(key)) {
+    const invoiceNumber=payment.invoiceNumber || result.evidence?.number;
+    if (result.evidence && invoiceEvidenceConflict(job,result.evidence,state.jobs)) {result.evidence=undefined;issues.push('Prior invoice already linked elsewhere');}
+    if (invoiceNumber) {
+      const key=invoiceNumber.toUpperCase();
+      if (numbers.has(key) && numbers.get(key)!==job.id) {
         issues.push('Duplicate invoice number');
-        result.blocked=true;
-        const other=choices.find(c=>c.result.payment.invoiceNumber?.toUpperCase()===key);
+        result.blocked=true;result.evidence=undefined;
+        const other=choices.find(c=>(c.result.payment.invoiceNumber || c.result.evidence?.number)?.toUpperCase()===key);
         if (other) {
           other.input.checked=false;
           other.input.disabled=true;
           other.input.parentElement.append(' · Duplicate invoice number');
         }
       }
-      numbers.add(key);
+      numbers.set(key,job.id);
     }
     const label=createElement('label');
-    if (!result.blocked && preview.length) {
+    if ((!result.blocked && preview.length) || result.evidence) {
       const input=createElement('input',{type:'checkbox',checked:true});
       choices.push({input,job,snapshot,result});
       label.append(input);
     }
-    label.append(document.createTextNode('#'+(job.dispatchNumber || job.id)+(result.blocked?' · Compare only':'')),
+    label.append(document.createTextNode('#'+(job.dispatchNumber || job.id)+(result.evidence?' · Link evidence':result.blocked?' · Compare only':'')),
       createElement('small',{textContent:[...preview,...issues].join(' • ') || 'No missing fields found'}));
     list.append(label);
     checked++;
@@ -922,21 +1040,24 @@ async function reviewHistoryFill(jobs) {
     const chosen=choices.filter(c=>c.input.checked && !c.input.disabled);
     if (!chosen.length) { status.textContent='Select at least one call.'; return; }
     if (chosen.some(({job,snapshot,result})=>!state.jobs.includes(job) || JSON.stringify(job)!==snapshot ||
-        (result.payment.invoiceNumber && state.jobs.some(j=>j.payment?.invoiceNumber?.trim().toUpperCase()===result.payment.invoiceNumber.toUpperCase())))) {
+        (result.payment.invoiceNumber && state.jobs.some(j=>j.id!==job.id && [j.payment?.invoiceNumber,j.invoiceEvidence?.number].some(value=>value?.trim().toUpperCase()===result.payment.invoiceNumber.toUpperCase()))) ||
+        (result.evidence && (job.invoiceEvidence || invoiceEvidenceConflict(job,result.evidence,state.jobs))))) {
       status.textContent='Records changed. Close and scan again.';
       return;
     }
     for (const {job,result} of chosen) {
+      if (result.evidence) {linkInvoiceEvidence(job,result.evidence,state.jobs);continue;}
       Object.assign(job,result.changes);
       if (Object.keys(result.payment).length) Object.assign(job.payment ||= {},result.payment);
       if (Object.keys(result.additions).length) Object.assign((job.draft ||= {})[job.provider] ||= {},result.additions);
     }
     dialog.close();
-    addActivity('Filled missing fields on '+chosen.length+' calls');
+    const linked=chosen.filter(c=>c.result.evidence).length;
+    addActivity('Reviewed '+chosen.length+' calls · '+linked+' prior invoices linked');
     selectCall(state.invoiceJobId);
     renderInvoice();
     renderJobs();
     renderSnapshot();
-    document.querySelector('#bulkStatus').textContent=chosen.length+' calls updated. Review draft charges before billing.';
+    document.querySelector('#bulkStatus').textContent=chosen.length+' calls updated · '+linked+' prior invoices linked. Review draft charges before billing.';
   };
 }
