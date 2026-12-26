@@ -136,11 +136,31 @@ function renderProviderOptions() {
   };
 }
 
+function rateClassLabel(job) {
+  if (!job) return '';
+  const draft=job.draft?.[job.provider];
+  const schedule=billingProvider(job.provider,draft);
+  if (schedule==='RCMP') return 'Impound · '+(rcmpBands[draft?.rcmpClass?.band]?.[0] || 'Choose vehicle class');
+  if (schedule!=='ICBC') return '';
+  const cat=icbcTimeCategory(draft);
+  return (job.provider==='RCMP'?'Accident · ICBC':'ICBC')+' · '+(cat?'CAT '+cat:'Choose CAT');
+}
+
+function serviceRates(provider,draft) {
+  const schedule=billingProvider(provider,draft);
+  if (schedule!=='ICBC') return invoiceRates(provider,draft);
+  const category=icbcTimeCategory(draft);
+  // Leave conflicting manual entries visible so the driver can remove them.
+  return state.rates.ICBC.filter(rate=>rate.type!=='percent' &&
+    (rate.type!=='per_hour' || draft?.[rate.key]?.include ||
+      (category && rate.label.startsWith('Cat '+category+' · '))));
+}
+
 function rateGroup(rate) {
-  if (currentSchedule()==='ICBC' && rate.type==='per_hour') return rate.label.split(' · ')[0];
+  if (/^Storage/i.test(rate.label)) return 'Storage';
   if (rate.type==='per_km') return 'Distance';
   if (rate.timer || rate.unitsPerHour || rate.type==='per_hour') return 'Time';
-  if (/service|tow|recovery|lot move/i.test(rate.label)) return 'Tow & service';
+  if (/service|tow|recovery|lot move|hook up/i.test(rate.label)) return 'Tow & service';
   return 'Extras';
 }
 
@@ -161,25 +181,41 @@ function showIcbcRates() {
   const distance=panel.querySelector('#icbcDistance');
   const price=panel.querySelector('#icbcPrice');
   const fuel=panel.querySelector('#icbcFuel');
-  if (band.options.length===1) {
-    icbcBands.forEach(([name],i)=>band.add(new Option('Cat '+name,i)));
+  if (distance.options.length===1)
     for (let km=6;km<=46;km++) distance.add(new Option(km+' km',km));
-  }
   const timeClass=panel.querySelector('#icbcTimeClass');
-  timeClass.value=icbcTimeCategory(state.selection[state.provider]) || '';
-  timeClass.disabled=!!icbcBands[getSelection(state.provider,'icbcTow').band];
-  timeClass.onchange=()=>{
-    setSelection(state.provider,'timeClass',{category:timeClass.value});
-    renderRateTable();
-    renderSummary();
-  };
+  const category=icbcTimeCategory(state.selection[state.provider]) || '';
   const tow=getSelection(state.provider,'icbcTow');
-  band.value=tow.band ?? '';
-  distance.value=tow.km ?? '';
+  timeClass.value=category;
+  const towable=['I','II'].includes(category);
+  panel.querySelector('#towOptions').hidden=!towable;
+  band.replaceChildren(new Option('No tow',''));
+  icbcBands.forEach(([name],i)=>{
+    if (name.startsWith(category+' · ')) band.add(new Option(i%2?'Night · 6 pm–7 am':'Day · 7 am–6 pm',i));
+  });
+  band.value=icbcBands[tow.band]?String(tow.band):'';
+  distance.value=tow.km || '';
+  distance.disabled=!band.value;
+  const hourly=state.rates.ICBC.find(r=>r.label==='Cat '+category+' · Standby');
+  panel.querySelector('#categoryHint').textContent=hourly ?
+    formatCurrency(rateSubtotal('ICBC',hourly,.5,hourly.amount))+' / 30 min · '+formatCurrency(hourly.amount)+' / hour'+
+    (towable?'':' · No tow rate listed for this CAT.') :
+    'Choose the approved CAT to see time rates. CAT I and II also have tow rates.';
+  timeClass.onchange=()=>{
+    if (tow.include && !confirm('Changing CAT removes the tow price and distance. Recheck manual charges and fuel. Continue?')) {
+      timeClass.value=category;
+      return;
+    }
+    const draft=state.selection[state.provider] ||= {};
+    delete draft.icbcTow;
+    setSelection(state.provider,'timeClass',{category:timeClass.value});
+    resetRateView(getInvoiceJob());
+  };
   const change=()=>{
-    const index=band.selectedIndex-1;
-    const km=Number(distance.value);
-    if (index>=0) delete state.selection[state.provider]?.timeClass;
+    const index=band.value===''?null:Number(band.value);
+    const km=index===null?0:Number(distance.value);
+    const draft=state.selection[state.provider] ||= {};
+    draft.timeClass={category};
     setSelection(state.provider,'icbcTow',{band:index,km,qty:1,include:!!icbcTow(index,km),overridePrice:null});
     renderRateTable();
     renderSummary();
@@ -194,8 +230,12 @@ function showIcbcRates() {
   const surcharge=state.rates.ICBC.find(r=>r.type==='percent');
   const saved=getSelection(state.provider,surcharge.key);
   fuel.value=saved.base || '';
-  const preview=()=>panel.querySelector('#icbcFuelTotal').textContent=
-    fuel.validity.valid ? '25% fuel surcharge · '+formatCurrency(icbcFuelCharge(Number(fuel.value))) : 'Invalid amount · No fuel charge applied.';
+  const fuelTitle=panel.querySelector('#fuelOptions summary');
+  const preview=()=>{
+    fuelTitle.textContent='Fuel surcharge'+(fuel.validity.valid && Number(fuel.value)>0?' · '+formatCurrency(icbcFuelCharge(Number(fuel.value))):'');
+    panel.querySelector('#icbcFuelTotal').textContent=
+      fuel.validity.valid ? '25% fuel surcharge · '+formatCurrency(icbcFuelCharge(Number(fuel.value))) : 'Invalid amount · No fuel charge applied.';
+  };
   preview();
   fuel.oninput=()=>{
     const base=Number(fuel.value);
@@ -342,9 +382,15 @@ function renderRateTable() {
   container.innerHTML = '';
 
   const groups=document.querySelector('#rateGroups');
-  const rates=currentSchedule()==='RCMP' ? invoiceRates('RCMP',state.selection.RCMP) : state.rates[currentSchedule()] || [];
+  const rates=serviceRates(state.provider,state.selection[state.provider]);
+  const available=new Set(rates.map(rateGroup));
+  const categories=['All',...['Tow & service','Distance','Time','Storage','Extras'].filter(group=>available.has(group))];
+  if (!categories.includes(state.rateGroup)) state.rateGroup='All';
+  document.querySelector('#serviceHeading').hidden=!rates.length;
+  document.querySelector('#jumpRates').hidden=!rates.length;
+  document.querySelector('#billing .filters').hidden=!rates.length;
   groups.replaceChildren();
-  for (const group of new Set(['All',...rates.map(rateGroup)])) {
+  for (const group of rates.length?categories:[]) {
     const button=createElement('button',{className:'secondary',textContent:group});
     button.setAttribute('aria-pressed',String(group===(state.rateGroup || 'All')));
     button.onclick=()=>{
@@ -357,8 +403,11 @@ function renderRateTable() {
     };
     groups.append(button);
   }
-  const query = (state.rateFilter || '').toLowerCase();
+  const query = (state.rateFilter || '').trim().toLowerCase().replace(/[- ]/g,'');
   const showSelectedOnly = Boolean(state.showSelectedOnly);
+  const reset=document.querySelector('#resetFilters');
+  reset.hidden=!query && !showSelectedOnly && state.rateGroup==='All';
+  reset.onclick=()=>groups.querySelector('button')?.click();
   const statsEl = document.querySelector('#rateMeta');
 
   const header = createElement('div', { className: 'rate-row' });
@@ -374,16 +423,11 @@ function renderRateTable() {
   let selectedCount = 0;
 
   rates.forEach((rate) => {
-    if (currentSchedule()==='ICBC' && rate.type==='percent') return;
-    if (currentSchedule()==='ICBC' && rate.type==='per_hour') {
-      const category=icbcTimeCategory(state.selection[state.provider]);
-      if (category && !rate.label.startsWith('Cat '+category+' · ') && !getSelection(state.provider,rate.key).include) return;
-    }
     const row = createElement('div', { className: 'rate-row' });
     const title = createElement('div', { textContent: rate.label });
 
     const selection = getSelection(state.provider, rate.key);
-    const matchesQuery = !query || rate.label.toLowerCase().includes(query);
+    const matchesQuery = !query || rate.label.toLowerCase().replace(/[- ]/g,'').includes(query);
     const matchesSelected = !showSelectedOnly || selection.include;
     if (!matchesQuery || !matchesSelected) return;
     if (!query && !showSelectedOnly && state.rateGroup && state.rateGroup!=='All' && rateGroup(rate)!==state.rateGroup) return;
@@ -611,8 +655,12 @@ function renderSummary() {
   renderShift();
   const { total, lines } = calculateTotal();
   showDraftReview(getInvoiceJob(),lines,total);
-  const icbcTotal=document.querySelector('#icbcTotal');
-  if (icbcTotal && currentSchedule()==='ICBC') icbcTotal.textContent='Draft · '+formatCurrency(total);
+  const classLink=document.querySelector('#invoiceClass');
+  if (classLink) {
+    const label=rateClassLabel(getInvoiceJob());
+    classLink.hidden=!label;
+    classLink.textContent=label+' →';
+  }
   const draftTotal = document.querySelector("#draftTotal");
   if (draftTotal) {
     draftTotal.textContent = ratesPending(getInvoiceJob()) ? 'On hold' : formatCurrency(total);
@@ -1208,7 +1256,19 @@ function wireControls() {
     window.addEventListener('hashchange',()=>showCallScreen(true));
     showCallScreen(true);
   }
-  if (steps) wireDraftBilling();
+  if (steps) {
+    wireDraftBilling();
+    const jump=(target)=>{
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:'start'});
+    };
+    document.querySelector('#jumpRates').onclick=()=>jump(document.querySelector('#serviceHeading'));
+    document.querySelector('#jumpManual').onclick=()=>{
+      const manual=document.querySelector('#manualCharges');
+      manual.open=true;
+      jump(manual.querySelector('summary'));
+    };
+  }
   const resetRatesBtn = document.querySelector('#resetRates');
   if (resetRatesBtn) {
     resetRatesBtn.addEventListener('click', () => {
@@ -1225,13 +1285,16 @@ function wireControls() {
   const clearSelectionBtn = document.querySelector('#clearSelection');
   if (clearSelectionBtn) {
     clearSelectionBtn.addEventListener('click', () => {
-      if (!confirm('Clear draft charges for ' + state.invoiceJobId + '? Saved invoices stay unchanged.')) return;
-      state.selection[state.provider] = {};
+      if (!confirm('Clear charges for ' + state.invoiceJobId + ' and switch to manual billing? Vehicle class and saved invoices stay unchanged.')) return;
+      const draft=state.selection[state.provider] || {};
+      const retained={};
+      if (draft.accident?.enabled) retained.accident=draft.accident;
+      if (draft.rcmpClass) retained.rcmpClass=draft.rcmpClass;
+      if (currentSchedule()==='ICBC') retained.timeClass={category:icbcTimeCategory(draft)};
+      state.selection[state.provider]=retained;
       const job=getInvoiceJob();
-      if (job) job.billingMode="manual";
-      persistState();
-      renderRateTable();
-      renderSummary();
+      if (job) job.billingMode='manual';
+      resetRateView(job);
     });
   }
 

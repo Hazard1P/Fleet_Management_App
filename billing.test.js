@@ -1304,3 +1304,18 @@ test('saved statement keeps actual elapsed time and billed half hours after cloc
     ['Standby · Cat II','00:45:00','0.5 hr','$43.39'],['Clean-up · Cat II','00:30:00','0.5 hr','$43.39']]);
   assert.equal(run('job.revenue.total'),86.78);
 });
+
+test('charge groups follow the selected schedule and keep conflicting manual items reachable',()=>{
+  const run=app();
+  run(`const draft={accident:{enabled:true},timeClass:{category:'II'}};
+    const job={provider:'RCMP',draft:{RCMP:draft}};
+    const rates=()=>serviceRates(job.provider,draft);
+    const hourly=()=>rates().filter(r=>r.type==='per_hour');`);
+  assert.equal(run('rateClassLabel(job)'),'Accident · ICBC · CAT II');
+  assert.equal(run('hourly().length'),4);
+  assert.ok(run("hourly().every(r=>r.label.startsWith('Cat II · ') && rateGroup(r)==='Time')"));
+  assert.ok(run("rates().some(r=>rateGroup(r)==='Storage')"));
+  assert.ok(run("draft['Cat I · Standby']={include:true,qty:1};hourly().some(r=>r.label==='Cat I · Standby')"));
+  assert.equal(run("delete draft.accident;draft.rcmpClass={band:0};rateClassLabel(job)"),'Impound · GVW ≤3,000 kg');
+  assert.ok(run("rates().every(r=>r.band===0) && rates().some(r=>r.service==='Hook up' && rateGroup(r)==='Tow & service')"));
+});

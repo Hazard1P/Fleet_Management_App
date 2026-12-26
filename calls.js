@@ -271,7 +271,8 @@ function sceneDraft(job) {
     };
     box.append(button);
   }
-  box.append(createElement('a',{href:'#billing',textContent:'Review all rates and extras →'}));
+  const category=rateClassLabel(job);
+  box.append(createElement('a',{href:'#billing',textContent:category?category+' →':'Review all rates and extras →'}));
   return box;
 }
 

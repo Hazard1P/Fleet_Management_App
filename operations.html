@@ -97,6 +97,10 @@
     <section id="billing" class="card configure-card" hidden>
       <h2 id="rateTitle">Charges</h2>
       <a class="draft-strip" href="#invoice"><span><small id="draftCount"></small><strong id="chargeTotal"></strong></span>Review invoice →</a>
+      <div id="chargeLinks" role="group" aria-label="Jump to charges">
+        <button type="button" class="secondary" id="jumpRates">Service rates ↓</button>
+        <button type="button" class="secondary" id="jumpManual">Manual charge ↓</button>
+      </div>
       <label id="rcmpBilling" hidden>RCMP billing
         <select id="rcmpSchedule">
           <option value="impound">Impound · RoadSafetyBC</option>
@@ -111,21 +115,28 @@
       </section>
       <section id="icbcRates" class="billing-guide" hidden>
         <strong>ICBC · August 2024</strong>
-        <p>Day 7 am–6 pm · Night 6 pm–7 am</p>
-        <label>Vehicle category and rate period<select id="icbcBand"><option value="">Choose a rate</option></select></label>
-        <label>Hourly services · CAT
+        <label>Vehicle category
           <select id="icbcTimeClass">
-            <option value="">Choose CAT if no tow</option>
-            <option value="I">CAT I</option><option value="II">CAT II</option><option value="III">CAT III</option><option value="IV">CAT IV</option>
+            <option value="">Choose CAT</option>
+            <option value="I">CAT I · 1–2,999 kg</option>
+            <option value="II">CAT II · 3,000–6,300 kg</option>
+            <option value="III">CAT III · Hourly only</option>
+            <option value="IV">CAT IV · Hourly only</option>
           </select>
         </label>
-        <label>Approved tow distance<select id="icbcDistance"><option value="">Choose 6–46 km</option></select></label>
-        <button type="button" class="secondary" id="icbcPrice" hidden></button>
+        <small id="categoryHint"></small>
+        <div id="towOptions" hidden>
+          <label>Tow period<select id="icbcBand"></select></label>
+          <label>Approved distance<select id="icbcDistance"><option value="">6–46 km</option></select></label>
+          <button type="button" class="secondary" id="icbcPrice" hidden></button>
+        </div>
+        <details id="fuelOptions">
+          <summary>Fuel surcharge</summary>
         <label>Fuel surcharge · eligible amount in CAD
           <input type="number" id="icbcFuel" min="0" step="0.01" inputmode="decimal" placeholder="Leave blank if ineligible">
         </label>
         <small id="icbcFuelTotal"></small>
-        <strong id="icbcTotal"></strong>
+        </details>
       </section>
       <section id="autoBilling" class="billing-guide">
         <label>Draft billing
@@ -148,6 +159,14 @@
       <div id="chargeWarnings"></div>
       <details class="timer-options"><summary>Use recorded time</summary><div id="timeCharges"></div></details>
       <p class="muted" id="guidance"></p>
+      <h3 id="serviceHeading" tabindex="-1">Service rates</h3>
+      <div id="rateGroups" aria-label="Charge categories"></div>
+      <div class="filters">
+        <input id="rateSearch" type="search" placeholder="Find a charge" aria-label="Find a charge">
+        <label><input id="filterSelected" type="checkbox"> Selected only</label>
+        <button id="resetFilters" class="secondary" hidden>Show all</button>
+      </div>
+      <div class="rate-table" id="rateTable"></div>
       <details id="manualCharges">
         <summary>Manual charges</summary>
         <form class="billing-guide">
@@ -158,17 +177,12 @@
         </form>
         <div class="manual-list"></div>
       </details>
-      <div id="rateGroups" aria-label="Charge categories"></div>
-      <div class="filters">
-        <input id="rateSearch" type="search" placeholder="Find a charge" aria-label="Find a charge">
-        <label><input id="filterSelected" type="checkbox"> Selected only</label>
-        <button id="clearSelection" class="secondary">Clear draft</button>
-      </div>
-      <div class="rate-table" id="rateTable"></div>
       <a class="next-step" href="#invoice">Review invoice →</a>
+      <button id="clearSelection" class="secondary">Clear draft</button>
     </section>
     <section class="card" id="invoice" hidden>
       <h2 id="invoiceTitle">Invoice</h2>
+      <a id="invoiceClass" href="#billing" hidden></a>
       <section id="invoiceAssociation" class="billing-guide" hidden>
         <strong>Imported call · Invoice association</strong>
         <p role="status"></p>

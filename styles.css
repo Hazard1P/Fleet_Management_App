@@ -1278,3 +1278,19 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 .statement-body div { padding-top:8px; border-top:1px solid #294156; }
 .statement-body small { display:block; color:#b8d6e7; line-height:1.5; }
 .statement-body strong:last-child { color:#ffcb73; }
+
+#towOptions { display:grid; gap:10px; min-width:0; }
+#towOptions label,#icbcRates select { min-width:0; }
+#categoryHint,#rcmpHint { color:#9beed4; font-variant-numeric:tabular-nums; }
+#invoiceClass { display:flex; align-items:center; min-height:44px; color:var(--accent); text-decoration:none; }
+#serviceHeading { margin:6px 0 0; font-size:17px; }
+#billing #clearSelection { justify-self:center; font-size:14px; color:#ffbbb5; border:none; min-height:44px; }
+#billing #rateGroups:empty { display:none; }
+@media (min-width:640px) {
+  #towOptions { grid-template-columns:1fr 1fr; }
+  #icbcPrice { grid-column:1/-1; }
+}
+#chargeLinks { display:flex; gap:8px; }
+#chargeLinks button { flex:1; min-height:44px; padding:6px; font-size:14px; margin:0; }
+#billing:is(.manual-only,.rates-pending) #chargeLinks { display:none; }
+#serviceHeading,#manualCharges summary { scroll-margin-top:90px; }
