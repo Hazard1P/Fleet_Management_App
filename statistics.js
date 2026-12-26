@@ -7,6 +7,7 @@ function statisticsDate(time) {
 function reportBounds(range,today,from,to) {
   if (range==='all') return ['', '9999-12-31'];
   if (range==='custom') return from && to && from<=to ? [from,to] : null;
+  if (range==='year') return [today.slice(0,4)+'-01-01',today];
   if (range==='month') return [today.slice(0,8)+'01',today];
   if (range==='week') return [shiftDay(today,-((new Date(today+'T12:00Z').getUTCDay()+6)%7)),today];
   return [today,today];
@@ -75,6 +76,7 @@ function renderStatistics() {
   for (const button of document.querySelectorAll('[data-range]')) button.setAttribute('aria-pressed',String(reportRange===button.dataset.range));
   statEl('customRange').hidden=reportRange!=='custom';
   statEl('report').hidden=!bounds;
+  if (typeof renderProfileRange==='function') renderProfileRange(bounds);
   if (!bounds) {
     statEl('period').textContent='Select a start date on or before the end date.';
     return;

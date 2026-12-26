@@ -39,3 +39,42 @@
 .tax-records summary,.tax-records a {color:#80dcff;cursor:pointer;}
 .tax-records [data-tax-status]:empty {display:none;}
 @media(max-width:480px){.tax-period,.tax-actions{grid-template-columns:minmax(0,1fr);}}
+/* Profile uses the same Fleet navigation, cards and report palette. */
+.profile-hero,.profile-section,.profile-period {background:#101f31;border:1px solid #294259;border-radius:20px;padding:clamp(14px,3vw,22px);margin:0 0 16px;min-width:0;overflow-wrap:anywhere;}
+.profile-hero {background:linear-gradient(140deg,#13384b,#101f31);border-color:#35576f;}
+.profile-identity {display:flex;align-items:center;gap:14px;min-width:0;}
+.profile-avatar {flex:none;display:grid;place-items:center;width:58px;height:58px;border:1px solid #47758b;border-radius:18px;background:#173d51;color:#80dcff;}
+.profile-avatar svg {width:36px;height:36px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;}
+.profile-kicker {font-size:11px;font-weight:800;letter-spacing:.1em;color:#80dcff;margin:0 0 5px;}
+.profile-identity h2 {font-size:clamp(18px,4vw,26px);margin:0;}
+.profile-identity [data-profile-email] {font-size:14px;color:#c7daea;margin:5px 0 0;overflow-wrap:anywhere;}
+.profile-jumps {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:16px;}
+.profile-jumps a {display:grid;place-items:center;padding:8px;min-height:44px;border:1px solid #375b73;border-radius:10px;background:#16364e;color:#e8f6ff;font-weight:700;text-decoration:none;text-align:center;font-size:14px;}
+.profile-section-head {display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;flex-wrap:wrap;}
+.profile-section-head h2,.profile-period h2 {font-size:18px;margin:0;}
+.profile-section-head a {color:#80dcff;font-size:13px;text-decoration:none;font-weight:700;padding:6px 0;}
+.profile-period h2 {margin:0 0 12px;}
+.profile-period #period {margin:12px 0 0;}
+.profile :is(#profilePeriod,#profileShifts,#profileRoster,#profileStatistics,#taxRecords,#profileClock) {scroll-margin-top:76px;}
+.profile-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
+.profile-metric {display:flex;flex-direction:column;justify-content:space-between;min-width:0;gap:7px;padding:12px;background:#081621;border:1px solid #294259;border-radius:12px;}
+.profile-metric small {font-size:13px;color:#b5cbdd;}
+.profile-metric strong {font-size:18px;color:#ffcb73;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.profile-section p,.profile-note {font-size:14px;line-height:1.45;color:#b5cbdd;}
+.profile [data-profile-duty],.profile [data-profile-next] {color:#82edc7;font-weight:650;}
+.profile .profile-warning {color:#ffd18b;}
+.profile-history {display:grid;gap:8px;}
+.profile-history p {margin:4px 0;}
+.profile-history small {color:#b5cbdd;line-height:1.4;}
+.profile-shift-row button,.profile-section > button {min-height:44px;background:#16364e;color:#e8f6ff;border:1px solid #375b73;}
+.profile-section > button {margin-top:10px;}
+.profile-clock > summary {color:#80dcff;font-weight:750;min-height:44px;padding:10px 0;cursor:pointer;}
+.profile-clock #timeclock {margin:8px 0 0;}
+.profile #report {margin-bottom:16px;}
+.profile .fleet-nav a {min-width:0;}
+@media(max-width:680px){.profile-metrics,.profile-jumps{grid-template-columns:repeat(2,minmax(0,1fr));}.profile-avatar{width:46px;height:46px;border-radius:13px;}.profile-avatar svg{width:27px;height:27px;}}
+
+.profile-daily .profile-revenue {color:#ffcb73; font-variant-numeric:tabular-nums;}
+.profile-daily [data-profile-daily-more] {min-height:44px;background:#16364e;color:#e8f6ff;border:1px solid #375b73;margin-top:10px;}
+.profile-daily .profile-section-head h2 {margin:0;}
+.profile-daily [data-profile-daily-total] {color:#82edc7;font-weight:700;}

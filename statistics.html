@@ -6,28 +6,35 @@
   <link rel="manifest" href="/app.webmanifest">
   <meta name="theme-color" content="#081321">
   <script defer src="/install.js"></script>
-  <title>Operator statistics · Towing</title>
+  <title>My profile · Tonks Fleet</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="statistics.css">
 </head>
-<body class="statistics">
+<body class="statistics profile">
   <header class="fleet-head">
     <a class="brand" href="index.html">
       <img src="/icon-192.png" width="48" height="48" alt="">
-      <div><strong>TONKS <em>TOWING</em></strong><h1>Operator statistics</h1></div>
+      <div><strong>TONKS <em>TOWING</em></strong><h1>My profile</h1></div>
     </a>
     <nav class="fleet-nav" aria-label="Fleet workspace">
       <a href="index.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10l9-7 9 7v11h-6v-7H9v7H3Z"/></svg>Home</a>
       <a href="operations.html#call"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6h13v11H2zM15 9h4l3 4v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg>My call</a>
       <a href="office.html#calls"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l4 2"/></svg>History</a>
       <a href="office.html#mail"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/></svg>Messages</a>
+      <a href="profile.html" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-3a8 8 0 0 1 16 0v3Z"/></svg>Profile</a>
     </nav>
   </header>
   <main hidden>
+    <section class="profile-hero" id="profileOverview">
+      <div class="profile-identity"><span class="profile-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-3a8 8 0 0 1 16 0v3Z"/></svg></span><div><p class="profile-kicker">PRIVATE OPERATOR WORKSPACE</p><h2>My shift &amp; statistics</h2><p data-profile-email></p></div></div>
+      <nav class="profile-jumps" aria-label="Profile sections"><a href="#profileShifts">Shifts</a><a href="#profileRoster">Schedule</a><a href="#profileStatistics">Statistics</a><a href="#taxRecords">Tax CSVs</a></nav>
+    </section>
+    <section id="profilePeriod" class="profile-period"><h2>Reporting period</h2>
     <div id="ranges" aria-label="Reporting period">
       <button data-range="today">Today</button>
       <button data-range="week">This week</button>
       <button data-range="month">This month</button>
+      <button data-range="year">This year</button>
       <button data-range="all">All time</button>
       <button data-range="custom">Custom</button>
     </div>
@@ -36,14 +43,20 @@
       <label>Through<input type="date" id="toDay"></label>
     </div>
     <p id="period" role="status"></p>
-    <section id="taxRecords" class="tax-records">
-      <h2>Tax records · TurboTax Canada</h2>
-      <p>Prepare your annual records for your accountant or tax software. Daily revenue is grouped by recorded service completion date, falling back to work start or dispatch receipt if needed. Fleet call charges are company invoice records, not your personal compensation.</p>
-      <div class="tax-period"><label>From<input type="date" data-tax-from></label><label>Through<input type="date" data-tax-to></label></div>
-      <div class="tax-actions"><button type="button" data-tax-export="daily">Download daily revenue CSV</button><button type="button" class="secondary" data-tax-export="calls">Download detailed call reconciliation CSV</button><button type="button" class="secondary" data-tax-export="shifts">Download shift/pay log CSV</button><button type="button" class="secondary" data-tax-export="expenses">Download blank expense template CSV</button></div>
-      <p role="status" data-tax-status></p>
-      <details><summary>How to use the files</summary><p>For employees, use your T4 and pay statements. If self-employed, reconcile your own business income and expenses before entering Form T2125. Confirm GST/HST separately. The daily, detailed call and shift files are supporting records, not direct TurboTax import files. Paid and outstanding invoice amounts are separated; conflicting records, drafts and prior invoice evidence are excluded from daily billed revenue. TurboTax Canada describes expense spreadsheet upload; its exact accepted CSV format was not publicly verified. Fill the blank expense template from your actual receipts and review categories before uploading.</p><p>Call and shift distance can overlap. Do not add them together or treat distance as an expense; keep the complete vehicle log and expense receipts. For cross-period records, allocate amounts once.</p><p><a href="https://turbotax.intuit.ca/tips/turbotax-for-current-tax-year-is-now-available" target="_blank" rel="noopener noreferrer">TurboTax expense spreadsheet guidance</a> · <a href="https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/sole-proprietorships-partnerships/business-records.html" target="_blank" rel="noopener noreferrer">CRA business records</a></p></details>
     </section>
+    <section class="profile-section" id="profileShifts">
+      <div class="profile-section-head"><h2>My shift history</h2><a href="operations.html#shift-clock">Shift clock →</a></div>
+      <p data-profile-duty role="status">Loading your shift records…</p><div class="profile-metrics" data-profile-metrics></div>
+      <p class="profile-note">Closed shifts are grouped by their Vancouver start date. Clocked hours are not payroll; shift odometers are separate from call distance.</p>
+      <div data-profile-history class="profile-history"></div><button class="secondary" type="button" data-profile-more hidden>Show 20 more shifts</button>
+    </section>
+    <details id="profileClock" class="profile-section profile-clock"><summary>Shift clock &amp; accounting reports</summary><section id="timeclock" hidden></section></details>
+    <section class="profile-section" id="profileRoster">
+      <div class="profile-section-head"><h2>My scheduled shifts</h2><a href="index.html#schedule">Edit schedule →</a></div>
+      <p data-profile-roster-status role="status">Loading your schedule…</p><p data-profile-next></p>
+      <div class="profile-history" data-profile-roster></div><button class="secondary" type="button" data-profile-roster-more hidden>Show 20 more scheduled days</button><button class="secondary" type="button" data-profile-refresh hidden>Retry schedule</button>
+    </section>
+    <div id="profileStatistics" class="profile-section-head"><h2>Operator statistics</h2><a href="#profilePeriod">Change dates ↑</a></div>
     <div id="report">
       <section class="money">
         <h2>Invoiced revenue · CAD</h2>
@@ -57,6 +70,10 @@
       <section><h2>Time &amp; distance</h2><div id="workStats"></div>
         <small>Completed calls with recorded times or odometer readings. Scene time includes standby and recovery.</small>
       </section>
+      <section class="records profile-daily"><div class="profile-section-head"><h2>Daily billed revenue</h2><a href="#taxRecords">Daily CSV →</a></div>
+        <p data-profile-daily-total></p><div data-profile-daily class="profile-history"></div><button type="button" class="secondary" data-profile-daily-more hidden>Show 20 more days</button>
+        <small>Service-date grouping follows the daily CSV. Other statistics above use dispatch received dates; pending or duplicate amounts are not added to daily billed revenue.</small>
+      </section>
       <section class="records"><h2>Call breakdown</h2>
         <select id="recordFilter" aria-label="Filter call breakdown">
           <option value="">All calls</option><option>Paid</option><option>Invoiced</option><option>Draft</option>
@@ -65,6 +82,14 @@
         <div id="recordRows"></div><button id="moreRecords" hidden>Show more</button>
       </section>
     </div>
+    <section id="taxRecords" class="tax-records">
+      <h2>Tax records · TurboTax Canada</h2>
+      <p>Prepare your annual records for your accountant or tax software. Daily revenue is grouped by recorded service completion date, falling back to work start or dispatch receipt if needed. Fleet call charges are company invoice records, not your personal compensation.</p>
+      <div class="tax-period"><label>From<input type="date" data-tax-from></label><label>Through<input type="date" data-tax-to></label></div>
+      <div class="tax-actions"><button type="button" data-tax-export="daily">Download daily revenue CSV</button><button type="button" class="secondary" data-tax-export="calls">Download detailed call reconciliation CSV</button><button type="button" class="secondary" data-tax-export="shifts">Download shift/pay log CSV</button><button type="button" class="secondary" data-tax-export="expenses">Download blank expense template CSV</button></div>
+      <p role="status" data-tax-status></p>
+      <details><summary>How to use the files</summary><p>For employees, use your T4 and pay statements. If self-employed, reconcile your own business income and expenses before entering Form T2125. Confirm GST/HST separately. The daily, detailed call and shift files are supporting records, not direct TurboTax import files. Paid and outstanding invoice amounts are separated; conflicting records, drafts and prior invoice evidence are excluded from daily billed revenue. TurboTax Canada describes expense spreadsheet upload; its exact accepted CSV format was not publicly verified. Fill the blank expense template from your actual receipts and review categories before uploading.</p><p>Call and shift distance can overlap. Do not add them together or treat distance as an expense; keep the complete vehicle log and expense receipts. For cross-period records, allocate amounts once.</p><p><a href="https://turbotax.intuit.ca/tips/turbotax-for-current-tax-year-is-now-available" target="_blank" rel="noopener noreferrer">TurboTax expense spreadsheet guidance</a> · <a href="https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/sole-proprietorships-partnerships/business-records.html" target="_blank" rel="noopener noreferrer">CRA business records</a></p></details>
+    </section>
   </main>
   <script src="rates.js"></script>
   <script src="calls.js"></script>
@@ -74,8 +99,10 @@
   <script src="gmail.js"></script>
   <script src="history.js"></script>
   <script src="schedule.js"></script>
+  <script src="timeclock.js"></script>
   <script src="statistics.js"></script>
   <script src="tax-export.js"></script>
+  <script src="profile.js"></script>
   <script src="help-privacy.js"></script>
   <script src="operator-guide.js"></script>
   <script src="dispatch-sound.js"></script>

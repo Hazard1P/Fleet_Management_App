@@ -288,7 +288,7 @@ function wireTimeclock() {
         <button type="button" class="secondary import-more" data-accounting-more hidden>Show 20 more</button>
         <small>Copy, CSV and email always include the whole selected period, regardless of filters.</small>
       </section>
-      <a class="accounting-shortcut" href="statistics.html#taxRecords"><span>Annual tax records &amp; TurboTax CSV</span><span aria-hidden="true">→</span></a>
+      <a class="accounting-shortcut" href="profile.html#taxRecords"><span>Annual tax records &amp; TurboTax CSV</span><span aria-hidden="true">→</span></a>
       <details class="accounting-info"><summary>How this report works</summary><p>Calls use the first work event or original received time, including overnight shifts. Imported-only calls are flagged. Current invoice records are shown, not a frozen clock-out snapshot. Review amounts against receipts; financial review rows are excluded from totals.</p></details>
       </div>
       <dialog data-accounting-mail class="finish-call accounting-mail" aria-labelledby="accountingMailTitle">
@@ -572,6 +572,7 @@ function wireTimeclock() {
       if (account.user?.owner!==owner || account.lock || account.blocked) return;
       if (edit || (clock && clock.version!==result.version)) form.reset();
       clock=result;clockVerified=true;
+      if (typeof renderProfileClock==='function') renderProfileClock(result,owner);
       const active=clock.active;
       truck.disabled=truck.parentElement.hidden=!!active;
       reading.required=!!active && active.opening!=null;
@@ -594,6 +595,7 @@ function wireTimeclock() {
       draw();
     } catch(error) {
       clockVerified=false;copy.disabled=csv.disabled=email.disabled=true;
+      if (typeof renderProfileClock==='function') renderProfileClock(null,owner);
       output.textContent=error.status===409?'Shift changed on another device. Reload before continuing.':
         error.reason==='READING'?'Check the closing odometer against the opening reading.':'Unable to verify shift. Reload and check before retrying.';
       retry.hidden=false;

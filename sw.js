@@ -6,7 +6,7 @@ self.addEventListener('install',event=>{
 self.addEventListener('fetch',event=>{
   const url = new URL(event.request.url);
   if (event.request.mode !== 'navigate' || url.origin !== self.location.origin ||
-      !['/','/index.html','/operations.html','/office.html'].includes(url.pathname)) return;
+      !['/','/index.html','/operations.html','/office.html','/profile.html','/statistics.html'].includes(url.pathname)) return;
   event.respondWith(fetch(event.request).catch(()=>caches.match('/offline.html',{cacheName})));
 });
 

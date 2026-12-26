@@ -638,15 +638,17 @@ input[type="number"], input[type="text"], select {
   min-height:112px;
 }
 .brand h1 { font-size:26px; letter-spacing:-.04em; margin-top:3px; }
-.fleet-nav { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:10px; }
+.fleet-nav { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin-top:10px; }
 .fleet-nav a {
-  display:flex; align-items:center; justify-content:center; gap:10px; background:#101f31;
+  min-width:0;overflow-wrap:anywhere;display:flex; align-items:center; justify-content:center; gap:10px; background:#101f31;
   padding:10px 4px; color:#f3f8ff; font-weight:650; text-decoration:none; border-radius:14px;
   border:1px solid #25394f;
 }
 .fleet-nav svg { width:34px; height:34px; stroke:#63d4ff; stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round; fill:none; padding:7px; border-radius:12px; background:#15384e; }
 .fleet-nav a:nth-child(3) svg { stroke:#ffca74; background:#403426; }
-.fleet-nav a:last-child svg { stroke:#70e8c6; background:#16383b; }
+.fleet-nav a:nth-child(4) svg { stroke:#70e8c6; background:#16383b; }
+.fleet-nav a:last-child svg { stroke:#80dcff; background:#193951; }
+.fleet-nav a[aria-current="page"] { background:#19354b; border-color:#4684a5; }
 .fleet-nav a:hover,.operations .fleet-nav a[href="#call"],.office:has(#calls:target) .fleet-nav a[href="#calls"],.office:not(:has(#calls:target)) .fleet-nav a[href="#mail"] { background:#19354b; border-color:#4684a5; }
 :is(.operations,.office) :is(button,input,textarea,select) { font-family:inherit; }
 :is(.operations,.office) button { font-size:.92rem; }
