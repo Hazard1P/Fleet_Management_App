@@ -636,6 +636,15 @@ function wireOperatorTools() {
     refreshChat();
     body.scrollTop=pending || !status.hidden ? body.scrollHeight : chat.lastElementChild?.lastElementChild.offsetTop-12 || 0;
   };
+  const invoiceReview=document.querySelector('#reviewWithGemini');
+  if (invoiceReview) {
+    invoiceReview.hidden=false;
+    invoiceReview.onclick=()=>{
+      launch.click();
+      if (!review.hidden) review.open=true;
+      body.scrollTop=0;
+    };
+  }
   find('#closeHelp').onclick=()=>dialog.close();
   window.addEventListener('pagehide',()=>account.clearHelp());
   account.clearHelp=()=>{
@@ -675,7 +684,9 @@ function wireOperatorTools() {
     if (!question || pending) return;
     const forceAI=question===escalation;
     escalation='';
-    if (!forceAI && /^(what('s| is) next|what (do|should) i do next|review (my |this |current )?call|what('s| is) missing( on (my|this) call)?)\??$/i.test(question)) {
+    const invoiceQuestion=/\b(invoice|billing|charges?|stand[ -]?by)\b/i.test(question) &&
+      /\b(review|check|audit|missing|missed|verify|compare)\b/i.test(question);
+    if (invoiceQuestion || !forceAI && /^(what('s| is) next|what (do|should) i do next|review (my |this |current )?call|what('s| is) missing( on (my|this) call)?)\??$/i.test(question)) {
       refreshReview();
       if (!review.hidden) {
         field.value='';

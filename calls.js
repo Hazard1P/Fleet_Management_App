@@ -454,8 +454,17 @@ function drawClock() {
     panel.append(path);
   }
   const choices=towing || completedCall(job) ? [] : ended ? ['On scene'] :
-    scene ? phases.slice(1) : job.status==='En route' ? ['On scene'] : ['En route'];
+    scene ? phases.slice(1).filter(p=>p!=='Standby' && !(p==='On scene' && active==='Standby')) : job.status==='En route' ? ['On scene'] : ['En route'];
   const names={'En route':'Start · En route','On scene':ended?'Resume service':scene?'Servicing':'On location · Start service',Stop:'End service'};
+  function changeTimer(phase) {
+    recordPhase(job,phase);
+    refreshAutoCharges(job);
+    renderRateTable();
+    renderSummary();
+    persistState();
+    renderInvoice();
+    renderJobSelect();
+  }
   for (const phase of choices) {
     const button=createElement('button',{textContent:names[phase] || phase,disabled:active===phase});
     button.onclick=()=>{
@@ -463,13 +472,7 @@ function drawClock() {
         progressAfterAction(job,phase);
         return showCallScreen(true);
       }
-      recordPhase(job,phase);
-      refreshAutoCharges(job);
-      renderRateTable();
-      renderSummary();
-      persistState();
-      renderInvoice();
-      renderJobSelect();
+      changeTimer(phase);
     };
     buttons.append(button);
   }
@@ -535,6 +538,20 @@ function drawClock() {
   }
   if (towing) action('Delivered','Delivered');
   panel.append(status,summary);
+  if (scene && !ended && callGroup(job)==='Active') {
+    const running=active==='Standby';
+    const control=createElement('div',{className:'standby-control'});
+    const toggle=createElement('button',{type:'button',className:'secondary',
+      textContent:running?'End standby · Resume service':active==='Recovery'?'End recovery · Start standby':'Start standby'});
+    toggle.setAttribute('aria-describedby','standbyEstimate');
+    toggle.onclick=()=>{
+      if (getInvoiceJob()!==job || job.events?.at(-1)?.phase!==active || job.status!=='On scene' ||
+          callGroup(job)!=='Active' || (job.dispatchChange && !job.dispatchChange.decision)) return;
+      changeTimer(running?'On scene':'Standby');
+    };
+    control.append(toggle,createElement('small',{id:'standbyEstimate'}));
+    panel.append(control);
+  }
   if (!completedCall(job)) panel.append(buttons);
   if (callGroup(job)==='Active') {
     const release=createElement('button',{type:'button',className:'secondary',textContent:'Undispatched · Release call'});
@@ -596,7 +613,9 @@ function tick() {
   const ticks = document.querySelector('#ticks');
   if (!ticks) return;
   const job = getInvoiceJob();
-  const t = measure(job, now);
+  const t = measure(job, Math.floor(now/1000)*1000);
+  const standby=document.querySelector('#standbyEstimate');
+  if (standby) standby.textContent=standbyEstimate(job,t);
   const live=document.querySelector('#liveEstimate');
   if (live) live.textContent=liveEstimate(job,t);
   const rows = callRows(job, now, t);
@@ -627,6 +646,36 @@ function tick() {
   }
 }
 
+function standbyEstimate(job,t) {
+  const draft=job.draft?.[job.provider] || {};
+  const schedule=billingProvider(job.provider,draft);
+  const prefix='Standby '+elapsed(t.standby)+' · ';
+  const rates=invoiceRates(job.provider,draft).filter(r=>/\bstandby\b/i.test(r.label));
+  const selected=rates.filter(r=>draft[r.key]?.include);
+  if (selected.length>1) return prefix+'Check multiple standby charges.';
+  let rate=selected[0] || (rates.length===1 ? rates[0] : null);
+  if (!rate && schedule==='AXA' && billingMode(job)==='standard')
+    rate=rates.find(r=>r.timer==='standby');
+  if (schedule==='RCMP' && !rate) return prefix+'Choose GVW or motorcycle in Charges.';
+  if (!rate) return prefix+(rates.length ?
+    'Choose the standby class in Charges.' : 'Time recorded only. Verify coverage.');
+  if (schedule==='Sykes' && !job.winchConfirmed) return prefix+'Confirm winching eligibility in Charges.';
+  const amount=unitPrice(rate,draft[rate.key]);
+  const hourly=rate.type==='per_hour';
+  const raw=rate.timer ? timedQuantity(rate.timer,t) : t.standby/(60*minute);
+  const qty=hourly ? Math.floor(raw*2)/2 : raw;
+  const subtotal=q=>formatCurrency(rateSubtotal(schedule,rate,q,amount));
+  const parts=[hourly ? subtotal(.5)+' / 30 min' : subtotal(1)+' / min',
+    (schedule==='Sykes'?'With winch ':'Estimate ')+subtotal(qty)];
+  if (rate.timer==='pdgStandby' && t.scene<15*minute)
+    parts.push('Included scene time left '+elapsed(15*minute-t.scene));
+  else if (hourly && job.events?.at(-1)?.phase==='Standby')
+    parts.push('Next block in '+elapsed(30*minute-Math.round(raw*60*minute)%(30*minute)));
+  if (billingMode(job)==='manual' || schedule==='ICBC' || (draft[rate.key] && !draft[rate.key].automatic))
+    parts.push('Verify manual charge');
+  return prefix+parts.join(' · ');
+}
+
 function liveEstimate(job,t) {
   const {plan}=billingPlan(job,t);
   const draft={...job.draft?.[job.provider]};
@@ -634,13 +683,14 @@ function liveEstimate(job,t) {
   const {total}=calculateTotal(job.provider,{[job.provider]:{...draft,...plan}});
   const parts=['Estimated draft '+formatCurrency(total)];
   const phase=job.events.at(-1).phase;
+  if (phase==='Standby') return parts[0];
   if (job.provider==='BCAA' && phase==='Recovery') {
     const wait=Math.max(0,30*minute-t.scene)+15*minute-t.eligibleRE%(15*minute);
     parts.push('Next full recovery block in '+elapsed(wait));
-  } else if (job.provider==='PDG' && ['Standby','Recovery'].includes(phase)) {
-    const wait=phase==='Standby'?15*minute-t.scene:20*minute-t.recovery;
+  } else if (job.provider==='PDG' && phase==='Recovery') {
+    const wait=20*minute-t.recovery;
     parts.push(wait>0?'Included time left '+elapsed(wait):phase+' eligible for review');
-  } else if (['Standby','Recovery'].includes(phase)) {
+  } else if (phase==='Recovery') {
     const rate=state.rates[job.provider].find(r=>r.timer && r.type==='per_hour' &&
       (r.timer==='sykesTime' || r.timer.toLowerCase().endsWith(phase.toLowerCase())));
     if (rate) {

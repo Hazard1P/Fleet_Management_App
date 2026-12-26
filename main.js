@@ -1589,15 +1589,21 @@ function billingConflicts(job,lines) {
 function operatorReview(job) {
   const rows=[];
   const running=currentInterval(job);
-  const times=measure(job);
-  const minutes=ms=>Math.floor(ms/60000);
+  const times=measure(job,Math.floor(Date.now()/1000)*1000);
+  const minutes=ms=>Number((ms/60000).toFixed(2));
   rows.push(['call',[
     running ? running.phase+' timer running' : job.status,
     'Standby '+minutes(times.standby)+' min · Recovery '+minutes(times.recovery)+' min',
     job.mailAt>job.received ? 'Check the latest dispatch in Call emails.' : ''
   ].filter(Boolean).join('\n')]);
-  if (job.invoiceSent || ['Paid','Invoiced'].includes(job.invoiceStatus)) {
-    rows.push(['invoice',job.invoiceStatus==='Paid'?'Paid':'Already invoiced · Check before resending']);
+  const locked=job.invoiceSent || ['Paid','Invoiced'].includes(job.invoiceStatus);
+  const saved=job.revenue;
+  const audit=saved ? auditInvoice(job) : null;
+  if (locked) {
+    const summary=[job.invoiceStatus==='Paid'?'Paid':'Already invoiced · Check before resending'];
+    if (saved) summary.push('Saved '+formatCurrency(saved.total),...audit.issues);
+    else summary.push('Saved invoice unavailable. Verify the original.');
+    rows.push(['invoice',summary.join('\n')]);
     return rows;
   }
   if (ratesPending(job)) {
@@ -1608,22 +1614,27 @@ function operatorReview(job) {
   const {lines,total}=calculateTotal(job.provider,draft);
   const {plan,notes}=billingPlan(job,times);
   const checks=billingConflicts(job,lines);
+  if (completedCall(job) && lines.length && (!saved || invoiceChanged(job,lines))) {
+    const draftAudit=auditInvoice({...job,revenue:{lines,total,timeRevision:job.timeRevision}});
+    for (const issue of draftAudit.issues) checks.push(issue.replace('Saved ','Draft '));
+  }
   if (billingProvider(job.provider,draft.RCMP)==='RCMP' && !Number.isInteger(draft.RCMP?.rcmpClass?.band))
     checks.push('Choose a GVW class or motorcycle before checking RCMP rates.');
   for (const rate of invoiceRates(job.provider,draft[job.provider])) {
     const suggested=plan[rate.key], actual=draft[job.provider]?.[rate.key];
     if (suggested && (!actual?.include || Number(actual.qty)!==suggested.qty))
-      checks.push(rate.label+' · Suggested quantity '+suggested.qty+' · '+suggested.reason);
+      checks.push(rate.label+' · Suggested quantity '+Number(suggested.qty.toFixed(4))+' · '+suggested.reason);
   }
   rows.push(['billing',[lines.length ? lines.length+' items · '+formatCurrency(total)+' draft':'No charges selected',
-    ...new Set([...checks,...notes])].join('\n')]);
+    ...new Set([...checks,...notes,...(times.standby?[standbyEstimate(job,times)]:[])])].join('\n')]);
   const invoice=[];
   if (job.shiftSending) invoice.push('Check Gmail Sent before retrying.');
   if (!job.payment?.invoiceNumber?.trim()) invoice.push('Tonks invoice number missing');
   if (!job.revenue) invoice.push('Invoice not saved');
   else if (invoiceChanged(job,lines) || total!==job.revenue.total) invoice.push('Draft differs from saved invoice');
   if (!(job.originalMessageId || job.mailIds?.[0] || job.messageId)) invoice.push('Original email missing');
-  rows.push(['invoice',invoice.join('\n') || 'Saved invoice · Review before sending']);
+  if (audit) invoice.push(...audit.issues,'Saved '+formatCurrency(saved.total));
+  rows.push(['invoice',[...new Set(invoice)].join('\n')]);
   return rows;
 }
 
@@ -1667,7 +1678,8 @@ function workflowHint(step,job,jobs,photos) {
       job.mailAt>job.received?'Check revised instructions in Call emails':
       completedCall(job)?'Check recorded time and charges':
       phase==='En route'?'When parked at pickup, start service':
-      ['Standby','Recovery'].includes(phase)?phase+' running · Return to service when finished':
+      phase==='Standby'?'Standby running · Tap End standby to resume service':
+      phase==='Recovery'?'Recovery running · Return to service when finished':
       phase==='On scene'?'Record standby and recovery separately':
       phase==='Vehicle picked up'?'Verify the drop-off before departure':
       'Confirm vehicle and pickup before starting';

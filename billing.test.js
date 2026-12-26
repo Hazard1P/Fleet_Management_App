@@ -1199,3 +1199,38 @@ test('invoice send checks the source thread and distinguishes other calls, draft
   assert.equal(await run("check([source,message('008',total),message('007','Service completed'),message('007',total,['DRAFT'])])"),false);
   assert.equal(await run("check([source,message('007',total)])"),true);
 });
+
+test('standby preview accumulates separate waits and respects PDG included scene time',()=>{
+  const run=app();
+  run(`const job={provider:'PDG',status:'On scene',draft:{}};
+    recordPhase(job,'On scene',0);
+    recordPhase(job,'Standby',10*minute);
+    recordPhase(job,'On scene',20*minute);
+    recordPhase(job,'Standby',22*minute);`);
+  assert.match(run('standbyEstimate(job,measure(job,25*minute))'),/00:13:00.*\$10\.00/);
+  run("recordPhase(job,'On scene',25*minute); recordPhase(job,'Stop',30*minute); refreshAutoCharges(job)");
+  assert.equal(run('job.draft.PDG.pdgStandby.qty'),8);
+});
+
+test('standby estimates use RCMP printed half rates and require eligibility or class',()=>{
+  const run=app();
+  run(`const job={provider:'RCMP',draft:{RCMP:{rcmpClass:{band:3}}},events:[{phase:'Standby',at:0}]};
+    const preview=()=>standbyEstimate(job,measure(job,31*minute));`);
+  assert.match(run('preview()'),/\$122\.50.*Estimate \$122\.50.*00:29:00/);
+  assert.match(run('job.draft.RCMP.accident={enabled:true}; preview()'),/class/);
+  assert.match(run("job.provider='Sykes'; preview()"),/winching eligibility/);
+  assert.match(run("job.provider='BCAA'; preview()"),/Verify coverage/);
+});
+
+test('invoice assistant checks draft and paid records locally without changing charges',()=>{
+  const run=app();
+  run(`const job={provider:'RCMP',status:'Completed',notes:'Dollies used',draft:{RCMP:{
+    rcmpClass:{band:0},'0-Standby':{include:true,qty:1}}},
+    events:[{phase:'Standby',at:0},{phase:'Stop',at:30*minute}]};
+    const review=()=>JSON.stringify(operatorReview(job));`);
+  assert.match(run('review()'),/Clock allows 0.5 hr · Draft 1 hr/);
+  run("job.invoiceStatus='Paid'; job.revenue=calculateTotal(job.provider,job.draft); const original=JSON.stringify(job)");
+  assert.match(run('review()'),/Dollies mentioned/);
+  assert.match(run('review()'),/Clock allows 0.5 hr · Saved 1 hr/);
+  assert.equal(run('JSON.stringify(job)'),run('original'));
+});

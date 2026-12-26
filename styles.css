@@ -1222,3 +1222,7 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 #bulkInvoices button:disabled { opacity:.45; }
 #bulkInvoices input { width:22px; height:22px; accent-color:#54e2bf; vertical-align:middle; margin-right:8px; }
 #bulkInvoices small { display:block; margin:6px 0; }
+
+.standby-control { display:grid; gap:6px; text-align:center; margin:10px 0; }
+#clock .standby-control button { margin:0; min-height:48px; border:1px solid #55c9da; }
+#standbyEstimate { color:#bdeaf4; line-height:1.5; font-variant-numeric:tabular-nums; }
