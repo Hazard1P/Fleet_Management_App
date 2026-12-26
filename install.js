@@ -1,6 +1,14 @@
 if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('/sw.js').catch(()=>{});
   navigator.serviceWorker.addEventListener('message',event=>{
+    if (event.data?.type==='dispatch-foreground-alert' && event.ports?.[0]) {
+      const port=event.ports[0];let handled=false;
+      try {
+        if (Number.isFinite(event.data.deadline) && Date.now()<=event.data.deadline && typeof account!=='undefined' && account.user)
+          handled=account.dispatchSound?.foregroundPush()===true;
+      } catch {}
+      port.postMessage({handled});port.close();
+    }
     if (event.data?.type==='dispatch-system-alert' && typeof account!=='undefined' && account.user) account.dispatchSound?.systemAlert();
     if (event.data==='refresh-dispatch' && typeof account!=='undefined' && account.user) syncCalls();
   });

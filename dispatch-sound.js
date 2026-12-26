@@ -44,15 +44,41 @@ function playDispatchTone(context) {
   return true;
 }
 
+// The push payload is deliberately generic (no customer/call IDs). Coordinate
+// the two delivery paths locally and consume only one recent batch at a time.
+function dispatchAlertRouter(initial,canPlay,play,now=Date.now()) {
+  const tracker=dispatchSoundTracker(initial,now);
+  let suppressUntil=0,unclaimedAt=0;
+  const signal=()=>{try{return !!play();}catch{return false;}};
+  return {
+    systemAlert(at=Date.now()) {suppressUntil=at+15000;unclaimedAt=0;},
+    foregroundPush(at=Date.now()) {
+      if(!canPlay())return false;
+      // A sync may already have sounded before its push reached this device.
+      // Claim that recent signal once instead of repeating it.
+      if(unclaimedAt && at>=unclaimedAt && at-unclaimedAt<=5000) {unclaimedAt=0;return true;}
+      if(!signal())return false;
+      suppressUntil=at+15000;unclaimedAt=0;
+      return true;
+    },
+    observe(jobs,at=Date.now()) {
+      const fresh=tracker.observe(jobs,at);
+      if(!fresh)return false;
+      if(at<suppressUntil){suppressUntil=0;return false;}
+      if(!canPlay() || !signal())return false;
+      unclaimedAt=at;return true;
+    }
+  };
+}
+
 function wireDispatchSound(anchor) {
-  const tracker=dispatchSoundTracker(state.jobs);
   const Audio=window.AudioContext || window.webkitAudioContext;
   const box=document.createElement('details');box.className='phone-install dispatch-sound';
-  box.innerHTML='<summary>Dispatch sound · Off</summary><p>Enable a short alert for new dispatches while Fleet is open. Phone notifications use your Android notification sound when Fleet is closed.</p><button type="button" class="sound-toggle">Enable sound</button> <button type="button" class="secondary sound-test" hidden>Test sound</button><p role="status"></p>';
+  box.innerHTML='<summary>Dispatch sound · Off</summary><p>A short alert sounds in Fleet while it is visible. Android notifications provide the audible fallback when Fleet is hidden, locked, closed or sound is not armed.</p><button type="button" class="sound-toggle">Enable sound</button> <button type="button" class="secondary sound-test" hidden>Test sound</button><p role="status"></p>';
   (document.querySelector('#syncActivity') || anchor).after(box);
   const summary=box.querySelector('summary'),toggle=box.querySelector('.sound-toggle'),test=box.querySelector('.sound-test'),info=box.querySelector('[role=status]');
   const preference=operatorKey('dispatchSound');
-  let enabled=false,context,arming,suppressUntil=0;
+  let enabled=false,context,arming;
   try {enabled=localStorage.getItem(preference)==='on';} catch {}
   const supported=typeof Audio==='function';
   function show(message) {
@@ -92,19 +118,9 @@ function wireDispatchSound(anchor) {
   document.addEventListener('keydown',()=>{if(enabled && context?.state!=='running') arm();});
   window.addEventListener('storage',event=>{if(event.key===preference){enabled=event.newValue==='on';if(!enabled && context?.state==='running')context.suspend().catch(()=>{});show();}});
   show();
-  return {
-    enable,
-    status:()=>({supported,enabled,ready:enabled && context?.state==='running'}),
-    systemAlert(at=Date.now()) {suppressUntil=at+20000;},
-    observe(jobs,at=Date.now()) {
-      const fresh=tracker.observe(jobs,at);
-      if(!fresh) return false;
-      // A delivered system push already requested a sound. Consume one recent batch.
-      if(at<suppressUntil) {suppressUntil=0;return false;}
-      if(!enabled || context?.state!=='running' || document.hidden || !document.hasFocus() || account.blocked || account.lock) return false;
-      if(signal()) return true;
-      show('Unable to play sound. Tap Test sound.');return false;
-    }
-  };
+  const canPlay=()=>enabled && context?.state==='running' && !document.hidden && document.hasFocus() &&
+    !!account.user && !account.blocked && !account.lock;
+  const router=dispatchAlertRouter(state.jobs,canPlay,signal);
+  return {enable,status:()=>({supported,enabled,ready:enabled && context?.state==='running'}),...router};
 }
-if(typeof module!=='undefined') module.exports={dispatchSoundTracker,playDispatchTone};
+if(typeof module!=='undefined') module.exports={dispatchSoundTracker,playDispatchTone,dispatchAlertRouter};

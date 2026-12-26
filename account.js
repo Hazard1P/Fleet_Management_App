@@ -841,7 +841,7 @@ function wireNotifications(panel) {
   const box=document.createElement('details');
   box.className='phone-install dispatch-notifications';
   box.innerHTML=`<summary>Dispatch notifications</summary>
-    <p>Get new and revised call alerts in Android Chrome while signed in. Keep background Gmail sync connected for alerts when the app is closed. Use Android notification settings to allow sound and choose its volume or tone.</p>
+    <p>Get new and revised call alerts in Android Chrome while signed in. Fleet uses the in-app tone when visible and armed, otherwise Android notification sound. Keep background Gmail sync connected for alerts when the app is closed. Use Android notification settings to allow sound and choose its volume or tone.</p>
     <button type="button">Enable notifications</button> <button type="button" class="secondary" hidden>Test on this phone</button>
     <p role="status"></p>`;
   panel.after(box);
@@ -956,7 +956,7 @@ function wireDispatchPermissions(panel,notifications,sound) {
   const dialog=document.createElement('dialog');dialog.className='dispatch-permissions';dialog.setAttribute('aria-labelledby','dispatchPermissionsTitle');
   dialog.innerHTML=`<h2 id="dispatchPermissionsTitle">Enable dispatch alerts</h2>
     <p>Choose which alerts you want on this device. You can change these at any time.</p>
-    <section><h3>Phone notifications</h3><p>Receive dispatch notifications when Fleet is closed. Android controls the notification sound.</p><p class="notify-state" role="status"></p><button type="button" class="allow-notify">Enable notifications</button></section>
+    <section><h3>Phone notifications</h3><p>Receive an audible Android notification when Fleet is hidden, the screen is locked, or the in-app sound is unavailable. Android controls the tone.</p><p class="notify-state" role="status"></p><button type="button" class="allow-notify">Enable notifications</button></section>
     <section><h3>In-app dispatch sound</h3><p>Play a short audible alert while Fleet is open, using media volume.</p><p class="sound-state" role="status"></p><button type="button" class="allow-sound">Enable sound</button></section>
     <p>Background Gmail sync must also be connected for closed-app delivery. No Gmail access, camera or location permissions are requested here.</p>
     <button type="button" class="secondary permission-gmail">Open Gmail sync settings</button>

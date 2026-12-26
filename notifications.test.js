@@ -117,3 +117,33 @@ test('test push confirms receipt only after display and leaves dispatch tag unto
   await event.done;
   assert.deepEqual(events,['fleet-test','sample']);
 });
+
+test('focused and armed Fleet receives foreground sound; hidden or declined pages receive standard Android notification',async()=>{
+  const {MessageChannel}=require('node:worker_threads');
+  const handlers={},shown=[],messages=[];let handled=true;
+  const visible={visibilityState:'visible',focused:true,postMessage(message,ports){messages.push(message);if(message.type==='dispatch-foreground-alert')ports[0].postMessage({handled});}};
+  const hidden={visibilityState:'hidden',focused:false,postMessage(m){messages.push(m);}};
+  let windows=[visible,hidden];
+  const self={addEventListener:(type,fn)=>{handlers[type]=fn},registration:{showNotification:async(...args)=>shown.push(args)},clients:{matchAll:async()=>windows}};
+  require('node:vm').runInNewContext(require('node:fs').readFileSync('sw.js','utf8'),{self,URL,MessageChannel,setTimeout,clearTimeout});
+  const event={data:{json:()=>({updated:false})},waitUntil:p=>{event.done=p;}};
+  handlers.push(event);await event.done;
+  assert.equal(shown[0][1].silent,true);assert.equal(shown[0][1].renotify,false);
+  assert.equal(messages.filter(m=>m.type==='dispatch-foreground-alert').length,1);
+  assert.equal(messages.filter(m=>m.type==='dispatch-system-alert').length,1); // only the other tab
+  assert.equal(messages.filter(m=>m==='refresh-dispatch').length,2);
+  handled=false;messages.length=0;handlers.push(event);await event.done;
+  assert.equal(shown.at(-1)[1].silent,false);assert.equal(shown.at(-1)[1].renotify,true);
+  assert.equal(messages.filter(m=>m.type==='dispatch-system-alert').length,2);
+  windows=[hidden];messages.length=0;handlers.push(event);await event.done;
+  assert.equal(shown.at(-1)[1].silent,false);assert.equal(messages.some(m=>m.type==='dispatch-foreground-alert'),false);
+});
+
+test('foreground acknowledgement timeout falls back to audible Android notification',async()=>{
+  const {MessageChannel}=require('node:worker_threads');const handlers={},shown=[];
+  const page={visibilityState:'visible',focused:true,postMessage(message,ports){if(ports)ports[0].close();}};
+  const self={addEventListener:(type,fn)=>{handlers[type]=fn},registration:{showNotification:async(...args)=>shown.push(args)},clients:{matchAll:async()=>[page]}};
+  require('node:vm').runInNewContext(require('node:fs').readFileSync('sw.js','utf8'),{self,URL,MessageChannel,setTimeout,clearTimeout});
+  const event={data:{json:()=>({changed:true})},waitUntil:p=>{event.done=p;}};
+  handlers.push(event);await event.done;assert.equal(shown[0][0],'Assignment changed');assert.equal(shown[0][1].silent,false);
+});

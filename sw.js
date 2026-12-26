@@ -11,6 +11,20 @@ self.addEventListener('fetch',event=>{
 });
 
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
+// Web Push still requires a user-visible notification; when a focused tab
+// confirms the in-app sound, use a silent notification instead of a second alert.
+function foregroundDispatch(page) {
+  if (!page || typeof MessageChannel==='undefined') return Promise.resolve(false);
+  return new Promise(resolve=>{
+    const channel=new MessageChannel(),deadline=Date.now()+600;
+    let done=false;
+    const finish=handled=>{if(done)return;done=true;clearTimeout(timer);channel.port1.close();resolve(handled===true);};
+    const timer=setTimeout(()=>finish(false),650);
+    channel.port1.onmessage=event=>finish(event.data?.handled===true);
+    try{page.postMessage({type:'dispatch-foreground-alert',deadline},[channel.port2]);}
+    catch{finish(false);}
+  });
+}
 self.addEventListener('push',event=>{
   const data=event.data?.json();
   if (data?.test) {
@@ -26,17 +40,20 @@ self.addEventListener('push',event=>{
   }
   const updated=data?.updated===true;
   event.waitUntil((async()=>{
+    let pages=[];
+    try {pages=await self.clients.matchAll({type:'window',includeUncontrolled:true});} catch {}
+    const focused=pages.find(page=>page.visibilityState==='visible' && page.focused===true);
+    const inApp=await foregroundDispatch(focused).catch(()=>false);
     let displayed=false;
     try {
       await self.registration.showNotification(data?.changed?'Assignment changed':updated?'Dispatch updated':'New dispatch',{
-        body:'Open Tonks Fleet when safely parked to review your calls.',
-        icon:'/icon-192.png',tag:'fleet-dispatch',renotify:true,silent:false
+        body:inApp?'Dispatch alert played in Fleet. Review your calls when safely parked.':'Open Tonks Fleet when safely parked to review your calls.',
+        icon:'/icon-192.png',tag:'fleet-dispatch',renotify:!inApp,silent:inApp
       });
       displayed=true;
     } finally {
-      const pages=await self.clients.matchAll({type:'window',includeUncontrolled:true});
       for (const page of pages) {
-        if (displayed) page.postMessage({type:'dispatch-system-alert'});
+        if (displayed && (!inApp || page!==focused)) page.postMessage({type:'dispatch-system-alert'});
         page.postMessage('refresh-dispatch');
       }
     }
