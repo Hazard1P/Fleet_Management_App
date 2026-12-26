@@ -259,6 +259,7 @@ function wireTimeclock() {
         <button type="button" class="secondary import-more" data-accounting-more hidden>Show 20 more</button>
         <small>Copy, CSV and email always include the whole selected period, regardless of filters.</small>
       </section>
+      <a class="accounting-shortcut" href="statistics.html#taxRecords"><span>Annual tax records &amp; TurboTax CSV</span><span aria-hidden="true">→</span></a>
       <details class="accounting-info"><summary>How this report works</summary><p>Calls use the first work event or original received time, including overnight shifts. Imported-only calls are flagged. Current invoice records are shown, not a frozen clock-out snapshot. Review amounts against receipts; financial review rows are excluded from totals.</p></details>
       </div>
       <dialog data-accounting-mail class="finish-call accounting-mail" aria-labelledby="accountingMailTitle">

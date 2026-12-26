@@ -24,3 +24,17 @@
   #ranges button {flex:1 1 auto;font-size:14px;padding:8px 10px;}
   #customRange input {display:block;padding:6px;}
 }
+
+.tax-records {margin:0 0 16px;background:#101f31;border:1px solid #294259;border-radius:20px;padding:clamp(16px,3vw,26px);overflow-wrap:anywhere;scroll-margin-top:72px;}
+.tax-records h2 {font-size:18px;margin:0 0 12px;}
+.tax-records p {font-size:14px;line-height:1.55;color:#bfd2e3;}
+.tax-period {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.tax-period input {display:block;padding:10px;background:#081621;color:#edf6ff;border:1px solid #37516a;border-radius:10px;}
+.tax-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px;}
+.tax-actions button {min-height:46px;white-space:normal;background:#ffbe55;color:#102339;}
+.tax-actions button:first-child {grid-column:1/-1;}
+.tax-actions button.secondary {background:#16364e;color:#e8f6ff;border:1px solid #375b73;}
+.tax-actions button:disabled {opacity:.5;cursor:not-allowed;}
+.tax-records summary,.tax-records a {color:#80dcff;cursor:pointer;}
+.tax-records [data-tax-status]:empty {display:none;}
+@media(max-width:480px){.tax-period,.tax-actions{grid-template-columns:minmax(0,1fr);}}
