@@ -1626,7 +1626,7 @@ function operatorReview(job) {
       checks.push(rate.label+' · Suggested quantity '+Number(suggested.qty.toFixed(4))+' · '+suggested.reason);
   }
   rows.push(['billing',[lines.length ? lines.length+' items · '+formatCurrency(total)+' draft':'No charges selected',
-    ...new Set([...checks,...notes,...(times.standby?[standbyEstimate(job,times)]:[])])].join('\n')]);
+    ...new Set([...checks,...notes,...(times.cleanup?[serviceEstimate(job,times,'Clean up')]:[]),...(times.standby?[standbyEstimate(job,times)]:[])])].join('\n')]);
   const invoice=[];
   if (job.shiftSending) invoice.push('Check Gmail Sent before retrying.');
   if (!job.payment?.invoiceNumber?.trim()) invoice.push('Tonks invoice number missing');
@@ -1678,6 +1678,7 @@ function workflowHint(step,job,jobs,photos) {
       job.mailAt>job.received?'Check revised instructions in Call emails':
       completedCall(job)?'Check recorded time and charges':
       phase==='En route'?'When parked at pickup, start service':
+      phase==='Clean up'?'Clean-up running · Tap End clean-up to resume service':
       phase==='Standby'?'Standby running · Tap End standby to resume service':
       phase==='Recovery'?'Recovery running · Return to service when finished':
       phase==='On scene'?'Record standby and recovery separately':

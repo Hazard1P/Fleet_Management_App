@@ -1234,3 +1234,34 @@ test('invoice assistant checks draft and paid records locally without changing c
   assert.match(run('review()'),/Clock allows 0.5 hr · Saved 1 hr/);
   assert.equal(run('JSON.stringify(job)'),run('original'));
 });
+
+test('RCMP clean-up accumulates separately from standby and preserves manual charges',()=>{
+  const run=app();
+  run(`const job={provider:'RCMP',status:'On scene',draft:{RCMP:{rcmpClass:{band:3}}}};
+    recordPhase(job,'Standby',0);
+    recordPhase(job,'Clean up',30*minute);
+    recordPhase(job,'On scene',50*minute);
+    recordPhase(job,'Clean up',60*minute);
+    recordPhase(job,'Stop',71*minute);
+    refreshAutoCharges(job);`);
+  assert.equal(run("measure(job).scene"),71*60000);
+  assert.equal(run("measure(job).cleanup"),31*60000);
+  assert.equal(run("job.draft.RCMP['3-Standby'].qty"),.5);
+  assert.equal(run("job.draft.RCMP['3-Clean up'].qty"),.5);
+  assert.match(run("serviceEstimate(job,measure(job),'Clean up')"),/Estimate \$122\.50/);
+  assert.equal(run("callRows(job).at(-1)[1]"),'00:31:00');
+  run("job.draft.RCMP['3-Clean up']={include:true,qty:1}; refreshAutoCharges(job)");
+  assert.equal(run("job.draft.RCMP['3-Clean up'].qty"),1);
+});
+
+test('RCMP accident clean-up uses the chosen ICBC class and audits quantities independently',()=>{
+  const run=app();
+  run(`const job={provider:'RCMP',status:'Completed',draft:{RCMP:{accident:{enabled:true}}},
+    events:[{phase:'Clean up',at:0},{phase:'Stop',at:30*minute}]};
+    const estimate=()=>serviceEstimate(job,measure(job),'Clean up');`);
+  assert.match(run('estimate()'),/class/);
+  run("job.draft.RCMP['Cat I · Clean up']={include:true,qty:1};refreshAutoCharges(job)");
+  assert.match(run('estimate()'),/Estimate \$38\.93/);
+  assert.match(run("JSON.stringify(operatorReview(job))"),/Clean up · Clock allows 0.5 hr · Draft 1 hr/);
+  assert.equal(run('measure(job).standby'),0);
+});

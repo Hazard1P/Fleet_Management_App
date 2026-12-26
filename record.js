@@ -566,7 +566,7 @@ function auditInvoice(job) {
     return result;
   }
   const t=measure(job);
-  result.clock='Travel '+elapsed(t.travel)+' · Scene '+elapsed(t.scene)+' · Standby '+elapsed(t.standby)+' · Recovery '+elapsed(t.recovery);
+  result.clock='Travel '+elapsed(t.travel)+' · Scene '+elapsed(t.scene)+' · Standby '+elapsed(t.standby)+' · Recovery '+elapsed(t.recovery)+(t.cleanup?' · Clean-up '+elapsed(t.cleanup):'');
   if (!saved?.events && saved?.times && job.status!=='Historical' &&
       JSON.stringify(saved.times.slice(1))!==JSON.stringify(callRows(job,events.at(-1).at,t).slice(1)))
     issues.push('Recorded durations differ from the saved invoice.');
@@ -577,9 +577,10 @@ function auditInvoice(job) {
   const draft=job.draft?.[job.provider] || {};
   const schedule=billingProvider(job.provider,draft);
   const rates=invoiceRates(job.provider,draft);
-  for (const kind of ['Standby','Recovery']) {
-    const duration=t[kind.toLowerCase()];
-    const match=kind==='Standby'?/\bstand[ -]?by\b/i:/\b(recovery|winch(?:ing)?)\b/i;
+  for (const kind of ['Standby','Recovery','Clean up']) {
+    if (kind==='Clean up' && !events.some(e=>e.phase===kind)) continue;
+    const duration=t[kind.toLowerCase().replace(' ','')];
+    const match=kind==='Clean up'?/\bclean[ -]?up\b/i:kind==='Standby'?/\bstand[ -]?by\b/i:/\b(recovery|winch(?:ing)?)\b/i;
     const candidates=rates.filter(r=>r.service===kind || (r.timer && match.test(r.label)) ||
       (schedule==='ICBC' && r.type==='per_hour' && match.test(r.label)));
     const billed=candidates.filter(r=>lines.some(l=>l.label===r.label));

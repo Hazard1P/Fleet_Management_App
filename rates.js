@@ -269,8 +269,8 @@ function billingPlan(job,t=measure(job)) {
   }
   if (provider==='RCMP') {
     for (const rate of invoiceRates(provider,draft)) {
-      if (!['Standby','Recovery'].includes(rate.service)) continue;
-      const minutes=t[rate.service.toLowerCase()]/minute;
+      if (!['Standby','Recovery','Clean up'].includes(rate.service)) continue;
+      const minutes=t[rate.service.toLowerCase().replace(' ','')]/minute;
       if (minutes%30) notes.push(rate.service+' · Partial half hour excluded. Review recorded time.');
       propose(rate.key,Math.floor(minutes/30)/2,'Completed half hours from clock');
     }
