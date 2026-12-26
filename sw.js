@@ -25,15 +25,22 @@ self.addEventListener('push',event=>{
     return;
   }
   const updated=data?.updated===true;
-  event.waitUntil(Promise.all([
-    self.registration.showNotification(data?.changed?'Assignment changed':updated?'Dispatch updated':'New dispatch',{
-      body:'Open Tonks Fleet when safely parked to review your calls.',
-      icon:'/icon-192.png',tag:'fleet-dispatch',renotify:true
-    }),
-    self.clients.matchAll({type:'window',includeUncontrolled:true}).then(pages=>{
-      for (const page of pages) page.postMessage('refresh-dispatch');
-    })
-  ]));
+  event.waitUntil((async()=>{
+    let displayed=false;
+    try {
+      await self.registration.showNotification(data?.changed?'Assignment changed':updated?'Dispatch updated':'New dispatch',{
+        body:'Open Tonks Fleet when safely parked to review your calls.',
+        icon:'/icon-192.png',tag:'fleet-dispatch',renotify:true,silent:false
+      });
+      displayed=true;
+    } finally {
+      const pages=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+      for (const page of pages) {
+        if (displayed) page.postMessage({type:'dispatch-system-alert'});
+        page.postMessage('refresh-dispatch');
+      }
+    }
+  })());
 });
 self.addEventListener('notificationclick',event=>{
   event.notification.close();

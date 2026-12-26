@@ -11,6 +11,7 @@ const vehicleGuide = {
 const operatorGuide = {
   ...vehicleGuide,
   sync:['Check production sync','On Home, Calls synced reports saved job changes. Tap Gmail to see the last scheduled mailbox check. If it says Off, choose Enable background sync. For Check scheduler, ask the administrator to verify fleet-gmail-minute in Supabase Cron. For a missing job, open My call → Find a call → Check last 24 hours.'],
+  sound:['Hear dispatch alerts','While parked, open Dispatch sound and tap Enable sound. Test sound checks the foreground tone using media volume. Enable Dispatch notifications and allow Android notification sound for alerts when Fleet is closed. Reopen Fleet and tap once if Chrome needs to arm sound.'],
   schedule:['Edit my schedule','Open Home → My schedule → Plan or edit a shift. Choose the date and Shift type. Use Vancouver time and the date the shift starts, including overnight shifts.'],
   messages:['Send a dispatch message','Choose Messages → Connect Gmail if needed. Enter Subject and Message, then choose Review and send. For the original call sender, use My call → Call emails instead.'],
   service:['Work through a call','Confirm the pickup, then choose Start · En route. When safely parked, choose On location · Start service. Record standby or recovery as it happens. Choose Vehicle picked up for a tow or Complete service · No tow for roadside work. Review charges before invoicing.'],
@@ -35,6 +36,7 @@ function localHelp(question) {
     .replace(/^(how (do|can|should) i |how to |help me with this topic — )/,'');
   const aliases=[
     ['sync',/^(?:(?:check|fix|refresh|is|why is|why isn't) )?(?:my |the )?(?:production |gmail |call |background |app )?(?:sync|syncing|not syncing)(?: status| working| running)?$|^(?:why (?:are|is) )?(?:my )?(?:gmail|production|calls|the app) (?:is |are |isn't |aren't )?(?:not )?syncing$/],
+    ['sound',/^(?:enable|test|hear|turn on) (?:dispatch |notification )?(?:sound|alerts)$/],
     ['schedule',/^(?:edit|view|change|find|see) (?:my |the )?schedule$/],
     ['messages',/^(?:send (?:a )?message to|email|message) dispatch$/],
     ['service',/^(start|complete|work through) (a |my |the )?(call|tow|service call)$/],

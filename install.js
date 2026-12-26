@@ -1,6 +1,7 @@
 if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('/sw.js').catch(()=>{});
   navigator.serviceWorker.addEventListener('message',event=>{
+    if (event.data?.type==='dispatch-system-alert' && typeof account!=='undefined' && account.user) account.dispatchSound?.systemAlert();
     if (event.data==='refresh-dispatch' && typeof account!=='undefined' && account.user) syncCalls();
   });
 }

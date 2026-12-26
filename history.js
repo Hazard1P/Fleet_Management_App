@@ -218,6 +218,7 @@ function importMail(messages) {
     // Keep the selected job object (and its draft) attached to open controls.
     for (const job of state.jobs) if (changes.has(job.id)) Object.assign(job,changes.get(job.id));
     state.jobs = [...created,...state.jobs].sort((a,b)=>b.received-a.received);
+    if (typeof account!=='undefined') account.dispatchSound?.observe(state.jobs);
     const first = !state.invoiceJobId;
     const switched=typeof followIncomingCall==='function' && followIncomingCall();
     if (first && !switched) selectCall(state.jobs[0].id);

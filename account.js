@@ -87,6 +87,7 @@ function replaceCalls(records) {
   const current = new Map(state.jobs.map(call => [call.id,call]));
   for (const {call} of records) current.set(call.id,call);
   state.jobs = [...current.values()].sort((a,b) => b.received - a.received);
+  account.dispatchSound?.observe(state.jobs);
   if (!followIncomingCall()) selectCall(state.invoiceJobId || state.jobs[0]?.id);
   renderJobSelect();
   renderInvoice();
@@ -334,6 +335,7 @@ async function startWorkspace() {
     const activity=document.querySelector('#syncActivity');
     if (activity) activity.hidden=false;
     wireOperatorTools();
+    if (typeof wireDispatchSound==='function') account.dispatchSound=wireDispatchSound(panel);
     if (signIn) wireNotifications(panel);
     backgroundSettings();
   }
@@ -838,7 +840,7 @@ function wireNotifications(panel) {
   const box=document.createElement('details');
   box.className='phone-install';
   box.innerHTML=`<summary>Dispatch notifications</summary>
-    <p>Get new and revised call alerts in Android Chrome while signed in. Keep background Gmail sync connected for alerts when the app is closed.</p>
+    <p>Get new and revised call alerts in Android Chrome while signed in. Keep background Gmail sync connected for alerts when the app is closed. Use Android notification settings to allow sound and choose its volume or tone.</p>
     <button disabled>Enable notifications</button> <button class="secondary" hidden>Test on this phone</button>
     <p role="status"></p>`;
   panel.after(box);
@@ -901,7 +903,7 @@ function wireNotifications(panel) {
   }
   navigator.serviceWorker.addEventListener('message',event=>{
     if (pendingTest && event.data?.test===pendingTest)
-      finishTest('Test received on this device. Check the notification tray.');
+      finishTest('Test received on this device. Check the notification tray and Android sound settings if it was silent.');
   });
   test.onclick=async()=>{
     toggle.disabled=test.disabled=true;

@@ -26,3 +26,9 @@ Background grants are encrypted with FLEET_DATA_KEY. Signing out leaves sync run
 Open [Tonks Fleet](https://fleetmanagementapp-ruddy.vercel.app/operations.html) in a normal browser tab. On Android use Chrome → ⋮ → Add to Home screen → Install. Sign in from the home screen icon. This is an installable web app. Live calls and invoices require an internet connection. Only a generic offline screen is cached.
 
 For local PostgreSQL integration tests apply background.sql after supabase.sql. On plain PostgreSQL omit the Supabase-specific anon and authenticated roles from the REVOKE statement if those roles are absent.
+
+## Audible dispatch alerts
+
+While signed in, expand **Dispatch sound** and tap **Enable sound**. Test sound plays a short three-pulse signal using the phone's media volume. Keep Fleet visible and focused; the browser may require a tap after reopening. A newly observed recent Gmail dispatch (within 15 minutes) or revised dispatch sounds once per new message batch; initial history, old replays, paid/closed calls and repeated syncs do not alert. The sound preference is local to this browser/account, and the message deduplication list is memory-only.
+
+For closed-app sound, enable **Dispatch notifications**, keep background Gmail connected, and allow audible Chrome/site notifications in Android settings. The device controls the notification tone, volume, and Do Not Disturb; the web app cannot guarantee custom sound while closed. A system notification received just before the page refresh suppresses the redundant foreground signal. Test the in-app sound and server notification separately while safely parked.

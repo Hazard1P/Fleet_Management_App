@@ -72,6 +72,7 @@ test('service worker displays generic updates and reuses the current job screen'
   handlers.push(event);
   await event.done;
   assert.equal(shown[0][0],'Dispatch updated');
+  assert.equal(shown[0][1].silent,false);
   handlers.notificationclick(event);
   await event.done;
   assert.deepEqual(opened,['/operations.html']);
@@ -83,7 +84,9 @@ test('service worker displays generic updates and reuses the current job screen'
   handlers.push(event);
   await event.done;
   assert.equal(shown.at(-1)[0],'Assignment changed');
-  assert.equal(messages.length,2);
+  assert.equal(messages.length,3);
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.slice(1))),[{type:'dispatch-system-alert'},'refresh-dispatch']);
+  assert.equal(shown.at(-1)[1].silent,false);
   assert.equal(opened.length,1);
 });
 
