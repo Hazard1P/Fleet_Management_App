@@ -664,9 +664,9 @@ function pastCalls(jobs) {
     if (!completedCall(job) && !billed && !job.revenue) continue;
     const group=billed?'Invoiced':job.status==='Historical' && !job.revenue?'Imported':'Completed';
     const {issues,clock}=group==='Imported'?{issues:[]}:auditInvoice(job);
-    const invoice=job.payment?.invoiceNumber || '';
+    const invoice=job.payment?.invoiceNumber || job.invoiceEvidence?.number || '';
     const date=Number.isFinite(job.received)?auditDate.format(job.received):'';
-    const text=[job.id,job.dispatchNumber,invoice,job.invoiceEvidence?.number,job.customer,job.vehicle,job.vin,job.provider,
+    const text=[job.id,job.dispatchNumber,job.jobNumber,invoice,job.invoiceEvidence?.number,job.customer,job.vehicle,job.vin,job.provider,
       job.location,job.destination,job.fileNumber,job.reference,job.notes,job.billTo,
       ...(job.revenue?.lines || []).map(line=>line.label)].join(' ').toLowerCase();
     rows.push({job,group,date,invoice,text,issues,clock});
@@ -737,7 +737,7 @@ function showAuditHistory() {
         details.append(createElement('small',{textContent:line.label+' × '+line.qty+' · '+formatCurrency(line.subtotal)}));
       row.append(createElement('a',{href:'operations.html?call='+encodeURIComponent(job.id)+(job.revenue?'#invoice':group==='Imported'?'#call':'#billing'),
         textContent:'#'+(job.dispatchNumber || job.id)+' · '+job.provider+' →'}),
-        createElement('small',{textContent:[date,status,invoice && 'Invoice #'+invoice,amount,job.vehicle].filter(Boolean).join(' · ')}),details);
+        createElement('small',{textContent:[date,status,job.jobNumber && 'Job #'+job.jobNumber,invoice && 'Invoice #'+invoice,amount,job.vehicle].filter(Boolean).join(' · ')}),details);
       list.append(row);
     }
   }

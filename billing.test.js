@@ -1150,3 +1150,24 @@ test('accounting job number is separately labelled and does not change an existi
   assert.equal(run('invoiceChanged(job,[])'),false);
   assert.equal(run('invoiceDetailsFor(job).jobNumber'),undefined);
 });
+
+test('accounting deep link selects the Shift screen even when there is no call selected',()=>{
+  const run=app();
+  run(`const location={hash:'#accounting'};
+    const report={open:false,count:0,scrollIntoView(){this.count++}};
+    const links=['#call','#photos','#billing','#invoice','#shift'].map(hash=>({hash,hidden:false,setAttribute(){this.selected=true},removeAttribute(){this.selected=false}}));
+    const steps={parentElement:{dataset:{}},querySelectorAll(){return links},scrollIntoView(){}};
+    document.querySelector=selector=>selector==='.steps'?steps:selector==='#accountingReport'?report:null;
+    showAuditHistory=()=>{};state.jobs=[];showCallScreen(true);`);
+  assert.equal(run('steps.parentElement.dataset.screen'),'shift');
+  assert.equal(run('links[4].selected'),true);
+  assert.equal(run('report.open'),true);assert.equal(run('report.count'),1);
+});
+
+test('import and past-call searches resolve accounting job references without changing records',()=>{
+  const run=app();
+  run(`const job={id:'001',jobNumber:'JOB-007',provider:'BCAA',received:1,status:'Historical',messageId:'m1',invoiceEvidence:{number:'INV1'}};`);
+  assert.equal(run("importReviewRows([job],'all','job-007')[0].job.id"),'001');
+  assert.equal(run("historyPage(pastCalls([job]),{query:'JOB-007'}).count"),1);
+  assert.equal(run('pastCalls([job])[0].invoice'),'INV1');
+});

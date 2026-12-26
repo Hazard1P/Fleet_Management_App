@@ -133,3 +133,20 @@ test('shift email requires a verified current account, checks sent duplicates an
   current=true;await assert.rejects(deliverShiftSummary(message,{...context,request:async(path,body)=>{if(body)throw Error('offline');return {};}}),/Check Gmail Sent/);assert.equal(attempts,2);
   current=true;repeat=true;duplicate=true;assert.equal(await deliverShiftSummary(message,context),'synthetic-id');assert.equal(attempts,3);
 });
+
+const {accountingRowsForView}=require('./timeclock');
+test('accounting filters search all three reference types without reducing exported totals or records',()=>{
+  const work={start:100,end:200,truck:'T1'};
+  const report=shiftAccounting(work,[
+    {id:'001',jobNumber:'J-07',received:110,status:'Completed',payment:{invoiceNumber:'0009'},revenue:{total:10}},
+    {id:'002',received:120,status:'Received'},
+    {id:'003',jobNumber:'J-08',received:130,status:'Completed',invoiceEvidence:{number:'INV3',total:20}}
+  ]);
+  assert.deepEqual(accountingRowsForView(report.rows,'all','j-07').map(row=>row.call),['001']);
+  assert.deepEqual(accountingRowsForView(report.rows,'all','0009').map(row=>row.call),['001']);
+  assert.deepEqual(accountingRowsForView(report.rows,'review').map(row=>row.call),['002']);
+  assert.deepEqual(accountingRowsForView(report.rows,'missing').map(row=>row.call),['002']);
+  assert.deepEqual(accountingRowsForView(report.rows,'all','inv3').map(row=>row.call),['003']);
+  assert.equal(report.totals.draft,1000);assert.equal(report.rows.length,3);
+  assert.match(accountingCsv(work,report),/"003"/);
+});

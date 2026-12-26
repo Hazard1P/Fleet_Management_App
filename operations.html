@@ -39,7 +39,7 @@
         <p class="muted">Review Gmail-linked calls without starting a timer or changing invoices. A new dispatch message returns the call to Needs review.</p>
         <div class="import-controls">
           <label>Show<select aria-label="Imported call filter"><option value="pending">Needs review</option><option value="missing">Missing details</option><option value="all">All imported</option><option value="reviewed">Reviewed</option><option value="invoiceMissing">No invoice record</option><option value="invoiceLinked">Has invoice reference</option></select></label>
-          <label>Search<input type="search" placeholder="Call, invoice, vehicle or address" aria-label="Search imported calls"></label>
+          <label>Search<input type="search" placeholder="Call, job, invoice or address" aria-label="Search imported calls"></label>
         </div>
         <p class="import-count" role="status"></p>
         <div class="import-list"></div>
@@ -53,7 +53,7 @@
         <button id="stopMail" class="secondary" hidden>Disconnect Gmail</button>
         <small id="historyStatus" role="status">Automatically add calls from received mail and check every minute while open.</small>
       </div>
-      <input type="search" id="findCall" placeholder="Find a call, name or address" aria-label="Search all calls">
+      <input type="search" id="findCall" placeholder="Find call, job, invoice or name" aria-label="Search all calls">
       <button type="button" id="lookupCall" hidden>Search Gmail for this call number</button>
       <div id="callFilters" class="filters" aria-label="Call history"></div>
       <div id="callFeed" aria-label="Calls"></div>
@@ -189,11 +189,11 @@
     </section>
     <section class="card" id="shift">
       <h2>End of shift</h2>
-      <a id="accountingShortcut" class="next-step" href="#shift" hidden>Accounting shift summary →</a>
+      <a id="accountingShortcut" class="import-shortcut accounting-shortcut" href="#accounting" hidden><span>Accounting shift summary</span><span aria-hidden="true">→</span></a>
       <details id="auditHistory">
         <summary>Review past invoices</summary>
         <form class="audit-filters">
-          <label>Search past calls<input type="search" name="query" placeholder="Call, invoice, vehicle, address or charge"></label>
+          <label>Search past calls<input type="search" name="query" placeholder="Call, job, invoice, address or charge"></label>
           <label>Status<select name="group">
             <option value="">All past calls</option><option>Completed</option><option value="Invoiced">Invoiced incl. paid</option>
             <option>Paid</option><option value="Missing invoice">No saved invoice</option><option>Imported</option>

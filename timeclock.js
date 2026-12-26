@@ -117,6 +117,17 @@ function shiftAccounting(work,jobs,now=Date.now()) {
   return {rows,totals};
 }
 
+// View-only filters: exports always use the full, unfiltered report.
+function accountingRowsForView(rows,filter='all',query='') {
+  const search=String(query).trim().toLowerCase();
+  return rows.filter(row=>{
+    if (filter==='review' && !row.flags.length && row.category!=='review') return false;
+    if (filter==='missing' && row.call && row.jobNumber && row.invoice) return false;
+    if (search && ![row.call,row.jobNumber,row.invoice,row.priorNumber,row.provider,row.id].some(value=>String(value || '').toLowerCase().includes(search))) return false;
+    return true;
+  });
+}
+
 function accountingTime(at) {
   if (!Number.isFinite(at)) return '';
   const calendar=typeof module==='undefined'?{fleetNow}:require('./schedule');
@@ -220,22 +231,40 @@ function wireTimeclock() {
     <output role="status"></output>
     <button type="button" data-reload hidden>Reload shift</button>
     <details hidden><summary>Recent shifts</summary><div data-recent></div></details>
-    <details class="accounting-report">
+    <details class="accounting-report" id="accountingReport">
       <summary>Accounting shift summary</summary>
-      <label>Choose recorded shift or manual report<select data-accounting-shift></select></label>
+      <div class="accounting-content">
+      <label>Reporting period<select data-accounting-shift></select></label>
       <div class="accounting-window" hidden>
         <label>From (Vancouver)<input type="datetime-local" data-accounting-from></label>
         <label>To (Vancouver)<input type="datetime-local" data-accounting-to></label>
         <label>Truck number (optional)<input maxlength="40" data-accounting-truck></label>
       </div>
-      <p class="muted">Uses the first work event or received time, including overnight shifts. Imported-only calls are flagged. Current invoice records are shown, not a frozen snapshot at clock-out.</p>
-      <div data-accounting-report></div>
-      <div class="accounting-actions"><button type="button" data-accounting-copy disabled>Copy summary</button><button type="button" data-accounting-csv disabled>Download CSV</button><button type="button" data-accounting-email disabled>Review &amp; email summary</button></div>
-      <dialog data-accounting-mail aria-label="Review shift summary email">
-        <h3>Review shift summary email</h3><p data-mail-header></p><pre data-mail-body></pre><p data-mail-status role="status"></p>
+      <div data-accounting-report aria-live="polite"></div>
+      <div class="accounting-actions">
+        <button type="button" data-accounting-email disabled>Review &amp; email summary</button>
+        <button type="button" class="secondary" data-accounting-copy disabled>Copy summary</button>
+        <button type="button" class="secondary" data-accounting-csv disabled>Download CSV</button>
+      </div>
+      <small data-accounting-hint></small>
+      <p data-accounting-status role="status"></p>
+      <section class="accounting-call-list" hidden>
+        <h3>Calls in this report</h3>
+        <div class="import-controls">
+          <label>Show<select data-accounting-filter><option value="all">All calls</option><option value="review">Needs review</option><option value="missing">Missing references</option></select></label>
+          <label>Search<input type="search" data-accounting-search placeholder="Call, job or invoice number"></label>
+        </div>
+        <p data-accounting-count role="status"></p>
+        <div class="import-list" data-accounting-rows></div>
+        <button type="button" class="secondary import-more" data-accounting-more hidden>Show 20 more</button>
+        <small>Copy, CSV and email always include the whole selected period, regardless of filters.</small>
+      </section>
+      <details class="accounting-info"><summary>How this report works</summary><p>Calls use the first work event or original received time, including overnight shifts. Imported-only calls are flagged. Current invoice records are shown, not a frozen clock-out snapshot. Review amounts against receipts; financial review rows are excluded from totals.</p></details>
+      </div>
+      <dialog data-accounting-mail class="finish-call accounting-mail" aria-labelledby="accountingMailTitle">
+        <h2 id="accountingMailTitle">Review shift summary email</h2><dl class="event-times accounting-mail-meta" data-mail-header></dl><pre data-mail-body></pre><p data-mail-status role="status"></p>
         <button type="button" data-mail-send>Send summary and CSV</button><button type="button" data-mail-cancel class="secondary">Cancel</button>
       </dialog>
-      <p data-accounting-status role="status"></p>
     </details>`;
   panel.hidden=false;
   const form=panel.querySelector('form');
@@ -258,9 +287,43 @@ function wireTimeclock() {
   let mailBusy=false,mailPreview=null;
   const attemptedSubjects=new Set();
   const reportDetails=panel.querySelector('.accounting-report');
-  reportDetails.open=!!document.querySelector('#shift');
+  reportDetails.open=location.hash==='#accounting';
   const shortcut=document.querySelector('#accountingShortcut');
-  if (shortcut) {shortcut.hidden=false;shortcut.onclick=event=>{event.preventDefault();reportDetails.open=true;reportDetails.scrollIntoView({block:'start'});};}
+  const openAccounting=()=>{reportDetails.open=true;reportDetails.scrollIntoView({block:'start'});};
+  if (shortcut) {shortcut.hidden=false;shortcut.onclick=event=>{if(location.hash==='#accounting'){event.preventDefault();openAccounting();}};}
+  if (location.hash==='#accounting') requestAnimationFrame(openAccounting);
+  const reportHint=panel.querySelector('[data-accounting-hint]');
+  const listSection=panel.querySelector('.accounting-call-list'),list=panel.querySelector('[data-accounting-rows]');
+  const filter=panel.querySelector('[data-accounting-filter]'),search=panel.querySelector('[data-accounting-search]');
+  const count=panel.querySelector('[data-accounting-count]'),more=panel.querySelector('[data-accounting-more]');
+  let reportLimit=20,viewReport=null,reportSignature='',choiceSignature='';
+  function drawRows() {
+    if (!viewReport) return;
+    const rows=accountingRowsForView(viewReport.rows,filter.value,search.value);
+    list.replaceChildren();
+    count.textContent=rows.length?`Showing ${Math.min(reportLimit,rows.length)} of ${rows.length} matching calls · ${viewReport.rows.length} in report`:'No matching calls';
+    for (const row of rows.slice(0,reportLimit)) {
+      const item=createElement('article',{className:'import-row accounting-row'});
+      const head=createElement('div',{className:'accounting-row-head'});
+      head.append(createElement('strong',{textContent:'Call '+(row.call?'#'+row.call:'not recorded')}),createElement('span',{className:'accounting-provider',textContent:row.provider || 'Unassigned'}));
+      const refs=createElement('dl',{className:'accounting-refs'});
+      for (const [label,value] of [['Job number',row.jobNumber],['Invoice number',row.invoice],...(row.priorNumber && row.priorNumber!==row.invoice?[['Prior invoice',row.priorNumber]]:[])]) {
+        const field=createElement('div');field.append(createElement('dt',{textContent:label}),createElement('dd',{className:value?'':'accounting-missing',textContent:value || 'Not recorded'}));refs.append(field);
+      }
+      const line=createElement('div',{className:'accounting-row-total'});
+      line.append(createElement('span',{textContent:[row.callStatus,row.status].filter(Boolean).join(' · ')}),createElement('strong',{textContent:row.amount===null?'Amount not recorded':formatCurrency(row.amount/100)}));
+      item.append(head,refs,line);
+      if (row.flags.length) item.append(createElement('small',{className:'import-missing',textContent:row.flags.join(' · ')}));
+      const actions=createElement('div',{className:'import-actions'});
+      actions.append(createElement('a',{href:'operations.html?call='+encodeURIComponent(row.id)+'#invoice',textContent:'Review invoice'}));
+      if (!row.jobNumber || !row.call) actions.append(createElement('a',{href:'operations.html?call='+encodeURIComponent(row.id)+'#call',textContent:'Edit call details'}));
+      item.append(actions);list.append(item);
+    }
+    more.hidden=rows.length<=reportLimit;
+  }
+  function resetRowView() {reportLimit=20;drawRows();}
+  filter.onchange=resetRowView;search.oninput=resetRowView;
+  more.onclick=()=>{reportLimit+=20;drawRows();};
   const manual=panel.querySelector('.accounting-window');
   const from=manual.querySelector('[data-accounting-from]'),to=manual.querySelector('[data-accounting-to]'),manualTruck=manual.querySelector('[data-accounting-truck]');
   from.value=fleetNow().slice(0,10)+'T00:00';to.value=fleetNow();
@@ -277,33 +340,39 @@ function wireTimeclock() {
   const drawReport=()=>{
     const works=choices();
     if (selectedShift!=='manual' && !works.some(work=>shiftKey(work)===selectedShift)) selectedShift=works.length?shiftKey(works[0]):'manual';
-    reportSelect.replaceChildren(...works.map(work=>createElement('option',{value:shiftKey(work),textContent:accountingTime(work.start)+' · '+work.truck+(work.end==null?' · On duty':' · Closed')})),createElement('option',{value:'manual',textContent:'Manual time window'}));
-    reportSelect.value=selectedShift;manual.hidden=selectedShift!=='manual';
-    reportPanel.replaceChildren();
+    const options=JSON.stringify(works.map(w=>[w.start,w.end,w.truck]));
+    if (options!==choiceSignature) {
+      reportSelect.replaceChildren(...works.map(work=>createElement('option',{value:shiftKey(work),textContent:accountingTime(work.start)+' · '+work.truck+(work.end==null?' · On duty':' · Closed')})),createElement('option',{value:'manual',textContent:'Manual time window'}));
+      choiceSignature=options;
+    }
+    if (reportSelect.value!==selectedShift) reportSelect.value=selectedShift;
+    manual.hidden=selectedShift!=='manual';
     const work=selectedWork();
     copy.disabled=csv.disabled=!work || !mayExport();
     email.disabled=!work || work.end==null || !mayExport() || mailBusy;
-    if (!work) { reportPanel.append(createElement('p',{textContent:'Choose a valid past Vancouver time window. Ambiguous clock-change times require a recorded shift.'}));return; }
-    const report=shiftAccounting(work,state.jobs);
+    reportHint.textContent=!clockVerified?'Shift not verified. Reload or reconnect.':!work?'Select a valid reporting period.':work.end==null?'Clock out to email a completed shift. Copy or download a provisional report now.':'Email is sent separately to dispatch after you review and confirm.';
+    const report=work?shiftAccounting(work,state.jobs):null;
+    const signature=JSON.stringify([work,report]);
+    if (signature===reportSignature) return;
+    reportSignature=signature;
+    reportPanel.replaceChildren();
+    viewReport=report;listSection.hidden=!report;
+    if (!report) { reportPanel.append(createElement('p',{className:'accounting-empty',textContent:'Choose a valid past Vancouver time window. Ambiguous clock-change times require a recorded shift.'}));return; }
     const {totals,rows}=report;
-    reportPanel.append(createElement('p',{textContent:`${rows.length} calls · ${totals.review} financial review · ${rows.filter(r=>r.flags.length).length} with flags`}));
-    const grid=createElement('div',{className:'work-metrics'});
+    const heading=createElement('div',{className:'accounting-period'});
+    heading.append(createElement('strong',{textContent:work.manual?'Manual report':work.end==null?'On duty':'Completed shift'}),
+      createElement('span',{className:'accounting-provider',textContent:work.truck?'Truck '+work.truck:'Truck not recorded'}),
+      createElement('small',{textContent:accountingTime(work.start)+' → '+(work.end==null?'Now':accountingTime(work.end))+' · Vancouver time'}));
+    reportPanel.append(heading,createElement('p',{className:'accounting-count',textContent:`${rows.length} calls · ${totals.review} financial review · ${rows.filter(r=>r.flags.length).length} with flags`}));
+    const grid=createElement('div',{className:'work-metrics accounting-metrics'});
     for (const [label,cents] of [['Marked paid',totals.paid],['Invoiced, not marked paid',totals.invoiced],['Saved drafts',totals.draft],['Prior evidence only',totals.evidence]]) {
       const tile=createElement('div');tile.append(createElement('small',{textContent:label}),createElement('strong',{textContent:formatCurrency(cents/100)}));grid.append(tile);
     }
-    reportPanel.append(grid,createElement('small',{textContent:'Financial review rows are excluded from totals. Verify all amounts against receipts.'}));
-    for (const row of rows) {
-      const item=createElement('article',{className:'accounting-row'});
-      item.append(createElement('a',{href:'operations.html?call='+encodeURIComponent(row.id)+'#invoice',textContent:'Call '+(row.call || 'not recorded')+' · '+row.provider+' →'}),
-        createElement('p',{textContent:'Job '+(row.jobNumber || 'not recorded')+' · Invoice '+(row.invoice || 'not recorded')+(row.priorNumber && row.priorNumber!==row.invoice?' · Prior '+row.priorNumber:'')}),
-        createElement('p',{textContent:row.callStatus+' · '+row.status+' · '+(row.amount===null?'Amount not recorded':formatCurrency(row.amount/100))}));
-      if(row.flags.length) item.append(createElement('small',{textContent:row.flags.join(' · ')}));
-      if (!row.jobNumber) item.append(createElement('a',{className:'accounting-edit',href:'operations.html?call='+encodeURIComponent(row.id)+'#call',textContent:'Edit job number →'}));
-      reportPanel.append(item);
-    }
+    reportPanel.append(grid,createElement('small',{textContent:'Saved amounts only. Financial review rows are excluded from totals.'}));
+    drawRows();
   };
-  reportSelect.onchange=()=>{selectedShift=reportSelect.value;reportStatus.textContent='';drawReport();};
-  for(const input of [from,to,manualTruck]) input.onchange=()=>{reportStatus.textContent='';drawReport();};
+  reportSelect.onchange=()=>{selectedShift=reportSelect.value;reportStatus.textContent='';reportLimit=20;search.value='';filter.value='all';drawReport();};
+  for(const input of [from,to,manualTruck]) input.onchange=()=>{reportStatus.textContent='';reportLimit=20;drawReport();};
   const reportNow=()=>{
     if (!mayExport()) return null;
     const work=selectedWork();if (!work) return null;
@@ -327,7 +396,8 @@ function wireTimeclock() {
     try {
       const message=shiftSummaryMessage(data.work,data.report,data.now);
       mailPreview={...data,message,owner,email:account.user.email};
-      mailHeader.textContent='From: '+mailPreview.email+'\nTo: '+message.to+'\nSubject: '+message.subject+'\nAttachment: '+message.filename;
+      mailHeader.replaceChildren();
+      for(const [label,value] of [['From',mailPreview.email],['To',message.to],['Subject',message.subject],['CSV',message.filename]]) mailHeader.append(createElement('dt',{textContent:label}),createElement('dd',{textContent:value}));
       mailBody.textContent=message.body;mailStatus.textContent='Review the report and CSV before sending this separate email.';
       mailSend.disabled=false;mailDialog.showModal();
     } catch(error) {reportStatus.textContent=error.message;}
@@ -464,4 +534,4 @@ function wireTimeclock() {
   setInterval(duration,1000);
   sync();
 }
-if (typeof module!=='undefined') module.exports={clockRequest,clockChange,scheduledWork,workTotals,shiftAccounting,accountingCsv,accountingText,accountingLocalTime,shiftSummaryMessage,deliverShiftSummary};
+if (typeof module!=='undefined') module.exports={clockRequest,clockChange,scheduledWork,workTotals,shiftAccounting,accountingCsv,accountingText,accountingLocalTime,shiftSummaryMessage,deliverShiftSummary,accountingRowsForView};

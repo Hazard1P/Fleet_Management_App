@@ -1111,15 +1111,64 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 .improve-rating { display:flex; flex-wrap:wrap; gap:7px; margin:8px 0; }
 .improve-rating small { flex-basis:100%; color:#b5cadc; }
 .improve-rating button { min-height:44px; }
-#timeclock .accounting-report select { display:block; width:100%; min-height:46px; margin-top:6px; }
-#timeclock .accounting-row { border-top:1px solid #30606a; padding:10px 0; }
-#timeclock .accounting-row a { color:#80dcff; font-weight:700; }
-#timeclock .accounting-row p { margin:4px 0; }
-#timeclock .accounting-row small { color:#ffcf85; }
-#timeclock .accounting-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
-#timeclock .accounting-actions button { flex:1 1 130px; }
-#timeclock .accounting-window:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; }
-#timeclock .accounting-edit { display:block; margin-top:6px; font-size:14px; }
-#timeclock [data-accounting-mail] { max-width:min(620px,calc(100vw - 24px)); max-height:85vh; overflow:auto; }
-#timeclock [data-mail-header],#timeclock [data-mail-body] { white-space:pre-wrap; overflow-wrap:anywhere; }
-#timeclock [data-mail-body] { font:inherit; font-size:13px; background:#0a1b28; color:#e9f5ff; padding:12px; border-radius:10px; max-height:45vh; overflow:auto; }
+/* Accounting shares the existing import review cards, amber primary actions,
+   blue secondary actions and Fleet modal styling on Home and My call. */
+#shift > .next-step { color:#102339; }
+.accounting-shortcut { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; border:1px solid #375b73; border-radius:14px; background:#16334a; color:#eaf7ff; text-decoration:none; font-weight:700; min-height:48px; }
+#shift .accounting-shortcut { color:#eaf7ff; margin:0 0 14px; }
+.shift-shortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:0 0 16px; }
+.index .shift-shortcuts > :is(.next-step,.import-shortcut) { margin:0; min-width:0; min-height:48px; }
+.index .shift-shortcuts .next-step { display:flex; align-items:center; justify-content:center; }
+@media(max-width:540px) { .shift-shortcuts { grid-template-columns:1fr; } }
+#timeclock #accountingReport { scroll-margin-top:76px; }
+#timeclock #accountingReport > summary { font-weight:750; }
+#timeclock .accounting-content { display:grid; gap:12px; min-width:0; }
+#timeclock .accounting-content :is(label,select,input) { min-width:0; max-width:100%; }
+#timeclock .accounting-content :is(select,input) { display:block; width:100%; min-height:46px; margin-top:4px; padding:10px; border:1px solid #37516a; border-radius:10px; background:#081621; color:#edf6ff; font:inherit; font-size:16px; }
+#timeclock .accounting-window:not([hidden]) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+#timeclock .accounting-window label:last-child { grid-column:1/-1; }
+#timeclock .accounting-period { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:12px; background:#11293d; border:1px solid #2c4c65; border-radius:12px; }
+#timeclock .accounting-period > small { display:block; flex-basis:100%; margin:0; }
+.accounting-provider { font-size:12px; font-weight:650; padding:5px 9px; background:#193951; color:#8bdcff; border-radius:8px; overflow-wrap:anywhere; }
+#timeclock .accounting-period > .accounting-provider { margin-left:auto; }
+#timeclock .accounting-count { margin:10px 0 0; color:#bcd0e3; }
+#timeclock .accounting-metrics { align-items:stretch; grid-template-columns:repeat(2,minmax(0,1fr)); margin:10px 0; }
+#timeclock .accounting-metrics > div { display:flex; flex-direction:column; justify-content:space-between; gap:5px; height:auto; border:1px solid #294356; }
+#timeclock .accounting-metrics small { margin:0; line-height:1.35; }
+#timeclock .accounting-metrics strong { color:#ffcb73; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+#timeclock .accounting-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+#timeclock .accounting-actions [data-accounting-email] { grid-column:1/-1; }
+#timeclock :is(.accounting-actions,.accounting-call-list,.accounting-mail) button { width:100%; min-height:46px; white-space:normal; margin:0; }
+#timeclock :is(.accounting-actions,.accounting-call-list,.accounting-mail) button.secondary { background:#16364e; color:#e8f6ff; border:1px solid #375b73; }
+#timeclock :is(.accounting-actions,.accounting-call-list,.accounting-mail) button:disabled { opacity:.5; cursor:not-allowed; }
+#timeclock :is(.accounting-content,.accounting-mail) :is(a,button,input,select,summary):focus-visible { outline:2px solid #ffcb73; outline-offset:3px; }
+#timeclock [data-accounting-status]:empty { display:none; }
+#timeclock [data-accounting-status]:not(:empty) { margin:0; padding:10px 12px; color:#bfe8fa; background:#102638; border:1px solid #37516a; border-radius:10px; }
+#timeclock .accounting-call-list { border-top:1px solid #30606a; padding-top:14px; min-width:0; }
+#timeclock .accounting-call-list h3 { margin:0 0 12px; font-size:17px; }
+#timeclock .accounting-call-list [data-accounting-count] { color:#bcd0e3; margin:10px 0; }
+#timeclock .accounting-call-list .import-more { margin:10px 0; }
+#timeclock .accounting-row { background:#0c192a; border:1px solid #263f56; border-radius:12px; margin:0; padding:12px; }
+#timeclock .accounting-row-head,.accounting-row-total { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; min-width:0; }
+#timeclock .accounting-row-head strong { color:#edf6ff; font-size:16px; }
+#timeclock .accounting-row-total { border-top:1px solid #263f56; padding-top:8px; font-size:13px; color:#bcd0e3; }
+#timeclock .accounting-row-total strong { color:#ffcb73; font-variant-numeric:tabular-nums; }
+#timeclock .accounting-refs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:2px 0; }
+#timeclock .accounting-refs div { padding:8px; background:#081621; border-radius:8px; min-width:0; }
+#timeclock .accounting-refs dt { color:#a3bed1; font-size:12px; }
+#timeclock .accounting-refs dd { color:#edf6ff; margin:3px 0 0; font-size:14px; font-weight:650; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+#timeclock .accounting-refs .accounting-missing,#timeclock .accounting-row .import-missing { color:#ffd18b; }
+#timeclock .accounting-row .import-actions a { color:#e8f6ff; font-size:14px; }
+#timeclock .accounting-info { border-top:1px solid #30606a; }
+#timeclock .accounting-info p { margin:0; }
+#timeclock [data-accounting-mail] { width:min(92vw,620px); max-height:90dvh; overflow:auto; }
+#timeclock .accounting-mail-meta { grid-template-columns:auto minmax(0,1fr); margin:12px 0; }
+#timeclock .accounting-mail-meta dd { text-align:left; overflow-wrap:anywhere; color:#edf6ff; }
+#timeclock [data-mail-body] { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:13px; background:#081621; color:#e9f5ff; padding:12px; border-radius:10px; max-height:40dvh; overflow:auto; }
+#timeclock .accounting-mail > button { margin:8px 0 0; }
+@media(max-width:480px) {
+  #timeclock { padding:12px; }
+  #timeclock .accounting-window:not([hidden]) { grid-template-columns:minmax(0,1fr); }
+  #timeclock .accounting-period > .accounting-provider { margin-left:0; }
+  #timeclock .accounting-mail { padding:14px; }
+}

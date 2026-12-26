@@ -660,7 +660,7 @@ function importReviewRows(jobs,mode='pending',query='') {
     if (!String(job.vehicle || '').trim()) missing.push('Vehicle');
     const hasInvoice=!!(job.invoiceEvidence || job.revenue || job.invoiceSent || job.payment?.invoiceNumber || ['Paid','Invoiced'].includes(job.invoiceStatus));
     if (mode==='pending' && reviewed || mode==='missing' && !missing.length || mode==='reviewed' && !reviewed || mode==='invoiceMissing' && hasInvoice || mode==='invoiceLinked' && !hasInvoice) return [];
-    const haystack=[job.id,job.dispatchNumber,job.provider,job.location,job.destination,job.vehicle,job.customer,job.payment?.invoiceNumber,job.invoiceEvidence?.number].filter(Boolean).join(' ').toLowerCase();
+    const haystack=[job.id,job.dispatchNumber,job.jobNumber,job.provider,job.location,job.destination,job.vehicle,job.customer,job.payment?.invoiceNumber,job.invoiceEvidence?.number].filter(Boolean).join(' ').toLowerCase();
     if (!terms.every(term=>haystack.includes(term.replace(/^#/,'')))) return [];
     return [{job,key,reviewed,missing}];
   }).sort((a,b)=>(b.job.mailAt || b.job.received || 0)-(a.job.mailAt || a.job.received || 0) || String(a.job.id).localeCompare(String(b.job.id)));
@@ -697,8 +697,10 @@ function renderImportReview() {
       createElement('span',{textContent:'Pickup: '+(job.location || 'Not supplied')}));
     if (job.destination) card.append(createElement('span',{textContent:'Drop-off: '+job.destination}));
     if (job.vehicle) card.append(createElement('span',{textContent:job.vehicle}));
+    if (job.jobNumber) card.append(createElement('small',{textContent:'Job #'+job.jobNumber}));
     const invoiceLabel=job.invoiceEvidence ? 'Prior Gmail invoice linked · '+formatCurrency(job.invoiceEvidence.total) : job.revenue ? (job.invoiceStatus || 'Draft')+' · '+formatCurrency(job.revenue.total) : job.payment?.invoiceNumber ? 'Invoice #'+job.payment.invoiceNumber+' · no saved charges' : ['Paid','Invoiced'].includes(job.invoiceStatus) ? job.invoiceStatus+' · check saved records' : 'No linked invoice';
-    card.append(createElement('small',{textContent:'Invoice: '+invoiceLabel}));
+    const invoiceNumber=job.payment?.invoiceNumber || job.invoiceEvidence?.number;
+    card.append(createElement('small',{textContent:'Invoice: '+(invoiceNumber && !invoiceLabel.startsWith('Invoice #')?'#'+invoiceNumber+' · ':'')+invoiceLabel}));
     if (missing.length) card.append(createElement('small',{className:'import-missing',textContent:'Check: '+missing.join(', ')}));
     if (job.dispatchChange && !job.dispatchChange.decision) card.append(createElement('small',{className:'import-missing',textContent:'Dispatch change · confirm with dispatch'}));
     const actions=createElement('div',{className:'import-actions'});
@@ -756,7 +758,7 @@ function renderJobSelect() {
     filters.append(button);
   }
   const jobs = state.jobs.filter(job=>query
-    ? [job.id,job.dispatchNumber,job.reference,job.rfid,job.badgeNumber,job.fileNumber,job.customer,job.phone,job.location,job.destination,job.vehicle,job.vin,job.provider]
+    ? [job.id,job.dispatchNumber,job.jobNumber,job.payment?.invoiceNumber,job.invoiceEvidence?.number,job.reference,job.rfid,job.badgeNumber,job.fileNumber,job.customer,job.phone,job.location,job.destination,job.vehicle,job.vin,job.provider]
       .some(field=>String(field ?? '').toLowerCase().includes(query))
     : callFilter==='All' || callGroup(job)===callFilter).sort((a,b)=>b.received-a.received);
   if (!jobs.length) feed.textContent = query ? 'No matching calls' : 'No '+callFilter.toLowerCase()+' calls';
@@ -1086,7 +1088,8 @@ function showCallScreen(scroll=false) {
   const steps=document.querySelector('.steps');
   if (!steps) return;
   const links=[...steps.querySelectorAll('a')];
-  const current=links.find(link=>link.hash===location.hash && !link.hidden &&
+  const screenHash=location.hash==='#accounting'?'#shift':location.hash;
+  const current=links.find(link=>link.hash===screenHash && !link.hidden &&
     (getInvoiceJob() || link.hash==='#shift')) || links[0];
   steps.parentElement.dataset.screen=current.hash.slice(1);
   if (current.hash==='#shift') showAuditHistory();
@@ -1100,7 +1103,9 @@ function showCallScreen(scroll=false) {
     else link.removeAttribute('aria-current');
   }
   if (scroll && location.hash!=='#imports') {
-    steps.scrollIntoView({block:'start'});
+    if (location.hash==='#accounting' && document.querySelector('#accountingReport')) {
+      const report=document.querySelector('#accountingReport');report.open=true;report.scrollIntoView({block:'start'});
+    } else steps.scrollIntoView({block:'start'});
     if (current.hash==='#photos' && sessionStorage.getItem(operatorKey('focusOdometer'))) {
       sessionStorage.removeItem(operatorKey('focusOdometer'));
       document.querySelector('[data-slot="odometer"]')?.scrollIntoView({block:'center'});
