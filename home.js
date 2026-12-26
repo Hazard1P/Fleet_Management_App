@@ -1,4 +1,23 @@
+// Show the public presentation only after the session check confirms that
+// no account is signed in. A session error never unlocks the private dashboard.
+function showSignedOutHome() {
+  if(account.user)return;
+  const landing=document.getElementById('publicLanding');if(!landing)return;
+  document.body.dataset.homeState='signed-out';landing.hidden=false;
+  document.querySelector('main').hidden=true;
+  document.getElementById('heroLabel').textContent='AUTHORIZED OPERATOR WORKSPACE';
+  document.getElementById('heroTitle').textContent='Fleet management, made simple.';
+  document.getElementById('heroText').textContent='Sign in with your authorized Google account to open your private Fleet workspace.';
+  document.getElementById('primaryAction').hidden=true;
+  document.getElementById('heroTime').hidden=true;
+}
+function showPrivateHome() {
+  const landing=document.getElementById('publicLanding');if(!landing)return;
+  landing.hidden=true;document.body.dataset.homeState='private';
+}
+
 function renderDriverHome() {
+  if(document.body?.dataset.homeState==='signed-out')return;
   const byId=id=>document.getElementById(id);
   const {ordered,active,completed,focus:job} = driverQueue(state.jobs);
   const interval = currentInterval(job);

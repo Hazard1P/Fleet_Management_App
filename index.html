@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="/home.css">
 </head>
-<body class="index">
+<body class="index" data-home-state="checking">
   <header class="brand">
     <img src="/icon-192.png" width="48" height="48" alt="">
     <div><strong>TONKS <em>TOWING</em></strong><span>Fleet workspace</span></div>
@@ -19,14 +19,23 @@
   <section class="road">
     <div class="intro">
       <div class="hero-meta">
-        <p id="heroLabel">Driver sign-in</p>
+        <p id="heroLabel">AUTHORIZED OPERATOR WORKSPACE</p>
         <span id="heroTime" class="interval" role="timer" aria-label="Current interval" hidden></span>
       </div>
-      <h1 id="heroTitle">Welcome back</h1>
-      <p id="heroText">Your calls, photos and invoices in one place.</p>
+      <h1 id="heroTitle">Fleet management, made simple.</h1>
+      <p id="heroText">Sign in with your authorized Google account to open your private Fleet workspace.</p>
       <div id="signIn"></div>
       <a hidden id="primaryAction"><span></span> <span aria-hidden="true">→</span></a>
     </div>
+  </section>
+  <section id="publicLanding" class="public-landing" hidden aria-labelledby="publicLandingTitle">
+    <div class="landing-heading"><p class="landing-kicker">BUILT FOR THE WORKDAY</p><h2 id="publicLandingTitle">One workspace from dispatch to closeout.</h2><p>A focused experience designed for towing operations, with protected access for authorized operators.</p></div>
+    <div class="landing-features">
+      <article><span class="landing-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6h13v11H2zM15 9h4l3 4v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg></span><h3>Dispatch workflow</h3><p>Organize assignments and service progress throughout the workday.</p></article>
+      <article><span class="landing-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/></svg></span><h3>Shift management</h3><p>Keep clock, schedule and shift review tools together.</p></article>
+      <article><span class="landing-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3h16v18H4zM8 8h8M8 12h8M8 16h4"/></svg></span><h3>Accounting tools</h3><p>Prepare organized billing records and review operational reports.</p></article>
+    </div>
+    <aside class="landing-privacy"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg><div><strong>Private by account</strong><p>Operational records, account details and reports are not displayed on this public page. Sign in to access your assigned workspace.</p></div></aside>
   </section>
   <nav class="legal-links" aria-label="Privacy and legal">
     <a href="/privacy.html">Privacy Policy</a>
@@ -122,6 +131,7 @@
     </section>
   </main>
   <footer id="driverAccount"></footer>
+  <footer class="fleet-copyright"><p>Copyright &copy; 2026 Central Synaptic Intelligence Systems</p><small>Application design and branding.</small></footer>
   <script src="calendar.js"></script>
   <script src="schedule.js"></script>
   <script src="timeclock.js"></script>

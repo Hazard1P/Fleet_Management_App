@@ -17,3 +17,7 @@ footer { border-top:1px solid #34516a; margin-top:2rem; padding-top:1rem; }
 .disclaimer { border-inline-start:3px solid #ffcb79; padding:.75rem 1rem; background:#102638; margin:1.25rem 0; }
 .disclaimer p { margin:.25rem 0 0; }
 @media print { .disclaimer { background:white; } }
+
+.fleet-copyright {display:block;text-align:center;margin-top:1rem;border-top:0;padding-top:0;color:#b1c6d8;font-size:.8rem;}
+.fleet-copyright p {font-weight:650;margin:0;}.fleet-copyright small {color:#a2b8cb;font-size:.75rem;}
+@media print {footer.fleet-copyright {display:block;color:#222;}.fleet-copyright small {color:#222;}}

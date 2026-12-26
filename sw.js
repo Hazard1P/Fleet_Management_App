@@ -1,5 +1,5 @@
 // Cache only the public offline notice. No customer, API or OAuth data.
-const cacheName = 'tonks-offline-v2';
+const cacheName = 'tonks-offline-v3';
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(cacheName).then(cache=>cache.add('/offline.html')).then(()=>self.skipWaiting()));
 });
@@ -10,7 +10,7 @@ self.addEventListener('fetch',event=>{
   event.respondWith(fetch(event.request).catch(()=>caches.match('/offline.html',{cacheName})));
 });
 
-self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
+self.addEventListener('activate',event=>event.waitUntil(caches.delete('tonks-offline-v2').then(()=>self.clients.claim())));
 // Web Push still requires a user-visible notification; when a focused tab
 // confirms the in-app sound, use a silent notification instead of a second alert.
 function foregroundDispatch(page) {

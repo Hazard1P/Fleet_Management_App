@@ -246,7 +246,8 @@ async function startWorkspace() {
     script.src = 'https://accounts.google.com/gsi/client';
     script.onerror = () => accountStatus('Google sign-in unavailable. Check connectivity.');
     if (!account.user) {
-      accountStatus('Sign in to open your private calls.');
+      if(typeof showSignedOutHome==='function')showSignedOutHome();
+      accountStatus('Sign in with your authorized Google account.');
       const label=document.createElement('label');
       const remember=Object.assign(document.createElement('input'),{type:'checkbox',checked:true});
       label.append(remember,' Stay signed in for 30 days on this device');
@@ -343,8 +344,14 @@ async function startWorkspace() {
     account.lastCheck=Date.now();
     watchCalls();
     accountStatus('Calls loaded');
-  } else accountStatus('Local mode · Google sign-in is not configured.');
+  } else {
+    accountStatus('Google sign-in is not configured.');
+    // The public Home must never hydrate legacy local drafts as a signed-out account.
+    if(typeof showSignedOutHome==='function'){showSignedOutHome();return;}
+    accountStatus('Local mode · Google sign-in is not configured.');
+  }
   if (signIn) document.querySelector('#driverAccount').prepend(panel);
+  if(typeof showPrivateHome==='function')showPrivateHome();
   main.hidden = false;
   init();
   if (typeof wireProfile==='function') wireProfile();

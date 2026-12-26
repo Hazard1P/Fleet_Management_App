@@ -90,3 +90,38 @@
 
 .index .import-shortcut { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin:0 0 16px; padding:14px; border:1px solid #375b73; border-radius:14px; background:#16334a; color:#eaf7ff; min-height:48px; }
 .import-shortcut #importReviewCount { margin-left:auto; color:#ffd18b; font-size:13px; }
+/* Public introduction appears only after sign-out is confirmed. */
+.index[data-home-state="signed-out"] .road {min-height:clamp(390px,47vw,500px);border-color:#3a607c;background:#102638;box-shadow:0 18px 60px #020a1477;}
+.index[data-home-state="signed-out"] .road::before {background:linear-gradient(90deg,#102638 20%,#102638e8 38%,transparent 71%),url('/roadside.svg') right center/auto 100% no-repeat;}
+.index[data-home-state="signed-out"] .intro {width:56%;padding:clamp(26px,4.5vw,58px);}
+.index[data-home-state="signed-out"] #heroLabel {display:inline-block;color:#8de2ff;font-size:11px;letter-spacing:.13em;background:#163950;border:1px solid #3b627b;border-radius:999px;padding:7px 11px;}
+.index[data-home-state="signed-out"] .road h1 {font-size:clamp(38px,5.5vw,66px);line-height:1.03;letter-spacing:-.05em;margin:12px 0;}
+.index[data-home-state="signed-out"] #heroText {max-width:38ch;font-size:16px;color:#d7e7f2;}
+.index[data-home-state="signed-out"] #signIn {max-width:390px;}
+.index[data-home-state="signed-out"] #signIn .account {padding:14px;background:#0b192be6;border:1px solid #30516a;border-radius:14px;gap:9px;}
+.index[data-home-state="signed-out"] #signIn .account #accountStatus {font-size:13px;color:#c3d9e7;}
+.index[data-home-state="signed-out"] #signIn .account label {display:flex;align-items:center;gap:8px;font-size:13px;color:#bdd2e4;}
+.index[data-home-state="signed-out"] #signIn .account input[type="checkbox"] {accent-color:#ffbe55;width:18px;height:18px;}
+.public-landing {padding:clamp(20px,4vw,40px) 0 10px;}
+.landing-heading {max-width:650px;margin:0 0 18px;}
+.landing-kicker {font-size:11px;font-weight:800;letter-spacing:.14em;color:#80dcff;margin:0 0 8px;}
+.landing-heading h2 {font-size:clamp(24px,4vw,34px);letter-spacing:-.035em;line-height:1.2;margin:0;}
+.landing-heading > p:last-child {color:#b7ccdd;line-height:1.5;max-width:55ch;margin:10px 0 0;}
+.landing-features {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}
+.landing-features article {min-width:0;background:linear-gradient(155deg,#122c41,#101f31);border:1px solid #29465d;border-radius:18px;padding:18px;}
+.landing-icon {display:grid;place-items:center;width:44px;height:44px;background:#173b53;color:#80dcff;border:1px solid #315c76;border-radius:12px;}
+.landing-features article:nth-child(2) .landing-icon {background:#3d3226;color:#ffcb73;border-color:#745c38;}
+.landing-features article:nth-child(3) .landing-icon {background:#16383b;color:#82edc7;border-color:#2f625d;}
+.landing-icon svg,.landing-privacy svg {width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+.landing-features h3 {font-size:17px;margin:12px 0 6px;}
+.landing-features p {font-size:14px;line-height:1.55;color:#bed1e2;margin:0;}
+.landing-privacy {display:flex;gap:14px;align-items:flex-start;background:#102a31;border:1px solid #30575e;border-radius:14px;margin-top:12px;padding:15px;}
+.landing-privacy svg {flex:none;color:#82edc7;}.landing-privacy strong {color:#e6faf5;font-size:15px;}.landing-privacy p {color:#bdd7d8;font-size:13px;margin:4px 0 0;line-height:1.5;}
+.index[data-home-state="signed-out"] .fleet-copyright {margin-bottom:24px;}
+@media(max-width:680px){
+  .index[data-home-state="signed-out"] .road {min-height:0;}
+  .index[data-home-state="signed-out"] .road::before {background:linear-gradient(#102638 0%,#102638c9 19%,transparent 65%) bottom/100% 52vw no-repeat,url('/roadside.svg') right bottom/125% auto no-repeat;}
+  .index[data-home-state="signed-out"] .intro {width:100%;padding:24px 20px 47%;}
+  .index[data-home-state="signed-out"] .road h1 {font-size:clamp(33px,9.5vw,48px);}
+  .landing-features {grid-template-columns:minmax(0,1fr);gap:9px;}.landing-features article {padding:15px;}.landing-features h3 {margin-top:10px;}
+}

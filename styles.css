@@ -1296,3 +1296,9 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 #chargeLinks button { flex:1; min-height:44px; padding:6px; font-size:14px; margin:0; }
 #billing:is(.manual-only,.rates-pending) #chargeLinks { display:none; }
 #serviceHeading,#manualCharges summary { scroll-margin-top:90px; }
+
+/* Copyright is a quiet, non-sticky page footer; no account data is exposed. */
+.fleet-copyright {width:min(100% - 28px,940px);margin:20px auto 56px;padding:16px 4px;border-top:1px solid #294259;text-align:center;color:#b1c6d8;overflow-wrap:anywhere;font-size:12px;line-height:1.5;}
+.fleet-copyright p {margin:0;font-weight:650;}
+.fleet-copyright small {display:block;margin:3px 0 0;color:#a2b8cb;font-size:11px;}
+@media print {.fleet-copyright,.fleet-copyright small {color:#222;border-color:#aaa;}}
