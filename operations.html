@@ -188,10 +188,26 @@
       </details>
     </section>
     <section class="card" id="shift">
-      <h2>End of shift</h2>
-      <a id="accountingShortcut" class="import-shortcut accounting-shortcut" href="#accounting" hidden><span>Accounting shift summary</span><span aria-hidden="true">→</span></a>
-      <details id="auditHistory">
-        <summary>Review past invoices</summary>
+      <header class="shift-heading">
+        <h2>My shift</h2><a href="#shift-clock" id="dutyLink">Shift clock</a>
+      </header>
+      <nav class="shift-nav" aria-label="Shift tools">
+        <a href="#shift-clock">Clock</a>
+        <a href="#shift">Invoices</a>
+        <a href="#past-invoices">History</a>
+        <a href="#accounting">Reports</a>
+      </nav>
+      <div id="pendingInvoices">
+        <p class="shift-total" role="status"></p>
+        <a id="firstIssue" hidden></a>
+        <div class="shift-items"></div>
+        <div id="payment-summary" aria-live="polite"></div>
+        <button id="sendShift" disabled>Review and send invoices</button>
+        <output id="shiftResult" role="status"></output>
+        <a id="nextCall" class="next-step" hidden></a>
+      </div>
+      <section id="auditHistory">
+        <h3>Review past invoices</h3>
         <form class="audit-filters">
           <label>Search past calls<input type="search" name="query" placeholder="Call, job, invoice, address or charge"></label>
           <label>Status<select name="group">
@@ -237,14 +253,7 @@
           <button type="button" data-step="1">Next</button>
         </div>
         <div class="audit-list"></div>
-      </details>
-      <p class="muted">Completed calls stay here until invoiced. Save each draft first. Each invoice goes separately to its original sender.</p>
-      <div class="shift-items"></div>
-      <a id="nextCall" class="next-step" hidden></a>
-      <p class="shift-total"></p>
-      <div id="payment-summary" aria-live="polite"></div>
-      <button disabled>Review and send invoices</button>
-      <output role="status"></output>
+      </section>
       <section id="timeclock" hidden></section>
     </section>
   </main>

@@ -1172,3 +1172,41 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
   #timeclock .accounting-period > .accounting-provider { margin-left:0; }
   #timeclock .accounting-mail { padding:14px; }
 }
+
+/* Shift tools share one header and retain form values between views. */
+#shift:not([data-view="past-invoices"]) #auditHistory,
+#shift:not([data-view="shift"]) #pendingInvoices,
+#shift:not([data-view="accounting"],[data-view="shift-clock"]) #timeclock,
+#shift[data-view="shift-clock"] :is(#accountingReport,.tax-link),
+#shift[data-view="accounting"] #timeclock > :not(#accountingReport,.tax-link,output,[data-reload]) { display:none; }
+.shift-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+#shift .shift-heading h2 { margin:0; font-size:21px; }
+#shift #dutyLink { font-size:13px; color:#c8d7ea; padding:10px 0; text-align:right; overflow-wrap:anywhere; }
+#shift #dutyLink::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:currentColor; margin-right:6px; }
+#shift #dutyLink[data-active=true] { color:#65efc2; }
+.shift-nav { display:grid; grid-template-columns:repeat(4,1fr); gap:2px; background:#071421; padding:4px; border-radius:14px; margin:10px 0 16px; }
+#shift .shift-nav a { display:grid; place-items:center; min-height:44px; border-radius:10px; color:#bcd2e6; font-size:clamp(12px,3.5vw,15px); text-decoration:none; }
+#shift .shift-nav [aria-current] { background:#23506b; color:#fff; box-shadow:inset 0 -2px #76d6ff; }
+#pendingInvoices > .shift-total { display:grid; gap:4px; padding:16px; margin:0 0 12px; background:linear-gradient(115deg,#103a42,#102639); border:1px solid #27515a; border-radius:14px; }
+#pendingInvoices > .shift-total strong { font-size:24px; color:#83f1ce; font-variant-numeric:tabular-nums; }
+#pendingInvoices > .shift-total span { font-size:14px; color:#d2e5ec; font-weight:500; }
+#shift #nextCall { color:#102339; }
+#firstIssue:not([hidden]), #shift .tax-link { display:block; padding:12px 0; line-height:1.45; }
+#shift #firstIssue { color:#ffce78; margin-bottom:8px; }
+#shift #auditHistory { border:0; padding:0; }
+#shift #timeclock { margin-top:0; }
+#shift[data-view="accounting"] #accountingReport { margin:0; border:0; padding:0; }
+#shift :is(#shiftResult,#timeclock > output):empty { display:none; }
+#shift .shift-nav a:focus-visible { outline:2px solid #ffbe55; }
+#shift :is(#auditHistory,#accountingReport) > h3 { font-size:17px; margin:0 0 12px; }
+#shift .shift-items summary { color:#9edcff; font-weight:600; padding:14px 0 4px; cursor:pointer; }
+#shift #auditHistory :is(#fillHistory,.audit-filters button) { background:#193952; color:#d2ebff; margin-bottom:8px; }
+#shift #auditHistory .audit-filters label:last-of-type { display:flex; align-items:center; gap:6px; min-height:48px; font-size:14px; }
+#shift .audit-filters input[type=date] { color-scheme:dark; }
+.operator-settings { width:min(100% - 28px,940px); margin:auto auto 10px; }
+.operator-settings > summary { padding:12px 0; font-size:14px; color:#9edcff; cursor:pointer; }
+.operator-settings > details { width:100%; margin:0; }
+.operations .workspace[data-screen="shift"] { min-height:100svh; align-content:start; padding-bottom:90px; }
+.index .shift-shortcuts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.index .shift-shortcuts > a { font-size:clamp(13px,3.6vw,16px); font-weight:700; padding:10px; }
+#shift .shift-reference { color:#c3d5e6; margin-bottom:0; }

@@ -515,6 +515,9 @@ function paymentEditor(job,finishing=false) {
     }
     current.clearedPaymentFields=[...cleared];
     current.payment=Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value.trim()]));
+    for (const reference of document.querySelectorAll('.shift-reference')) {
+      if (reference.dataset.call===job.id) reference.textContent=tonksInvoice(current) || 'Add Tonks invoice number';
+    }
     renderPaymentSummary();
     persistState();
     for (const other of document.querySelectorAll('.payment-fields')) {
@@ -705,18 +708,19 @@ function showAuditHistory() {
   const pages=panel.querySelector('.audit-pages');
   const picker=pages.querySelector('select');
   const [prev,next]=pages.querySelectorAll('button');
-  panel.querySelector('summary').textContent='Review past invoices · '+rows.filter(r=>r.issues.length).length+' flagged';
+  panel.querySelector('h3').textContent='Review past invoices · '+rows.filter(r=>r.issues.length).length+' flagged';
   function display(requested=1) {
-    if (!panel.open) return;
     const filters=Object.fromEntries(new FormData(form));
     const result=historyPage(rows,filters,requested);
     panel.querySelector('.audit-count').textContent=filters.from && filters.to && filters.from>filters.to ?
       'Choose an end date on or after the start date.' :
       result.count+(result.count===1?' match · ':' matches · ')+formatCurrency(result.total)+' saved across all pages';
     const fill=panel.querySelector('#fillHistory');
+    fill.hidden=!result.count;
     fill.disabled=invoiceSending || !result.count;
     fill.onclick=()=>reviewHistoryFill(result.matches.map(row=>row.job));
     const review=panel.querySelector('#bulkReview');
+    review.hidden=!result.count;
     review.disabled=invoiceSending || !result.count;
     review.onclick=()=>reviewBulk(result.matches.map(row=>row.job.id));
     pages.hidden=result.pages===1;
@@ -747,7 +751,6 @@ function showAuditHistory() {
   picker.onchange=()=>display(Number(picker.value));
   prev.onclick=()=>display(Number(picker.value)-1);
   next.onclick=()=>display(Number(picker.value)+1);
-  panel.ontoggle=()=>display(Number(picker.value) || 1);
   display(Number(picker.value) || 1);
 }
 

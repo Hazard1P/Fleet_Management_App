@@ -231,8 +231,8 @@ function wireTimeclock() {
     <output role="status"></output>
     <button type="button" data-reload hidden>Reload shift</button>
     <details hidden><summary>Recent shifts</summary><div data-recent></div></details>
-    <details class="accounting-report" id="accountingReport">
-      <summary>Accounting shift summary</summary>
+    <section class="accounting-report" id="accountingReport">
+      <h3>Accounting shift summary</h3>
       <div class="accounting-content">
       <label>Reporting period<select data-accounting-shift></select></label>
       <div class="accounting-window" hidden>
@@ -266,7 +266,8 @@ function wireTimeclock() {
         <h2 id="accountingMailTitle">Review shift summary email</h2><dl class="event-times accounting-mail-meta" data-mail-header></dl><pre data-mail-body></pre><p data-mail-status role="status"></p>
         <button type="button" data-mail-send>Send summary and CSV</button><button type="button" data-mail-cancel class="secondary">Cancel</button>
       </dialog>
-    </details>`;
+    </section>
+    <a class="tax-link" href="statistics.html#taxRecords">Tax records &amp; CSV exports →</a>`;
   panel.hidden=false;
   const form=panel.querySelector('form');
   const {truck,reading,note}=form.elements;
@@ -287,12 +288,6 @@ function wireTimeclock() {
   const mailSend=mailDialog.querySelector('[data-mail-send]'),mailCancel=mailDialog.querySelector('[data-mail-cancel]');
   let mailBusy=false,mailPreview=null;
   const attemptedSubjects=new Set();
-  const reportDetails=panel.querySelector('.accounting-report');
-  reportDetails.open=location.hash==='#accounting';
-  const shortcut=document.querySelector('#accountingShortcut');
-  const openAccounting=()=>{reportDetails.open=true;reportDetails.scrollIntoView({block:'start'});};
-  if (shortcut) {shortcut.hidden=false;shortcut.onclick=event=>{if(location.hash==='#accounting'){event.preventDefault();openAccounting();}};}
-  if (location.hash==='#accounting') requestAnimationFrame(openAccounting);
   const reportHint=panel.querySelector('[data-accounting-hint]');
   const listSection=panel.querySelector('.accounting-call-list'),list=panel.querySelector('[data-accounting-rows]');
   const filter=panel.querySelector('[data-accounting-filter]'),search=panel.querySelector('[data-accounting-search]');
@@ -458,6 +453,11 @@ function wireTimeclock() {
   }
   function draw() {
     if (!clock) return;
+    const duty=document.querySelector('#dutyLink');
+    if (duty) {
+      duty.dataset.active=String(!!clock.active);
+      duty.textContent=clock.active?'On duty · Truck '+clock.active.truck:'Off duty';
+    }
     const work=clock.active || clock.history[0];
     title.textContent=clock.active?'On duty':work?'Last shift':'Start a shift';
     duration();
@@ -500,7 +500,7 @@ function wireTimeclock() {
       form.previousElementSibling.textContent=active?'Finish shift & post-trip checks':'Clock in & pre-trip checks';
       if (edit) {
         selectedShift=shiftKey(active || clock.history[0]);
-        if (!active) reportDetails.open=true;
+        if (!active && location.hash==='#shift-clock') location.hash='#accounting';
         reportStatus.textContent='';
         form.querySelector('details').open=false;
         form.parentElement.open=false;

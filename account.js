@@ -339,6 +339,13 @@ async function startWorkspace() {
     const notifications=wireNotifications(panel);
     wireDispatchPermissions(panel,notifications,account.dispatchSound);
     backgroundSettings();
+    if (document.querySelector('#shift')) {
+      const settings=createElement('details',{className:'operator-settings'});
+      settings.append(createElement('summary',{textContent:'Gmail & dispatch settings'}));
+      panel.after(settings);
+      for (const item of document.querySelectorAll('.background-mail,.dispatch-notifications,.dispatch-sound,.dispatch-permissions-entry'))
+        settings.append(item);
+    }
   }
   if (document.querySelector('#mail')) wireMail();
   if (account.user && document.querySelector('#history')) wireHistory();

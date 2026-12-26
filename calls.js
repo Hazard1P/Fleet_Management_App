@@ -395,8 +395,11 @@ function drawClock() {
   const charges = document.querySelector('#timeCharges');
   charges.replaceChildren();
   const picker = document.querySelector('#switchCall');
-  document.querySelector('.steps').hidden = !job;
-  document.querySelector('.steps a[href="#photos"]').hidden = !account.user;
+  const steps=document.querySelector('.steps');
+  steps.hidden=false;
+  for (const link of steps.querySelectorAll('a'))
+    link.hidden=(!job && !['#call','#shift'].includes(link.hash)) || (link.hash==='#photos' && !account.user);
+  if (!job) document.querySelector('#stepPhase').textContent='No call';
   showCallScreen();
   if (!picker.dataset.ready || !job) picker.open = !job;
   picker.dataset.ready = job ? 'yes' : '';

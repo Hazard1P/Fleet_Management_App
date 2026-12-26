@@ -1164,14 +1164,19 @@ test('accounting job number is separately labelled and does not change an existi
 test('accounting deep link selects the Shift screen even when there is no call selected',()=>{
   const run=app();
   run(`const location={hash:'#accounting'};
-    const report={open:false,count:0,scrollIntoView(){this.count++}};
+    const shift={dataset:{},querySelectorAll:()=>[]};
     const links=['#call','#photos','#billing','#invoice','#shift'].map(hash=>({hash,hidden:false,setAttribute(){this.selected=true},removeAttribute(){this.selected=false}}));
     const steps={parentElement:{dataset:{}},querySelectorAll(){return links},scrollIntoView(){}};
-    document.querySelector=selector=>selector==='.steps'?steps:selector==='#accountingReport'?report:null;
+    document.querySelector=selector=>selector==='.steps'?steps:selector==='#shift'?shift:null;
     showAuditHistory=()=>{};state.jobs=[];showCallScreen(true);`);
   assert.equal(run('steps.parentElement.dataset.screen'),'shift');
   assert.equal(run('links[4].selected'),true);
-  assert.equal(run('report.open'),true);assert.equal(run('report.count'),1);
+  assert.equal(run('shift.dataset.view'),'accounting');
+  for (const view of ['shift-clock','past-invoices','shift']) {
+    run("location.hash='#"+view+"';showCallScreen(true)");
+    assert.equal(run('shift.dataset.view'),view);
+    assert.equal(run('steps.parentElement.dataset.screen'),'shift');
+  }
 });
 
 test('import and past-call searches resolve accounting job references without changing records',()=>{

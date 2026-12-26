@@ -1088,11 +1088,22 @@ function showCallScreen(scroll=false) {
   const steps=document.querySelector('.steps');
   if (!steps) return;
   const links=[...steps.querySelectorAll('a')];
-  const screenHash=location.hash==='#accounting'?'#shift':location.hash;
+  const screenHash=['#accounting','#shift-clock','#past-invoices'].includes(location.hash)?'#shift':location.hash;
   const current=links.find(link=>link.hash===screenHash && !link.hidden &&
     (getInvoiceJob() || link.hash==='#shift')) || links[0];
   steps.parentElement.dataset.screen=current.hash.slice(1);
-  if (current.hash==='#shift') showAuditHistory();
+  if (current.hash==='#shift') {
+    const shift=document.querySelector('#shift');
+    if (shift) {
+      const view=location.hash.slice(1);
+      shift.dataset.view=view;
+      for (const link of shift.querySelectorAll('.shift-nav a')) {
+        if (link.hash===location.hash) link.setAttribute('aria-current','page');
+        else link.removeAttribute('aria-current');
+      }
+      if (view==='past-invoices') showAuditHistory();
+    }
+  }
   if (location.hash==='#imports') {
     const imports=document.querySelector('#importReview');
     if (imports) { imports.open=true;renderImportReview();if (scroll) imports.scrollIntoView({block:'start'}); }
@@ -1103,9 +1114,7 @@ function showCallScreen(scroll=false) {
     else link.removeAttribute('aria-current');
   }
   if (scroll && location.hash!=='#imports') {
-    if (location.hash==='#accounting' && document.querySelector('#accountingReport')) {
-      const report=document.querySelector('#accountingReport');report.open=true;report.scrollIntoView({block:'start'});
-    } else steps.scrollIntoView({block:'start'});
+    steps.scrollIntoView({block:'start'});
     if (current.hash==='#photos' && sessionStorage.getItem(operatorKey('focusOdometer'))) {
       sessionStorage.removeItem(operatorKey('focusOdometer'));
       document.querySelector('[data-slot="odometer"]')?.scrollIntoView({block:'center'});
@@ -1301,9 +1310,10 @@ function shiftRows(jobs) {
 function renderShift() {
   const panel=document.querySelector('#shift');
   if (!panel) return;
-  if (location.hash==='#shift') showAuditHistory();
+  if (location.hash==='#past-invoices') showAuditHistory();
   const rows=shiftRows(state.jobs);
   const list=panel.querySelector('.shift-items');
+  const expanded=new Set([...list.querySelectorAll('details[open]')].map(el=>el.dataset.id));
   list.replaceChildren();
   const held=state.jobs.filter(j=>pendingShiftInvoice(j) && shiftOnHold(j));
   for (const job of held) {
@@ -1317,13 +1327,18 @@ function renderShift() {
     const row=createElement('article');
     row.append(createElement('a',{textContent:job.provider+' · #'+(job.dispatchNumber || job.id)+' →',href:'operations.html?call='+encodeURIComponent(job.id)+'#invoice'}),
       createElement('small',{textContent:to || 'No verified sender'}));
+    const details=createElement('details',{open:expanded.has(job.id)});
+    details.dataset.id=job.id;
+    details.append(createElement('summary',{textContent:'Items, photos & payment'}));
     for (const line of lines) {
       const item=createElement('div',{className:'summary-line'});
       item.append(createElement('span',{textContent:line.label+' × '+Number(line.qty.toFixed(6))}),
         createElement('strong',{textContent:formatCurrency(line.subtotal)}));
-      row.append(item);
+      details.append(item);
     }
-    row.append(createElement('strong',{textContent:formatCurrency(total)+' · '+(problem || 'Saved')}));
+    const reference=createElement('small',{className:'shift-reference',textContent:tonksInvoice(job) || 'Add Tonks invoice number'});
+    reference.dataset.call=job.id;
+    row.append(createElement('strong',{textContent:formatCurrency(total)+' · '+(problem || 'Saved')}),reference);
     if (job.shiftSending && !invoiceSending) {
       const retry=createElement('button',{textContent:'I checked Gmail Sent · Allow retry'});
       retry.onclick=()=>{
@@ -1339,8 +1354,8 @@ function renderShift() {
       textContent:job.photoSending?'Check Gmail Sent · Photo delivery uncertain →':'Review dispatch photos →'});
     const photoLink=createElement('small');
     photoLink.append(dispatch);
-    row.append(photoLink);
-    row.append(paymentEditor(job));
+    details.append(photoLink,paymentEditor(job));
+    row.append(details);
     list.append(row);
   }
   const {active,focus}=driverQueue(state.jobs);
@@ -1362,11 +1377,25 @@ function renderShift() {
   }
   const ready=rows.filter(r=>!r.problem);
   renderPaymentSummary(rows);
-  panel.querySelector('.shift-total').textContent=rows.length ?
-    ready.length+' of '+rows.length+' ready · '+formatCurrency(ready.reduce((sum,r)=>sum+r.total,0))+' CAD'+(held.length?' · '+held.length+' on hold':'') : held.length ? 'Invoices on hold · Review above' : 'No pending shift invoices';
-  const finish=panel.querySelector(':scope > button');
+  const pending=rows.length+held.length;
+  const amount=formatCurrency(roundCurrency(ready.reduce((sum,r)=>sum+r.total,0)));
+  const summary=panel.querySelector('.shift-total');
+  summary.replaceChildren(createElement('strong',{textContent:pending?amount:'All caught up'}),
+    createElement('span',{textContent:pending?ready.length+' of '+pending+' invoices ready':'No pending invoices'}));
+  const issue=panel.querySelector('#firstIssue');
+  const blocked=rows.find(r=>r.problem);
+  const target=blocked?.job || held[0];
+  issue.hidden=!target;
+  if (target) {
+    const screen=ratesPending(target)?'call':target.revenue?'invoice':'billing';
+    issue.href='operations.html?call='+encodeURIComponent(target.id)+'#'+screen;
+    issue.textContent='Review #'+(target.dispatchNumber || target.id)+' · '+(blocked?.problem || 'Check charges')+' →';
+  }
+  const finish=panel.querySelector('#sendShift');
+  finish.hidden=!rows.length;
   finish.disabled=!account.user || invoiceSending || !ready.length || ready.length!==rows.length;
-  finish.onclick=()=>finishShift(panel.querySelector('output'));
+  finish.textContent=finish.disabled?'Review and send invoices':'Review and send '+ready.length+' invoice'+(ready.length===1?'':'s');
+  finish.onclick=()=>finishShift(panel.querySelector('#shiftResult'));
 }
 
 function paymentSummary(rows) {
