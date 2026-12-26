@@ -564,7 +564,10 @@ function renderSummary() {
   const draftTotal = document.querySelector("#draftTotal");
   if (draftTotal) {
     draftTotal.textContent = ratesPending(getInvoiceJob()) ? 'On hold' : formatCurrency(total);
-    document.querySelector('#stepLines').textContent = lines.length + (lines.length===1 ? ' item' : ' items');
+    const count=lines.length + (lines.length===1 ? ' item' : ' items');
+    document.querySelector('#stepLines').textContent=count;
+    document.querySelector('#draftCount').textContent='Draft · '+count;
+    document.querySelector('#chargeTotal').textContent=draftTotal.textContent;
   }
   showBilling(getInvoiceJob(), lines);
   const quick=document.querySelector('.scene-draft');
@@ -580,18 +583,18 @@ function renderSummary() {
 
     lines.forEach((line) => {
       const row = createElement('div', { className: 'summary-line' });
-      const lhs = line.type === 'percent'
-        ? line.label
-        : `${line.label} ${line.type === 'flat' ? '' : `× ${Number(line.qty.toFixed(6))}`}`.trim();
-      row.append(
-        createElement('span', { textContent: lhs }),
-        createElement('strong', { textContent: formatCurrency(line.subtotal) }),
-      );
+      const description=createElement('span',{textContent:line.label});
+      if (!['flat','percent'].includes(line.type)) {
+        const unit=line.type==='per_hour'?' hr':line.type==='per_km'?' km':'';
+        description.append(createElement('small',{textContent:
+          Number(line.qty.toFixed(6))+unit+' × '+formatCurrency(line.amount)}));
+      }
+      row.append(description,createElement('strong',{textContent:formatCurrency(line.subtotal)}));
       container.appendChild(row);
     });
 
     const totalRow = createElement('div', { className: 'total' });
-    totalRow.textContent = `Total: ${formatCurrency(total)}`;
+    totalRow.append(createElement('span',{textContent:'Total · CAD'}),createElement('strong',{textContent:formatCurrency(total)}));
     container.appendChild(totalRow);
   });
 }
@@ -1538,10 +1541,12 @@ function showDraftReview(job,lines,total) {
   }
   notes.push(...billingConflicts(job,lines));
   const review=document.querySelector('#invoiceReview');
+  const warnings=document.querySelector('#chargeWarnings');
+  warnings.replaceChildren();
   review.replaceChildren();
-  for (const text of notes) {
+  for (const text of new Set(notes)) {
     const p=createElement('p',{className:'billing-note',textContent:text});
-    box.append(p);
+    warnings.append(p);
     review.append(p.cloneNode(true));
   }
 }

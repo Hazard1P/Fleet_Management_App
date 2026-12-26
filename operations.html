@@ -96,6 +96,7 @@
     </section>
     <section id="billing" class="card configure-card" hidden>
       <h2 id="rateTitle">Charges</h2>
+      <a class="draft-strip" href="#invoice"><span><small id="draftCount"></small><strong id="chargeTotal"></strong></span>Review invoice →</a>
       <label id="rcmpBilling" hidden>RCMP billing
         <select id="rcmpSchedule">
           <option value="impound">Impound · RoadSafetyBC</option>
@@ -123,19 +124,23 @@
       <section id="autoBilling" class="billing-guide">
         <label>Draft billing
           <select id="billingMode">
-            <option value="time">Automatic time · Choose other rates</option>
-            <option value="standard">Standard vehicle · Base, time and distance</option>
-            <option value="manual">Manual · Keep current quantities</option>
+            <option value="time">Automatic time</option>
+            <option value="standard">Standard · Base, time & km</option>
+            <option value="manual">Manual quantities</option>
           </select>
         </label>
         <label id="distanceLabel">Provider distance before included km
           <input id="billingKm" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Enter verified km">
         </label>
         <label id="winchLabel"><input id="winchConfirmed" type="checkbox"> Sykes winching rate confirmed</label>
-        <small>Tap a price to change it for this call. Editing a line makes it manual. Review every charge before saving.</small>
-        <div id="draftReview"></div>
+        <details id="draftOptions">
+          <summary>Charge sources &amp; overrides</summary>
+          <small>Tap a price to edit it for this call. Reset restores automatic billing for that line.</small>
+          <div id="draftReview"></div>
+        </details>
       </section>
-      <div id="timeCharges"></div>
+      <div id="chargeWarnings"></div>
+      <details class="timer-options"><summary>Use recorded time</summary><div id="timeCharges"></div></details>
       <p class="muted" id="guidance"></p>
       <details id="manualCharges">
         <summary>Manual charges</summary>
@@ -164,24 +169,26 @@
         <button type="button" class="secondary find-prior">Check Gmail for existing invoice</button>
         <button type="button" class="secondary unlink-prior" hidden>Remove evidence link</button>
       </section>
-      <div id="invoiceTimes"></div>
       <ol class="checkpoints" aria-label="Invoice progress">
         <li id="finishCheck"></li>
         <li id="saveCheck"></li>
         <li id="sendCheck"></li>
       </ol>
       <div class="summary-panel"></div>
+      <div class="invoice-tools">
+        <a href="#billing" id="editInvoiceCharges">Edit charges</a>
+        <button id="reviewWithGemini" type="button" hidden>Gemini review</button>
+      </div>
       <details id="savedAudit" hidden></details>
       <div id="invoiceReview"></div>
-      <button id="reviewWithGemini" type="button" class="secondary" hidden>Review invoice with Gemini</button>
-      <a class="next-step" href="#billing">Edit charges →</a>
       <p id="billingState" role="status"></p>
       <a id="invoiceNext" class="next-step" hidden></a>
       <button class="attach-to-job">Save invoice</button>
-      <a class="next-step" href="#shift">Review shift invoices →</a>
       <p id="invoiceRecipient"></p>
       <button id="emailInvoice">Review and email invoice</button>
       <p id="invoiceResult" role="status"></p>
+      <details id="timeBreakdown"><summary>Call timeline</summary><div id="invoiceTimes"></div></details>
+      <a class="shift-link" href="#shift">Review shift invoices →</a>
       <details id="savedInvoice" hidden>
         <summary>Saved invoice and CSV</summary>
         <div class="invoice-job"></div>

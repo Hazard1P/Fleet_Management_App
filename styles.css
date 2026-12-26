@@ -1226,3 +1226,50 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 .standby-control { display:grid; gap:6px; text-align:center; margin:10px 0; }
 #clock .standby-control button { margin:0; min-height:48px; border:1px solid #55c9da; }
 #standbyEstimate, #cleanupEstimate { color:#bdeaf4; line-height:1.5; font-variant-numeric:tabular-nums; }
+
+/* Keep the current amount and the next invoice action easy to scan. */
+#billing { gap:10px; grid-template-columns:minmax(0,1fr); }
+#billing :is(h2,.billing-guide,#guidance,#manualCharges,#timeCharges) { margin:0; }
+#billing .billing-guide { padding:12px; gap:8px; }
+#billing summary,#invoice .shift-link,#invoice .invoice-tools > * {
+  display:flex; align-items:center; min-height:44px; color:var(--accent);
+  font-size:15px; font-weight:650; cursor:pointer; text-decoration:none;
+}
+#billing summary::before { content:'＋'; margin-right:7px; }
+#billing details[open] > summary::before { content:'−'; }
+#billing .draft-strip {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  color:var(--accent); background:#0b1929; border:1px solid #35546b; border-radius:12px;
+  padding:10px 12px; font-size:14px; font-weight:700; text-decoration:none;
+}
+.draft-strip span { display:grid; gap:2px; }
+.draft-strip small { color:#b9ccdc; font-weight:500; }
+.draft-strip strong { color:#ffcb73; font-size:21px; }
+#billing .draft-item button { flex:none; white-space:nowrap; }
+#billing :is(#chargeWarnings:empty,.timer-options:has(#timeCharges:empty)),
+#billing.rates-pending :is(.draft-strip,#chargeWarnings,.timer-options,a[href="#invoice"]),
+#invoice :is(#invoiceResult:empty,.invoice-tools:has(> [hidden] + [hidden])) { display:none; }
+#billing .filters { gap:8px; justify-content:space-between; }
+#billing #rateSearch { flex-basis:100%; }
+#billing .billing-note,#invoice .billing-note {
+  background:#30291e; padding:10px 12px; border-left:3px solid #ffbf60;
+  border-radius:6px; margin:5px 0; line-height:1.45; font-size:14px;
+}
+#invoice .summary-line { align-items:baseline; padding:10px 0; }
+#invoice .summary-line:first-child { padding-top:0; }
+#invoice .summary-line small { display:block; margin-top:4px; color:#acc6db; }
+#invoice .summary-line strong,#invoice .total { font-variant-numeric:tabular-nums; }
+#invoice .total { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin:0; border:0; }
+#invoice .total span { color:#c5d7e5; font-size:15px; }
+#invoice .invoice-tools { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+#invoice .invoice-tools button { width:auto; margin:0; background:transparent; border:0; padding:0 4px; }
+#invoice :is(#billingState,#invoiceRecipient) { margin:12px 0; font-size:14px; line-height:1.45; }
+#invoice :is(#timeBreakdown,.shift-link) { border-top:1px solid var(--border); }
+#invoice #timeBreakdown { margin-top:16px; }
+#invoice #emailInvoice:enabled { background:#ffc25a; color:#102339; }
+@media (max-width:600px) {
+  #billing .hour-controls { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+  #billing .hour-controls small { grid-column:1/-1; }
+  #billing .hour-controls button { padding:8px 2px; margin:0; }
+  #billing #rateGroups button { flex:auto; min-height:44px; padding:8px; }
+}

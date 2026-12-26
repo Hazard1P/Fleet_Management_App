@@ -286,6 +286,7 @@ function showBilling(job, lines) {
   checkpoint('#sendCheck',progress.sent,progress.sent ? 'Sent' : 'Email');
   const next = panel.querySelector('#invoiceNext');
   next.hidden = !['call','billing'].includes(progress.next);
+  panel.querySelector('#editInvoiceCharges').hidden=progress.next==='billing';
   next.href = '#'+progress.next;
   next.textContent = progress.next==='call' ? 'Return to call →' : 'Choose charges →';
   document.querySelector('#rateTitle').textContent = job.provider + ' charges · ' + job.id;
@@ -297,6 +298,7 @@ function showBilling(job, lines) {
   const to = invoiceRecipient(job);
   const linked = Boolean(job.originalMessageId || job.mailIds?.[0] || job.messageId);
   email.hidden = !progress.saved;
+  panel.querySelector('#invoiceRecipient').hidden=!progress.saved && linked && Boolean(to);
   email.disabled = !!job.invoiceEvidence || !!job.shiftSending || !account.user || !linked || !to || !progress.saved || !progress.complete || !lines.length || invoiceSending;
   email.textContent = job.invoiceSent ? 'Review and resend invoice' : 'Review and email invoice';
   email.onclick = ()=>sendOperatorInvoice(job);
