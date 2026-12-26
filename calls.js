@@ -195,7 +195,7 @@ async function sendProgress(job,automatic) {
   const source=job.originalMessageId || job.mailIds?.[0] || job.messageId;
   if (!account.user || !to || !source || job.statusEmails?.[key] || sendingUpdates.has(attempt)) return;
   const invoice=completedCall(job) ? tonksInvoice(job) : '';
-  const current=()=>getInvoiceJob()===job && milestone(job).key===key &&
+  const current=()=>getInvoiceJob()===job && job.dispatchChange?.decision!=='released' && milestone(job).key===key &&
     (!completedCall(job) || invoice===tonksInvoice(job)) &&
     invoiceRecipient(job)===to && (job.originalMessageId || job.mailIds?.[0] || job.messageId)===source &&
     !job.statusEmails?.[key];
@@ -309,6 +309,29 @@ function timeline(job) {
   return list;
 }
 
+function decideAssignment(job,release) {
+  if (getInvoiceJob()!==job || completedCall(job)) return;
+  const change=job.dispatchChange;
+  if (release ? callGroup(job)!=='Active' : !change) return;
+  const now=Date.now();
+  if (release && currentInterval(job)) recordPhase(job,'Stop',now);
+  const manual=release && (!change || change.decision);
+  job.dispatchChange={
+    ...(manual ? {kind:'Undispatched',at:now} : change),
+    decision:release?'released':'kept',confirmedAt:now
+  };
+  persistState();
+  const next=release && driverQueue(state.jobs);
+  const replacement=next && next.active.find(other=>other.id===job.dispatchChange.replacement);
+  selectCall(release ? replacement?.id || next.focus?.id || job.id : job.id);
+  if (release && state.invoiceJobId!==job.id) {
+    window.history.replaceState(null,'','?call='+encodeURIComponent(state.invoiceJobId)+'#call');
+  }
+  renderInvoice();
+  renderJobs();
+  renderSnapshot();
+}
+
 function drawClock() {
   const panel = document.querySelector('#clock');
   if (!panel) return;
@@ -339,7 +362,8 @@ function drawClock() {
   const interval = currentInterval(job);
   const status = createElement('div',{className:'phase-strip'});
   const phaseLabel = interval?.phase || (job.status==='On scene' && active==='Stop' ? 'Clock stopped' : job.status);
-  const label = job.status==='Completed' ? 'Serviced' : completedCall(job) ? callGroup(job) : phaseLabel;
+  const releasedCall=callGroup(job)==='Released';
+  const label = releasedCall ? 'Released' : job.status==='Completed' ? 'Serviced' : completedCall(job) ? callGroup(job) : phaseLabel;
   document.querySelector('#stepPhase').textContent = label==='Clock stopped' ? 'Stopped' : label;
   status.append(createElement('strong',{textContent:label}));
   if (interval) {
@@ -355,10 +379,10 @@ function drawClock() {
   const scene=job.status==='On scene';
   const towing=job.status==='Vehicle picked up';
   const ended=scene && active==='Stop';
-  const stage=completedCall(job) ? 'Review completed call' : towing ? 'Drive to drop-off' :
+  const stage=releasedCall ? 'Released call' : completedCall(job) ? 'Review completed call' : towing ? 'Drive to drop-off' :
     ended ? 'Finish the call' : scene ? 'Service on location' : job.status==='En route' ? 'Travel to pickup' : 'Review pickup';
   panel.append(createElement('h2',{className:'stage-title',textContent:stage}));
-  if (job.status!=='Historical') {
+  if (!releasedCall && job.status!=='Historical') {
     const path=createElement('ol',{className:'call-path'});
     const steps=['Received','Travel','Service'];
     if (towing || job.status==='Delivered' || (job.destination && job.status!=='Completed')) steps.push('Tow');
@@ -410,19 +434,7 @@ function drawClock() {
       const button=createElement('button',{className:'secondary',textContent:text});
       button.onclick=()=>{
         if (!confirm('Confirmed with dispatch? '+text+' #'+(job.dispatchNumber || job.id)+'?')) return;
-        if (release && currentInterval(job)) recordPhase(job,'Stop');
-        change.decision=release?'released':'kept';
-        change.confirmedAt=Date.now();
-        persistState();
-        const next=release && driverQueue(state.jobs);
-        const replacement=next && next.active.find(other=>other.id===change.replacement);
-        selectCall(release ? replacement?.id || next.focus?.id || job.id : job.id);
-        if (release && state.invoiceJobId!==job.id) {
-          window.history.replaceState(null,'','?call='+encodeURIComponent(state.invoiceJobId)+'#call');
-        }
-        renderInvoice();
-        renderJobs();
-        renderSnapshot();
+        decideAssignment(job,release);
       };
       panel.append(button);
     }
@@ -453,6 +465,14 @@ function drawClock() {
   if (towing) action('Delivered','Delivered');
   panel.append(status,summary);
   if (!completedCall(job)) panel.append(buttons);
+  if (callGroup(job)==='Active') {
+    const release=createElement('button',{type:'button',className:'secondary',textContent:'Undispatched · Release call'});
+    release.onclick=()=>{
+      if (confirm('Release #'+(job.dispatchNumber || job.id)+' from My Calls? This stops timing and moves it to Released without sending an update or invoice. You can restore it later.'))
+        decideAssignment(job,true);
+    };
+    panel.append(release);
+  }
   panel.append(updateButton(job));
   if (ratesPending(job)) panel.append(createElement('p',{className:'billing-guide',textContent:pendingRateMessage(job)}));
   else if (scene && !ended) panel.append(sceneDraft(job),createElement('div',{id:'liveEstimate',className:'billing-guide'}));

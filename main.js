@@ -804,7 +804,7 @@ function renderDataEntryMeta() {
 function advanceJob(jobId, target) {
   const job = state.jobs.find((j) => j.id === jobId);
   if (!job) return;
-  if (completedCall(job) || !['En route','On scene','Vehicle picked up','Completed','Delivered'].includes(target)) return;
+  if (callGroup(job)!=='Active' || !['En route','On scene','Vehicle picked up','Completed','Delivered'].includes(target)) return;
   if (['Vehicle picked up','Completed'].includes(target) && job.status!=='On scene') return;
   if (job.status==='Vehicle picked up' && target!=='Delivered') return;
   if (!job.events?.length) job.workStartedAt=Date.now();

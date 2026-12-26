@@ -762,3 +762,23 @@ test('RCMP accident uses ICBC charges while retaining police identity and isolat
   assert.equal(run('saved.RCMP.icbcTow.overridePrice=90;calculateTotal("RCMP",saved).total'),186.81);
   assert.equal(run('delete saved.RCMP.accident; saved.RCMP.rcmpClass={band:0}; calculateTotal("RCMP",saved).total'),0);
 });
+
+test('operator can release an en route call without a dispatch notice and restore it stopped',()=>{
+  const run=app();
+  run(`const job={id:'1',status:'En route',events:[{phase:'En route',at:1000}],received:1};
+    state.jobs=[job,{id:'2',status:'Received',received:2}];
+    state.invoiceJobId='1';
+    window.history={replaceState(){}};
+    persistState=renderJobs=renderSnapshot=renderInvoice=()=>{};
+    selectCall=id=>state.invoiceJobId=id;
+    decideAssignment(job,true);
+    advanceJob('1','On scene');`);
+  assert.equal(run('state.invoiceJobId'),'2');
+  assert.equal(run('callGroup(job)'),'Released');
+  assert.equal(run('job.events.at(-1).phase'),'Stop');
+  assert.equal(run('job.status'),'En route');
+  assert.equal(run('shiftRows(state.jobs).length'),0);
+  run("selectCall('1'); decideAssignment(job,false)");
+  assert.equal(run('callGroup(job)'),'Active');
+  assert.equal(run('currentInterval(job)'),null);
+});
