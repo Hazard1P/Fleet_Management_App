@@ -1120,3 +1120,6 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 #timeclock .accounting-actions button { flex:1 1 130px; }
 #timeclock .accounting-window:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; }
 #timeclock .accounting-edit { display:block; margin-top:6px; font-size:14px; }
+#timeclock [data-accounting-mail] { max-width:min(620px,calc(100vw - 24px)); max-height:85vh; overflow:auto; }
+#timeclock [data-mail-header],#timeclock [data-mail-body] { white-space:pre-wrap; overflow-wrap:anywhere; }
+#timeclock [data-mail-body] { font:inherit; font-size:13px; background:#0a1b28; color:#e9f5ff; padding:12px; border-radius:10px; max-height:45vh; overflow:auto; }

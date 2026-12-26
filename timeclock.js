@@ -142,6 +142,45 @@ function accountingText(work,report,now=Date.now()) {
     ...(!rows.length?['No matching calls.']:[])].join('\n');
 }
 
+// Accounting email is a new message to the existing photo recipient, never
+// a reply to individual call senders and never a change to invoice state.
+function shiftSummaryMessage(work,report,now=Date.now()) {
+  if (!Number.isFinite(work.start) || !Number.isFinite(work.end) || work.end<=work.start || work.end>now)
+    throw Error('Choose a closed shift or completed manual window first.');
+  const to=typeof module==='undefined'?odometerAddress:require('./gmail').odometerAddress;
+  const subject='Tonks Towing - Shift summary - '+accountingTime(work.start)+' to '+accountingTime(work.end);
+  const filename='fleet-shift-'+accountingTime(work.start).replace(/[: ]/g,'-')+'.csv';
+  const body=accountingText(work,report,now);
+  const csv='\ufeff'+accountingCsv(work,report,now);
+  const encode=value=>btoa(Array.from(new TextEncoder().encode(value),byte=>String.fromCharCode(byte)).join(''));
+  const wrap=value=>encode(value).match(/.{1,76}/g).join('\r\n');
+  const boundary='fleet_shift_summary';
+  const mime=['To: '+to,'Subject: '+subject,'MIME-Version: 1.0','Content-Type: multipart/mixed; boundary="'+boundary+'"','',
+    '--'+boundary,'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',wrap(body),
+    '--'+boundary,'Content-Type: text/csv; charset=UTF-8','Content-Disposition: attachment; filename="'+filename+'"',
+    'Content-Transfer-Encoding: base64','',wrap(csv),'--'+boundary+'--',''].join('\r\n');
+  const raw=btoa(mime).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  if (raw.length>25*1024*1024) throw Error('Summary too large to email. Download the CSV instead.');
+  return {to,subject,filename,body,raw};
+}
+
+async function deliverShiftSummary(message,{check,current,sync,request,repeat,attempted,markAttempt}) {
+  const ensure=()=>{if (!current()) throw Error('Shift or account changed. Review the summary again. Nothing sent.');};
+  ensure();await check();ensure();await sync();ensure();
+  // Check Gmail Sent from this account for an existing matching subject before
+  // permitting a second copy. Do not fetch unrelated message content.
+  const query='in:sent to:'+message.to+' subject:"'+message.subject+'"';
+  const existing=await request('messages?maxResults=5&q='+encodeURIComponent(query));
+  ensure();
+  if ((attempted || existing.messages?.length) && !repeat()) return null;
+  ensure();markAttempt();
+  try {
+    const result=await request('messages/send',{raw:message.raw});
+    if (!result?.id) throw Error();
+    return result.id;
+  } catch { throw Error('Send unconfirmed. Check Gmail Sent before retrying.'); }
+}
+
 // Reject ambiguous or nonexistent local times at DST changes rather than
 // silently moving an accounting boundary. Vancouver offsets are UTC-7/-8.
 function accountingLocalTime(value) {
@@ -191,7 +230,11 @@ function wireTimeclock() {
       </div>
       <p class="muted">Uses the first work event or received time, including overnight shifts. Imported-only calls are flagged. Current invoice records are shown, not a frozen snapshot at clock-out.</p>
       <div data-accounting-report></div>
-      <div class="accounting-actions"><button type="button" data-accounting-copy disabled>Copy summary</button><button type="button" data-accounting-csv disabled>Download CSV</button></div>
+      <div class="accounting-actions"><button type="button" data-accounting-copy disabled>Copy summary</button><button type="button" data-accounting-csv disabled>Download CSV</button><button type="button" data-accounting-email disabled>Review &amp; email summary</button></div>
+      <dialog data-accounting-mail aria-label="Review shift summary email">
+        <h3>Review shift summary email</h3><p data-mail-header></p><pre data-mail-body></pre><p data-mail-status role="status"></p>
+        <button type="button" data-mail-send>Send summary and CSV</button><button type="button" data-mail-cancel class="secondary">Cancel</button>
+      </dialog>
       <p data-accounting-status role="status"></p>
     </details>`;
   panel.hidden=false;
@@ -209,6 +252,11 @@ function wireTimeclock() {
   const reportPanel=panel.querySelector('[data-accounting-report]');
   const copy=panel.querySelector('[data-accounting-copy]'), csv=panel.querySelector('[data-accounting-csv]');
   const reportStatus=panel.querySelector('[data-accounting-status]');
+  const email=panel.querySelector('[data-accounting-email]'),mailDialog=panel.querySelector('[data-accounting-mail]');
+  const mailHeader=mailDialog.querySelector('[data-mail-header]'),mailBody=mailDialog.querySelector('[data-mail-body]'),mailStatus=mailDialog.querySelector('[data-mail-status]');
+  const mailSend=mailDialog.querySelector('[data-mail-send]'),mailCancel=mailDialog.querySelector('[data-mail-cancel]');
+  let mailBusy=false,mailPreview=null;
+  const attemptedSubjects=new Set();
   const reportDetails=panel.querySelector('.accounting-report');
   reportDetails.open=!!document.querySelector('#shift');
   const shortcut=document.querySelector('#accountingShortcut');
@@ -234,6 +282,7 @@ function wireTimeclock() {
     reportPanel.replaceChildren();
     const work=selectedWork();
     copy.disabled=csv.disabled=!work || !mayExport();
+    email.disabled=!work || work.end==null || !mayExport() || mailBusy;
     if (!work) { reportPanel.append(createElement('p',{textContent:'Choose a valid past Vancouver time window. Ambiguous clock-change times require a recorded shift.'}));return; }
     const report=shiftAccounting(work,state.jobs);
     const {totals,rows}=report;
@@ -272,6 +321,51 @@ function wireTimeclock() {
     const link=createElement('a',{href:url,download:'fleet-shift-'+accountingTime(data.work.start).replace(/[: ]/g,'-')+'.csv'});
     link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     reportStatus.textContent='CSV downloaded. Import number columns as text to preserve leading zeros.';
+  };
+  email.onclick=()=>{
+    const data=reportNow();if (!data || mailBusy || data.work.end==null) return;
+    try {
+      const message=shiftSummaryMessage(data.work,data.report,data.now);
+      mailPreview={...data,message,owner,email:account.user.email};
+      mailHeader.textContent='From: '+mailPreview.email+'\nTo: '+message.to+'\nSubject: '+message.subject+'\nAttachment: '+message.filename;
+      mailBody.textContent=message.body;mailStatus.textContent='Review the report and CSV before sending this separate email.';
+      mailSend.disabled=false;mailDialog.showModal();
+    } catch(error) {reportStatus.textContent=error.message;}
+  };
+  mailCancel.onclick=()=>mailDialog.close();
+  mailSend.onclick=async()=>{
+    if (mailBusy || !mailPreview || !mailDialog.open) return;
+    const preview=mailPreview;
+    const current=()=>{
+      const work=selectedWork();
+      return mailDialog.open && mailPreview===preview && mayExport() && account.user?.email===preview.email &&
+        !account.syncFailed && !pendingCalls().length && !!work && JSON.stringify(work)===JSON.stringify(preview.work) &&
+        JSON.stringify(shiftAccounting(work,state.jobs,preview.now))===JSON.stringify(preview.report);
+    };
+    if (!current()) {mailStatus.textContent='Shift or account changed. Close and review again.';return;}
+    if (!window.google?.accounts?.oauth2) {mailStatus.textContent='Google is loading. Try again.';return;}
+    mailBusy=true;mailSend.disabled=email.disabled=true;mailStatus.textContent='Verifying Gmail account…';
+    try {
+      const token=await new Promise((resolve,reject)=>{
+        const fail=()=>reject(Error('Gmail permission cancelled or unavailable. Nothing sent.'));
+        google.accounts.oauth2.initTokenClient({client_id:account.clientId,hint:preview.email,
+          scope:'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send',include_granted_scopes:false,
+          error_callback:fail,callback:r=>r.access_token?resolve(r.access_token):fail()}).requestAccessToken();
+      });
+      const request=async(path,body)=>{
+        const response=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+path,{method:body?'POST':'GET',
+          headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+        if (!response.ok) throw Error('Gmail check failed. Verify permissions.');
+        return response.json();
+      };
+      const id=await deliverShiftSummary(preview.message,{check:()=>checkMailbox(token),current,
+        sync:async()=>{if(account.inFlight)await account.inFlight;await syncCalls();},request,
+        attempted:attemptedSubjects.has(preview.message.subject),markAttempt:()=>{attemptedSubjects.add(preview.message.subject);mailStatus.textContent='Sending summary…';},
+        repeat:()=>confirm('A matching shift summary was already sent or attempted. Check Gmail Sent first. Send another copy or revised summary now?')});
+      if (id) {reportStatus.textContent='Shift summary sent to '+preview.message.to;mailDialog.close();}
+      else mailStatus.textContent='Cancelled. No additional summary sent.';
+    } catch(error) {mailStatus.textContent=error.message;reportStatus.textContent=error.message;}
+    finally {mailBusy=false;mailSend.disabled=false;drawReport();}
   };
   function duration() {
     timer.textContent=clock?.active?elapsed(Math.max(0,Date.now()-clock.active.start)):'';
@@ -345,7 +439,7 @@ function wireTimeclock() {
       retry.hidden=true;
       draw();
     } catch(error) {
-      clockVerified=false;copy.disabled=csv.disabled=true;
+      clockVerified=false;copy.disabled=csv.disabled=email.disabled=true;
       output.textContent=error.status===409?'Shift changed on another device. Reload before continuing.':
         error.reason==='READING'?'Check the closing odometer against the opening reading.':'Unable to verify shift. Reload and check before retrying.';
       retry.hidden=false;
@@ -370,4 +464,4 @@ function wireTimeclock() {
   setInterval(duration,1000);
   sync();
 }
-if (typeof module!=='undefined') module.exports={clockRequest,clockChange,scheduledWork,workTotals,shiftAccounting,accountingCsv,accountingText,accountingLocalTime};
+if (typeof module!=='undefined') module.exports={clockRequest,clockChange,scheduledWork,workTotals,shiftAccounting,accountingCsv,accountingText,accountingLocalTime,shiftSummaryMessage,deliverShiftSummary};

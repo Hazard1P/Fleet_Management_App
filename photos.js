@@ -325,7 +325,6 @@ function showMileage(job) {
   update(false);
 }
 
-const odometerAddress='dispatch@rustystowingltd.com';
 function photoSent(job,photo) {
   return (photo.slot==='odometer'?job.odometerSent:job.photosSent?.[photo.slot])?.version===photo.version;
 }

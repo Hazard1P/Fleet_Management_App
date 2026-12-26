@@ -94,3 +94,42 @@ test('manual report boundaries use Vancouver time and reject DST ambiguity',()=>
   assert.equal(accountingLocalTime('2025-11-02T01:30'),null);
   assert.equal(accountingLocalTime('2026-02-30T12:00'),null);
 });
+
+const {shiftSummaryMessage,deliverShiftSummary}=require('./timeclock');
+test('shift summary is a new email to the shared photo recipient with exact text and CSV attachment',()=>{
+  const start=Date.parse('2026-12-25T17:00:00-07:00'),end=start+8*3600000;
+  const work={start,end,truck:'T7\r\nBcc: attacker@example.invalid'};
+  const report=shiftAccounting(work,[{id:'0001',jobNumber:'0002',received:start+1,status:'Completed',payment:{invoiceNumber:'0003'},revenue:{total:10},customer:'PRIVATE CUSTOMER',originalFrom:'customer@example.invalid',photoSending:true}]);
+  const msg=shiftSummaryMessage(work,report,end+1);
+  assert.equal(msg.to,require('./gmail').odometerAddress);
+  const mime=Buffer.from(msg.raw,'base64url').toString();
+  const headers=mime.split('\r\n\r\n')[0];
+  assert.match(headers,/^To: dispatch@rustystowingltd.com\r\nSubject: Tonks Towing - Shift summary/);
+  assert.doesNotMatch(headers,/Bcc:|attacker|In-Reply-To|References:/i);
+  assert.match(mime,/Content-Type: text\/csv; charset=UTF-8/);
+  assert.match(mime,/filename="fleet-shift-/);
+  const parts=mime.split('--fleet_shift_summary').slice(1,3).map(part=>Buffer.from(part.split('\r\n\r\n')[1],'base64').toString('utf8'));
+  assert.match(parts[0],/Call 0001 \| Job 0002 \| Invoice 0003/);
+  assert.match(parts[1],/"0001","0002","0001"/);
+  assert.doesNotMatch(parts.join(''),/PRIVATE CUSTOMER|customer@example.invalid|photoSending/);
+  assert.throws(()=>shiftSummaryMessage({start,truck:'T7'},report,end),/closed shift/);
+  assert.throws(()=>shiftSummaryMessage({start,end},report,start),/closed shift/);
+});
+
+test('shift email requires a verified current account, checks sent duplicates and sends once only after review',async()=>{
+  const message={to:'dispatch@rustystowingltd.com',subject:'Tonks Towing - Shift summary - test',raw:'synthetic'};
+  let current=true,calls=[],duplicate=false,repeat=false,attempts=0;
+  const context={current:()=>current,check:async()=>calls.push('check'),sync:async()=>calls.push('sync'),
+    request:async(path,body)=>{calls.push([path,body]);return body?{id:'synthetic-id'}:duplicate?{messages:[{id:'old'}]}:{};},
+    repeat:()=>repeat,attempted:false,markAttempt:()=>attempts++};
+  assert.equal(await deliverShiftSummary(message,context),'synthetic-id');
+  assert.equal(calls[0],'check');assert.equal(calls[1],'sync');
+  assert.match(decodeURIComponent(calls[2][0]),/in:sent to:dispatch@rustystowingltd.com subject:/);
+  assert.deepEqual(calls[3],['messages/send',{raw:'synthetic'}]);assert.equal(attempts,1);
+  calls=[];duplicate=true;assert.equal(await deliverShiftSummary(message,context),null);assert.equal(attempts,1);
+  duplicate=false;assert.equal(await deliverShiftSummary(message,{...context,attempted:true}),null);assert.equal(attempts,1);
+  await assert.rejects(deliverShiftSummary(message,{...context,check:async()=>{throw Error('Wrong Gmail account');}}),/Wrong Gmail account/);assert.equal(attempts,1);
+  await assert.rejects(deliverShiftSummary(message,{...context,sync:async()=>{current=false;}}),/account changed/);assert.equal(attempts,1);
+  current=true;await assert.rejects(deliverShiftSummary(message,{...context,request:async(path,body)=>{if(body)throw Error('offline');return {};}}),/Check Gmail Sent/);assert.equal(attempts,2);
+  current=true;repeat=true;duplicate=true;assert.equal(await deliverShiftSummary(message,context),'synthetic-id');assert.equal(attempts,3);
+});

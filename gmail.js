@@ -1,4 +1,6 @@
 // Google Identity Services token model. Keep access tokens in this page only.
+// Photo and shift-accounting email share this fixed office address.
+const odometerAddress='dispatch@rustystowingltd.com';
 const dispatchQuery = '-in:sent -in:drafts {pickup subject:DD "pick up" "pick-up" RCMP "Royal Canadian Mounted Police" ICBC "Insurance Corporation of British Columbia" from:dispatch@rustystowingltd.com}';
 function dispatchLookupNumber(value) {
   return value.trim().match(/^(?:(?:re:\s*)*dd_|#\s*)?(\d{1,24})$/i)?.[1] || '';
@@ -225,7 +227,7 @@ function dispatchSource(mail,id) {
   } catch { return null; }
 }
 
-if (typeof module !== 'undefined') module.exports = {dispatchQuery,dispatchLookupNumber,dispatchLookupQuery,parseDispatch,decodeBody,dispatchSource,invoiceRecipient};
+if (typeof module !== 'undefined') module.exports = {odometerAddress,dispatchQuery,dispatchLookupNumber,dispatchLookupQuery,parseDispatch,decodeBody,dispatchSource,invoiceRecipient};
 
 function encodeEmail(to,subject,body,replyHeaders=[]) {
     const encode = text => btoa(Array.from(new TextEncoder().encode(text), n => String.fromCharCode(n)).join(''));
