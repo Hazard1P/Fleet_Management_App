@@ -143,3 +143,17 @@ test('local SQLite protects legacy records, photos and new session emails across
   const photo=await reopened.photos('op',{action:'list',id:'001'},(_,data)=>data);
   assert.equal(photo.photos[0].thumb,'small');
 });
+
+test('record protection rejects malformed envelopes and modified encrypted content',()=>{
+  const protection=fresh();
+  const context=['call','driver','123',2];
+  const value=protection.seal('vehicle and VIN',context);
+  for (const invalid of ['v1.','v1.AQ',value+'!',value.slice(0,-5)])
+    assert.throws(()=>protection.open(invalid,context),/DATA_VERIFY_FAILED/);
+  const bytes=Buffer.from(value.slice(3),'base64url');
+  for (const offset of [0,12,bytes.length-1]) {
+    const changed=Buffer.from(bytes);
+    changed[offset]^=1;
+    assert.throws(()=>protection.open('v1.'+changed.toString('base64url'),context),/DATA_VERIFY_FAILED/);
+  }
+});

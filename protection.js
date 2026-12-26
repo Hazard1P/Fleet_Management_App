@@ -39,7 +39,10 @@ function recordProtection(secret = process.env.FLEET_DATA_KEY) {
     },
     open(value,context) {
       if (!value.startsWith('v1.')) throw configError('DATA_MIGRATION_REQUIRED');
-      const bytes = Buffer.from(value.slice(3),'base64url');
+      const encoded=value.slice(3);
+      const bytes = Buffer.from(encoded,'base64url');
+      // Buffer decoding tolerates non-alphabet characters. Require our exact envelope.
+      if (bytes.length<28 || bytes.toString('base64url')!==encoded) throw configError('DATA_VERIFY_FAILED');
       const cipher = createDecipheriv('aes-256-gcm',key,bytes.subarray(0,12),{authTagLength:16});
       cipher.setAAD(Buffer.from(JSON.stringify(context)));
       cipher.setAuthTag(bytes.subarray(-16));

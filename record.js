@@ -130,6 +130,7 @@ function showRecord(job) {
   for (const input of form.elements) {
     if (input !== document.activeElement) input.value = job[input.name] || '';
   }
+  if (typeof updateVinLookup==='function') updateVinLookup(job);
   form.onsubmit = event => { event.preventDefault(); document.activeElement.blur(); };
 
 }

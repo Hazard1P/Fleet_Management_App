@@ -237,7 +237,17 @@ function refreshArrivalBonus(job) {
 
 function icbcTimeCategory(draft) {
   const selected=draft?.timeClass?.category;
-  return ['I','II','III','IV'].includes(selected) ? selected : icbcBands[draft?.icbcTow?.band]?.[0].split(' ')[0];
+  const tow=icbcBands[draft?.icbcTow?.band]?.[0].split(' ')[0];
+  return tow || (['I','II','III','IV'].includes(selected) ? selected : undefined);
+}
+
+function categoryMismatch(job) {
+  const draft=job.draft?.[job.provider];
+  if (billingProvider(job.provider,draft)!=='ICBC') return false;
+  const categories=new Set([icbcTimeCategory(draft)].filter(Boolean));
+  for (const rate of invoiceRates(job.provider,draft))
+    if (rate.type==='per_hour' && draft?.[rate.key]?.include) categories.add(rate.label.split(' ')[1]);
+  return categories.size>1;
 }
 
 function validClock(events=[]) {

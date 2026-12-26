@@ -93,5 +93,42 @@ function setupVinScan(id) {
     };
     panel.append(input,button);
   }
-  panel.append(status);
+  const label=createElement('label');
+  const checkbox=createElement('input',{type:'checkbox',checked:!!account.user && vinLookupOwner===account.user.owner});
+  const message=createElement('small',{role:'status',id:'vinLookupStatus'});
+  checkbox.onchange=()=>{
+    vinLookupOwner=checkbox.checked ? account.user?.owner : null;
+    message.textContent='';
+    delete message.dataset.vin;
+    updateVinLookup(getInvoiceJob());
+  };
+  label.append(checkbox,' Auto-fill vehicle from VIN in this tab');
+  panel.append(status,label,createElement('small',{textContent:'Uses NHTSA with a partial VIN. Serial number and images stay out of the lookup.'}),message);
+}
+
+let vinLookupOwner=null;
+async function updateVinLookup(job) {
+  const message=document.querySelector('#vinLookupStatus');
+  const owner=account.user?.owner;
+  const vin=barcodeVin(job?.vin || '');
+  if (!message || !owner || owner!==vinLookupOwner || !job) return;
+  if (message.dataset.vin===vin) return;
+  message.dataset.vin=vin;
+  message.textContent='';
+  if (!vin || job.revenue || job.invoiceSent || job.status==='Historical') return;
+  const current=()=>message.isConnected && owner===account.user?.owner && owner===vinLookupOwner &&
+    job===getInvoiceJob() && vin===barcodeVin(job.vin) && !job.revenue && !job.invoiceSent;
+  message.textContent='Checking year, make and model…';
+  try {
+    const {vehicle}=await api('vehicle',{pattern:vin.slice(0,8)+'*'+vin.slice(9,11)});
+    if (!current()) return;
+    const input=document.querySelector('#callFields [name="vehicle"]');
+    if (!vehicle || !input) return;
+    message.textContent='VIN suggests '+vehicle+'. Verify against the vehicle label.';
+    if (job.vehicle?.trim() || input.value.trim() || document.activeElement===input) return;
+    input.value=vehicle;
+    input.dispatchEvent(new Event('change'));
+  } catch {
+    if (current()) message.textContent='Could not confirm vehicle. Enter details manually or toggle lookup to retry.';
+  }
 }

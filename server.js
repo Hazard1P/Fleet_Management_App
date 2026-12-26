@@ -206,6 +206,10 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
       const {owner} = user;
       // A tab opened under a previous account must never write into a new session.
       if (req.headers['x-fleet-account'] !== owner) return json(401);
+      if (path==='/api/vehicle' && post) {
+        const result=await require('./vehicle-lookup').vehicleLookup(body?.pattern);
+        return json(result.status,result.data);
+      }
       if (path==='/api/push' && post) return await push.request(owner,token,body,json);
       if (path==='/api/improvements') return await require('./improvements').improvementRequest(store,owner,post?body:null,json);
       if (path==='/api/help') {

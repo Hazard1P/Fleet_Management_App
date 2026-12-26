@@ -1286,8 +1286,10 @@ test('ICBC time requires a category, applies to accident work, and avoids duplic
     const amount=()=>{refreshAutoCharges(job);return calculateTotal(job.provider,job.draft).total};`);
   assert.equal(run('amount()'),0);
   assert.equal(run('draft.icbcTow={band:1};amount()'),116.78);
-  assert.equal(run("draft.timeClass={category:'III'};amount()"),206.36);
+  assert.equal(run("draft.timeClass={category:'III'};amount()"),116.78);
+  assert.equal(run("delete draft.icbcTow;amount()"),206.36);
   assert.equal(run("draft['Cat I · Standby']={include:true,qty:0.5};amount()"),107.72);
+  assert.equal(run("categoryMismatch(job)"),true);
   assert.equal(run("job.billingMode='manual';amount()"),38.93);
 });
 
@@ -1299,6 +1301,6 @@ test('saved statement keeps actual elapsed time and billed half hours after cloc
     saveCallInvoice(job,calculateTotal(job.provider,job.draft));
     job.events[1].at=60*minute;refreshAutoCharges(job);`);
   assert.deepEqual(JSON.parse(run('JSON.stringify(statementRows(job.revenue.times,job.revenue.lines).slice(-2))')),[
-    ['Standby','00:45:00','0.5 hr','$43.39'],['Clean-up','00:30:00','0.5 hr','$43.39']]);
+    ['Standby · Cat II','00:45:00','0.5 hr','$43.39'],['Clean-up · Cat II','00:30:00','0.5 hr','$43.39']]);
   assert.equal(run('job.revenue.total'),86.78);
 });

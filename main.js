@@ -166,7 +166,8 @@ function showIcbcRates() {
     for (let km=6;km<=46;km++) distance.add(new Option(km+' km',km));
   }
   const timeClass=panel.querySelector('#icbcTimeClass');
-  timeClass.value=getSelection(state.provider,'timeClass').category || '';
+  timeClass.value=icbcTimeCategory(state.selection[state.provider]) || '';
+  timeClass.disabled=!!icbcBands[getSelection(state.provider,'icbcTow').band];
   timeClass.onchange=()=>{
     setSelection(state.provider,'timeClass',{category:timeClass.value});
     renderRateTable();
@@ -178,6 +179,7 @@ function showIcbcRates() {
   const change=()=>{
     const index=band.selectedIndex-1;
     const km=Number(distance.value);
+    if (index>=0) delete state.selection[state.provider]?.timeClass;
     setSelection(state.provider,'icbcTow',{band:index,km,qty:1,include:!!icbcTow(index,km),overridePrice:null});
     renderRateTable();
     renderSummary();
@@ -373,6 +375,10 @@ function renderRateTable() {
 
   rates.forEach((rate) => {
     if (currentSchedule()==='ICBC' && rate.type==='percent') return;
+    if (currentSchedule()==='ICBC' && rate.type==='per_hour') {
+      const category=icbcTimeCategory(state.selection[state.provider]);
+      if (category && !rate.label.startsWith('Cat '+category+' · ') && !getSelection(state.provider,rate.key).include) return;
+    }
     const row = createElement('div', { className: 'rate-row' });
     const title = createElement('div', { textContent: rate.label });
 
@@ -578,7 +584,8 @@ function statementRows(times,lines) {
     for (const line of billed) {
       const unit=line.type==='per_hour'?'hr':line.label.includes('/ 15 min')?'× 15 min':'min';
       const quantity=Number(line.qty.toFixed(5))+' '+unit;
-      rows.push([label,duration,quantity+(line.label.includes('/ winch')?' incl. winch':''),formatCurrency(line.subtotal)]);
+      const category=line.label.match(/^Cat (IV|I{1,3}) · /)?.[1];
+      rows.push([category?label+' · Cat '+category:label,duration,quantity+(line.label.includes('/ winch')?' incl. winch':''),formatCurrency(line.subtotal)]);
     }
   }
   return rows;
@@ -1069,6 +1076,7 @@ function attachChargesToJob() {
     return alert('Review the amount and quantity of each charge.');
   if (job.provider==='BCAA' && lines.some(line=>line.type==='per_unit' && !Number.isInteger(line.qty)))
     return alert('Enter whole 15-minute BCAA blocks.');
+  if (categoryMismatch(job)) return alert('Match hourly services to the ICBC vehicle category before saving.');
   const conflicts=billingConflicts(job,lines);
   if (conflicts.length && !confirm(conflicts.join('\n')+'\nSave these charges together?')) return;
   if (job.revenue && (job.invoiceSent || ['Paid','Invoiced'].includes(job.invoiceStatus)) &&
@@ -1356,7 +1364,7 @@ function pendingShiftInvoice(j) {
 }
 function shiftOnHold(job) {
   // Calls closed before the sheet was available have no priced draft yet.
-  return ratesPending(job) || (['ICBC','RCMP'].includes(job.provider) && !job.revenue &&
+  return ratesPending(job) || categoryMismatch(job) || (['ICBC','RCMP'].includes(job.provider) && !job.revenue &&
     !calculateTotal(job.provider,job.draft || {}).lines.length);
 }
 function shiftRows(jobs) {
@@ -1384,7 +1392,7 @@ function renderShift() {
     const row=createElement('article');
     const pending=ratesPending(job);
     row.append(createElement('a',{href:'operations.html?call='+encodeURIComponent(job.id)+(pending?'#call':'#billing'),
-      textContent:job.provider+' · #'+(job.dispatchNumber || job.id)+(pending?' · Confirm call number →':' · On hold · Add charges →')}));
+      textContent:job.provider+' · #'+(job.dispatchNumber || job.id)+(pending?' · Confirm call number →':categoryMismatch(job)?' · Review ICBC category →':' · On hold · Add charges →')}));
     list.append(row);
   }
   for (const {job,lines,total,to,problem} of rows) {
@@ -1626,10 +1634,7 @@ function billingConflicts(job,lines) {
   if (billingProvider(job.provider,draft)==='ICBC') {
     const tow=draft.icbcTow;
     if (job.status==='Delivered' && !tow?.include) notes.push('No ICBC tow selected. Verify the distance and rate period.');
-    const category=tow?.include && icbcBands[tow.band]?.[0].split(' ')[0];
-    const categories=new Set(selected.filter(r=>r.type==='per_hour').map(r=>r.label.split(' ')[1]));
-    if (category) categories.add(category);
-    if (categories.size>1) notes.push('Different ICBC categories selected. Verify vehicle classification.');
+    if (categoryMismatch(job)) notes.push('Match hourly services to the ICBC vehicle category before saving.');
     if (selected.filter(r=>r.label.startsWith('Storage')).length>1) notes.push('Check multiple storage lengths.');
     const fuel=selected.find(r=>r.type==='percent');
     if (fuel && draft[fuel.key].base>roundCurrency(lines.filter(l=>l.type!=='percent').reduce((sum,l)=>sum+l.subtotal,0)))
