@@ -541,26 +541,92 @@ function showInvoiceAudit(job) {
   panel.append(createElement('a',{className:'next-step',href:'#billing',textContent:'Review charges →'}));
 }
 
+const auditDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Vancouver'});
+function pastCalls(jobs) {
+  const rows=[];
+  for (const job of jobs) {
+    if (job.dispatchChange?.decision==='released') continue;
+    const billed=job.invoiceSent || ['Invoiced','Paid'].includes(job.invoiceStatus);
+    if (!completedCall(job) && !billed && !job.revenue) continue;
+    const group=billed?'Invoiced':job.status==='Historical' && !job.revenue?'Imported':'Completed';
+    const {issues,clock}=group==='Imported'?{issues:[]}:auditInvoice(job);
+    const invoice=job.payment?.invoiceNumber || '';
+    const date=Number.isFinite(job.received)?auditDate.format(job.received):'';
+    const text=[job.id,job.dispatchNumber,invoice,job.customer,job.vehicle,job.vin,job.provider,
+      job.location,job.destination,job.fileNumber,job.reference,job.notes,job.billTo,
+      ...(job.revenue?.lines || []).map(line=>line.label)].join(' ').toLowerCase();
+    rows.push({job,group,date,invoice,text,issues,clock});
+  }
+  return rows.sort((a,b)=>(b.job.received || 0)-(a.job.received || 0));
+}
+
+function historyPage(rows,{query='',group,provider,from,to,flagged},requested=1) {
+  const terms=query.toLowerCase().trim().split(/\s+/).map(word=>word.replace(/^#/,''));
+  const matches=rows.filter(row=>{
+    if (provider && row.job.provider!==provider || flagged && !row.issues.length) return false;
+    if (group==='Paid' ? row.job.invoiceStatus!=='Paid' :
+        group==='Missing invoice' ? row.group==='Imported' || row.job.revenue :
+        group && group!==row.group) return false;
+    if ((from || to) && (!row.date || from && row.date<from || to && row.date>to)) return false;
+    return terms.every(term=>row.text.includes(term));
+  });
+  const size=25;
+  const pages=Math.max(1,Math.ceil(matches.length/size));
+  const page=Math.max(1,Math.min(requested,pages));
+  const cents=matches.reduce((sum,r)=>sum+Math.round((r.job.revenue?.total || 0)*100),0);
+  return {count:matches.length,total:cents/100,page,pages,items:matches.slice((page-1)*size,page*size)};
+}
+
 function showAuditHistory() {
   const panel=document.querySelector('#auditHistory');
   if (!panel) return;
-  const jobs=state.jobs.filter(j=>callGroup(j)!=='Released' && (j.revenue || ['Delivered','Completed'].includes(j.status)));
-  const list=panel.querySelector('div');
-  function scan() {
-    list.replaceChildren();
-    const flagged=jobs.map(job=>({job,...auditInvoice(job)})).filter(row=>row.issues.length)
-      .sort((a,b)=>b.job.received-a.job.received);
-    panel.querySelector('summary').textContent='Review past invoices · '+flagged.length+' flagged';
+  const rows=pastCalls(state.jobs);
+  const form=panel.querySelector('form');
+  const provider=form.elements.provider;
+  const selected=provider.value;
+  const providers=[...new Set(rows.map(r=>r.job.provider).filter(Boolean))].sort();
+  provider.replaceChildren(new Option('All providers',''),...providers.map(name=>new Option(name,name)));
+  if (providers.includes(selected)) provider.value=selected;
+  const list=panel.querySelector('.audit-list');
+  const pages=panel.querySelector('.audit-pages');
+  const picker=pages.querySelector('select');
+  const [prev,next]=pages.querySelectorAll('button');
+  panel.querySelector('summary').textContent='Review past invoices · '+rows.filter(r=>r.issues.length).length+' flagged';
+  function display(requested=1) {
     if (!panel.open) return;
-    list.append(createElement('p',{textContent:flagged.length+' of '+jobs.length+' flagged. Verify service-date rates and prior payments before correcting an invoice.'}));
-    for (const {job,issues} of flagged) {
+    const filters=Object.fromEntries(new FormData(form));
+    const result=historyPage(rows,filters,requested);
+    panel.querySelector('.audit-count').textContent=filters.from && filters.to && filters.from>filters.to ?
+      'Choose an end date on or after the start date.' :
+      result.count+(result.count===1?' match · ':' matches · ')+formatCurrency(result.total)+' saved across all pages';
+    pages.hidden=result.pages===1;
+    prev.disabled=result.page===1;
+    next.disabled=result.page===result.pages;
+    picker.replaceChildren(...Array.from({length:result.pages},(_,i)=>new Option((i+1)+' / '+result.pages,i+1)));
+    picker.value=result.page;
+    list.replaceChildren();
+    for (const {job,invoice,group,date,issues,clock} of result.items) {
       const row=createElement('article');
-      row.append(createElement('a',{href:'operations.html?call='+encodeURIComponent(job.id)+(job.revenue?'#invoice':'#billing'),
-        textContent:'#'+(job.dispatchNumber || job.id)+' · '+job.provider+' · '+new Date(job.received).toLocaleDateString()+' →'}),
-        createElement('small',{textContent:issues.join(' • ')}));
+      const status=job.invoiceStatus==='Paid'?'Paid':group;
+      const amount=job.revenue?formatCurrency(job.revenue.total):'No saved invoice';
+      const details=createElement('details');
+      details.append(createElement('summary',{textContent:issues.length?issues.length+' flagged · Review':'View details'}));
+      for (const text of [clock,job.location,job.notes,...issues].filter(Boolean))
+        details.append(createElement('small',{textContent:text}));
+      for (const line of job.revenue?.lines || [])
+        details.append(createElement('small',{textContent:line.label+' × '+line.qty+' · '+formatCurrency(line.subtotal)}));
+      row.append(createElement('a',{href:'operations.html?call='+encodeURIComponent(job.id)+(job.revenue?'#invoice':group==='Imported'?'#call':'#billing'),
+        textContent:'#'+(job.dispatchNumber || job.id)+' · '+job.provider+' →'}),
+        createElement('small',{textContent:[date,status,invoice && 'Invoice #'+invoice,amount,job.vehicle].filter(Boolean).join(' · ')}),details);
       list.append(row);
     }
   }
-  panel.ontoggle=scan;
-  scan();
+  form.onsubmit=e=>e.preventDefault();
+  form.oninput=()=>display();
+  form.onreset=()=>setTimeout(()=>display(),0);
+  picker.onchange=()=>display(Number(picker.value));
+  prev.onclick=()=>display(Number(picker.value)-1);
+  next.onclick=()=>display(Number(picker.value)+1);
+  panel.ontoggle=()=>display(Number(picker.value) || 1);
+  display(Number(picker.value) || 1);
 }

@@ -857,3 +857,34 @@ test('invoice review flags overbilling, duplicates, time corrections and total m
   assert.equal(run("job.events[1].at=3601000;check()"),'Timestamps changed since this invoice was saved.');
   assert.match(run("job.revenue.lines.push(job.revenue.lines[0]);check()"),/total differs.*Repeated/);
 });
+
+test('history pages hundreds of calls newest first and totals all matching saved invoices',()=>{
+  const run=app();
+  run(`const jobs=Array.from({length:503},(_,i)=>({id:String(i),provider:'PDG',status:'Completed',
+    received:1700000000000+i,payment:{invoiceNumber:'TN'+i},
+    revenue:{total:10.01,lines:[{label:'Tow',qty:1,subtotal:10.01}]}}));
+    const rows=pastCalls(jobs);
+    const page=historyPage(rows,{},2);`);
+  assert.equal(run('page.count'),503);
+  assert.equal(run('page.total'),5035.03);
+  assert.equal(run('page.items.length'),25);
+  assert.equal(run('page.items[0].job.id'),'477');
+  assert.equal(run('historyPage(rows,{},99).items.length'),3);
+  assert.equal(run("historyPage(rows,{query:'#tn432 TOW'},21).items[0].job.id"),'432');
+  assert.equal(run("historyPage(rows,{provider:'ICBC'}).count"),0);
+  assert.equal(run('jobs[0].id'),'0');
+});
+
+test('history isolates imports, released work and paid invoices with Pacific receipt dates',()=>{
+  const run=app();
+  run(`const rows=pastCalls([{status:'Received'},{status:'Historical'},
+    {status:'Delivered',dispatchChange:{decision:'released'}},{status:'Completed'},
+    {status:'Delivered',invoiceStatus:'Paid',received:Date.parse('2026-01-01T05:00:00Z')},
+    {status:'Completed',invoiceSent:{at:1}}]);
+    const count=filters=>historyPage(rows,filters).count;`);
+  assert.equal(run('rows.length'),4);
+  assert.equal(run("count({group:'Paid',from:'2025-12-31',to:'2025-12-31'})"),1);
+  assert.equal(run("count({group:'Invoiced'})"),2);
+  assert.equal(run("count({group:'Missing invoice'})"),3);
+  assert.equal(run("count({group:'Imported',flagged:true})"),0);
+});
