@@ -825,3 +825,35 @@ test('manual charges without a rate sheet survive sync and reach invoice email a
   assert.equal(run("manualCharge('No charge','0').subtotal"),0);
   for (const price of ['','-1','0.001','NaN','1e5']) assert.equal(run("manualCharge('Tow','"+price+"')"),null);
 });
+
+test('saved invoice review compares clock allowances and work descriptions without modifying sent work',()=>{
+  const run=app();
+  run(`const job={id:'12',status:'Delivered',provider:'PDG',received:1,notes:'Dollies used. No storage.',
+    events:[{phase:'Standby',at:1000},{phase:'Recovery',at:1801000},{phase:'Stop',at:3601000}],
+    draft:{PDG:{Tow:{include:true,qty:1}}}};
+    job.revenue=calculateTotal('PDG',job.draft);
+    const original=JSON.stringify(job);
+    const review=auditInvoice(job);`);
+  assert.equal(run('JSON.stringify(job)===original'),true);
+  assert.equal(run("review.suggestions.map(s=>s.qty).sort().join()"),'10,15');
+  assert.equal(run("review.suggestions.reduce((v,s)=>v+s.amount,0)"),36.25);
+  assert.match(run("review.issues.join()"),/Dollies/);
+  assert.doesNotMatch(run("review.issues.join()"),/Storage/);
+  assert.equal(run("job.invoiceStatus='Paid'; auditInvoice(job).suggestions.length"),0);
+  assert.match(run("auditInvoice(job).issues.join()"),/Clock allows/);
+  assert.equal(run("job.events.pop();auditInvoice(job).suggestions.length"),0);
+  assert.match(run("auditInvoice(job).issues.join()"),/Missing/);
+});
+
+test('invoice review flags overbilling, duplicates, time corrections and total mismatch',()=>{
+  const run=app();
+  run(`const job={id:'2',provider:'BCAA',status:'Completed',received:1,
+    events:[{phase:'Recovery',at:1000},{phase:'Stop',at:2701000}],
+    draft:{BCAA:{bcRecovery:{include:true,qty:2}}}};
+    job.revenue=calculateTotal(job.provider,job.draft);
+    job.revenue.events=job.events.map(e=>({...e}));
+    const check=()=>auditInvoice(job).issues.join();`);
+  assert.match(run('check()'),/Clock allows 1 .*Saved 2/);
+  assert.equal(run("job.events[1].at=3601000;check()"),'Timestamps changed since this invoice was saved.');
+  assert.match(run("job.revenue.lines.push(job.revenue.lines[0]);check()"),/total differs.*Repeated/);
+});

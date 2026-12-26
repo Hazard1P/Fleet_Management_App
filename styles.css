@@ -1049,3 +1049,7 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 #manualCharges { margin:12px 0; }
 #manualCharges summary { padding:12px 0; }
 #manualCharges .draft-item { overflow-wrap:anywhere; }
+
+#auditHistory, #savedAudit { margin:12px 0; border:1px solid #37516a; border-radius:12px; padding:12px; overflow-wrap:anywhere; }
+#auditHistory summary, #savedAudit summary { color:#9bdeff; cursor:pointer; padding:6px 0; }
+#savedAudit p, .audit-list p { font-size:14px; line-height:1.5; }

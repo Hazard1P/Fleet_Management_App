@@ -154,6 +154,7 @@
         <li id="sendCheck"></li>
       </ol>
       <div class="summary-panel"></div>
+      <details id="savedAudit" hidden></details>
       <div id="invoiceReview"></div>
       <a class="next-step" href="#billing">Edit charges →</a>
       <p id="billingState" role="status"></p>
@@ -171,6 +172,7 @@
     </section>
     <section class="card" id="shift">
       <h2>End of shift</h2>
+      <details id="auditHistory"><summary>Review past invoices</summary><div class="audit-list"></div></details>
       <p class="muted">Completed calls stay here until invoiced. Save each draft first. Each invoice goes separately to its original sender.</p>
       <div class="shift-items"></div>
       <a id="nextCall" class="next-step" hidden></a>

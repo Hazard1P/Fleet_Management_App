@@ -909,13 +909,15 @@ function attachChargesToJob() {
     return alert('Enter whole 15-minute BCAA blocks.');
   const conflicts=billingConflicts(job,lines);
   if (conflicts.length && !confirm(conflicts.join('\n')+'\nSave these charges together?')) return;
+  if (job.revenue && (job.invoiceSent || ['Paid','Invoiced'].includes(job.invoiceStatus)) &&
+      !confirm('Already billed. Saving will create a replacement draft for the full amount. Verify prior payment and arrange any credit before sending again. Continue?')) return;
   if (job.revenue && !confirm('Replace attached charges for ' + (job.dispatchNumber || job.id) + ' and return to Draft?')) return;
   state.invoiceJobId = jobId;
   if (job.revenue) (job.previousInvoices ||= []).push({invoice:job.revenue,status:job.invoiceStatus,sent:job.invoiceSent,at:Date.now()});
   job.invoiceStatus = 'Draft';
   if (job.status!=='Historical') job.shiftPending=true;
   delete job.invoiceSent;
-  job.revenue = { timeRevision:job.timeRevision || 0, total, lines, provider: providerUsed, times: callRows(job), milestones: serviceMilestones(job), details: invoiceDetailsFor(job) };
+  job.revenue = { events:(job.events || []).map(e=>({...e})), timeRevision:job.timeRevision || 0, total, lines, provider: providerUsed, times: callRows(job), milestones: serviceMilestones(job), details: invoiceDetailsFor(job) };
   addActivity(`${job.id} updated with ${formatCurrency(total)} from ${providerUsed}`);
   persistState();
   renderJobs();
@@ -992,6 +994,7 @@ function showCallScreen(scroll=false) {
   const current=links.find(link=>link.hash===location.hash && !link.hidden &&
     (getInvoiceJob() || link.hash==='#shift')) || links[0];
   steps.parentElement.dataset.screen=current.hash.slice(1);
+  if (current.hash==='#shift') showAuditHistory();
   if (current.hash!=='#call' && state.invoiceJobId) sessionStorage.setItem(operatorKey('operatorCall'),state.invoiceJobId);
   for (const link of links) {
     if (link===current) link.setAttribute('aria-current','step');
@@ -1187,6 +1190,7 @@ function shiftRows(jobs) {
 function renderShift() {
   const panel=document.querySelector('#shift');
   if (!panel) return;
+  if (location.hash==='#shift') showAuditHistory();
   const rows=shiftRows(state.jobs);
   const list=panel.querySelector('.shift-items');
   list.replaceChildren();
@@ -1356,6 +1360,7 @@ function wireDraftBilling() {
 function showDraftReview(job,lines,total) {
   const box=document.querySelector('#draftReview');
   if (!box || !job) return;
+  showInvoiceAudit(job);
   const mode=billingMode(job);
   const select=document.querySelector('#billingMode');
   select.value=mode;

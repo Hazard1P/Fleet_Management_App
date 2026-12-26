@@ -409,3 +409,158 @@ function paymentEditor(job,finishing=false) {
   };
   return box;
 }
+
+// Compare the saved invoice, never the editable draft, with the work record.
+// Rate suggestions use today's configured sheet and require service-date review.
+function auditInvoice(job) {
+  const saved=job.revenue;
+  const lines=saved?.lines || [];
+  const issues=[], suggestions=[];
+  const result={issues,suggestions};
+  if (!lines.length) issues.push('No saved charges. Check whether this call was billable.');
+  if (saved && Math.round(lines.reduce((sum,l)=>sum+l.subtotal,0)*100)!==Math.round(saved.total*100))
+    issues.push('Saved total differs from the sum of the items.');
+  const labels=new Set();
+  for (const line of lines) {
+    const name=String(line.label || '').trim().toLowerCase();
+    if (!name) issues.push('An item has no description.');
+    else if (labels.has(name)) issues.push('Repeated item · '+line.label);
+    labels.add(name);
+  }
+  if (job.status==='Delivered' && !lines.some(l=>/\b(tow|towing|hook ?up|flatbed|flatdeck|tandem)\b/i.test(l.label)))
+    issues.push('Delivery recorded. Verify the tow or hook up charge.');
+  const notes=String(job.notes || '');
+  if (saved?.details && notes!==(saved.details.notes || '')) issues.push('Work notes changed since billing. Compare the saved description.');
+  if (saved && job.draft && JSON.stringify(lines)!==JSON.stringify(calculateTotal(job.provider,job.draft).lines))
+    issues.push('Draft items differ from the saved invoice. Review before replacing it.');
+  for (const [name,pattern] of [['Dollies',/\bdoll(?:y|ies)\b/i],['Clean up',/\bclean[ -]?up\b/i],
+    ['Storage',/\bstorage\b/i],['Load and secure',/\bload (?:and|&|n) secure\b/i],
+    ['Standby',/\bstand[ -]?by\b/i],['Recovery',/\b(recovery|winch(?:ing)?)\b/i]]) {
+    const mention=notes.split(/[.!?;\n]/).find(s=>pattern.test(s) && !/\b(no|not|without|declined)\b/i.test(s));
+    if (mention && !lines.some(l=>pattern.test(l.label))) issues.push(name+' mentioned in work notes. Verify coverage.');
+  }
+  const events=job.events || [];
+  if (saved && ((saved.timeRevision || 0)!==(job.timeRevision || 0) ||
+      (saved.events && JSON.stringify(saved.events)!==JSON.stringify(events))))
+    issues.push('Timestamps changed since this invoice was saved.');
+  if (events.length<2 || events.at(-1)?.phase!=='Stop' ||
+      events.some((e,i)=>!Number.isFinite(e.at) || e.at<(i?events[i-1].at:job.received || 0))) {
+    issues.push('Missing, open or out-of-order timestamps. Check the time log manually.');
+    return result;
+  }
+  const t=measure(job);
+  result.clock='Travel '+elapsed(t.travel)+' · Scene '+elapsed(t.scene)+' · Standby '+elapsed(t.standby)+' · Recovery '+elapsed(t.recovery);
+  if (!saved?.events && saved?.times && job.status!=='Historical' &&
+      JSON.stringify(saved.times.slice(1))!==JSON.stringify(callRows(job,events.at(-1).at,t).slice(1)))
+    issues.push('Recorded durations differ from the saved invoice.');
+  if (saved?.provider && saved.provider!==job.provider) {
+    issues.push('Provider changed. Verify the original agreement.');
+    return result;
+  }
+  const draft=job.draft?.[job.provider] || {};
+  const schedule=billingProvider(job.provider,draft);
+  const rates=invoiceRates(job.provider,draft);
+  for (const kind of ['Standby','Recovery']) {
+    const duration=t[kind.toLowerCase()];
+    const match=kind==='Standby'?/\bstand[ -]?by\b/i:/\b(recovery|winch(?:ing)?)\b/i;
+    const candidates=rates.filter(r=>r.service===kind || (r.timer && match.test(r.label)) ||
+      (schedule==='ICBC' && r.type==='per_hour' && match.test(r.label)));
+    const billed=candidates.filter(r=>lines.some(l=>l.label===r.label));
+    if (schedule==='Sykes' && kind==='Recovery') continue;
+    const recorded=schedule==='Sykes'?t.standby+t.recovery:duration;
+    if (!recorded && !billed.length) continue;
+    if (schedule==='Sykes' && !job.winchConfirmed) {
+      issues.push('Verify winching approval and included recovery time.');
+      continue;
+    }
+    const rate=billed.length===1?billed[0]:candidates.length===1?candidates[0]:null;
+    if (!rate) {
+      issues.push(kind+' · Verify coverage and vehicle class against the service-date sheet.');
+      continue;
+    }
+    const raw=rate.timer?timedQuantity(rate.timer,t):duration/(60*minute);
+    const qty=rate.type==='per_hour'?Math.floor(raw*2)/2:raw;
+    const unit=rate.type==='per_hour'?'hr':rate.timer==='bcRecovery'?'15-min blocks':'min';
+    const actual=lines.filter(l=>l.label===rate.label);
+    const count=actual.reduce((sum,l)=>sum+l.qty,0);
+    if (raw>qty || (rate.timer==='bcRecovery' && t.eligibleRE%(15*minute)))
+      issues.push(rate.label+' · Partial interval excluded. Verify rounding.');
+    if (Math.abs(count-qty)<0.00001 && actual.every(l=>l.type===rate.type)) continue;
+    issues.push(rate.label+' · Clock allows '+Number(qty.toFixed(4))+' '+unit+' · '+
+      (actual.length?'Saved '+count+' '+(actual[0].type===rate.type?unit:'in different units'):'No matching item'));
+    if (qty>0 && !actual.length && !job.shiftSending && !job.invoiceSent &&
+        !['Invoiced','Paid'].includes(job.invoiceStatus) && !draft[rate.key] &&
+        !lines.some(l=>match.test(l.label)) &&
+        job.status!=='Historical' && !ratesPending(job) && saved &&
+        !invoiceChanged(job,calculateTotal(job.provider,job.draft || {}).lines)) {
+      suggestions.push({rate,qty,amount:rateSubtotal(schedule,rate,qty,rate.amount)});
+    }
+  }
+  return result;
+}
+
+function showInvoiceAudit(job) {
+  const panel=document.querySelector('#savedAudit');
+  if (!panel) return;
+  panel.hidden=!job.revenue || callGroup(job)==='Released';
+  if (panel.hidden) return;
+  const {issues,suggestions,clock}=auditInvoice(job);
+  panel.replaceChildren(createElement('summary',{textContent:'Saved invoice review · '+issues.length+' flagged'}));
+  if (clock) panel.append(createElement('p',{textContent:clock}));
+  for (const issue of issues) panel.append(createElement('p',{textContent:issue}));
+  const evidence=createElement('details');
+  evidence.append(createElement('summary',{textContent:'Time log, work notes and saved items'}));
+  const stamp=at=>new Date(at).toLocaleString('en-CA',{timeZone:'America/Vancouver'});
+  if (job.received) evidence.append(createElement('p',{textContent:'Received · '+stamp(job.received)+' Pacific'}));
+  for (const event of job.events || [])
+    evidence.append(createElement('p',{textContent:event.phase+' · '+stamp(event.at)}));
+  const saved=job.revenue;
+  if (saved.events && JSON.stringify(saved.events)!==JSON.stringify(job.events))
+    for (const event of saved.events)
+      evidence.append(createElement('p',{textContent:'At billing · '+event.phase+' · '+stamp(event.at)}));
+  if (job.notes) evidence.append(createElement('p',{textContent:'Work notes · '+job.notes}));
+  if (saved.details?.notes && saved.details.notes!==job.notes)
+    evidence.append(createElement('p',{textContent:'At billing · '+saved.details.notes}));
+  for (const line of saved.lines || [])
+    evidence.append(createElement('p',{textContent:line.label+' × '+line.qty+' · '+formatCurrency(line.subtotal)}));
+  panel.append(evidence);
+  for (const {rate,qty,amount} of suggestions) {
+    const button=createElement('button',{type:'button',className:'secondary',textContent:'Add to draft · '+rate.label+' · '+formatCurrency(amount)});
+    button.onclick=()=>{
+      if (job!==getInvoiceJob() || job.draft!==state.selection || job.shiftSending ||
+          !auditInvoice(job).suggestions.some(s=>s.rate.key===rate.key && s.qty===qty && s.amount===amount)) return;
+      if (!confirm('Verify the service-date rate and any prior payment. Add '+rate.label+' for '+formatCurrency(amount)+' to the draft? The saved invoice stays unchanged until you save.')) return;
+      // Do not refresh unrelated automatic quantities on an old invoice.
+      (job.draft[job.provider] ||= {})[rate.key]={include:true,qty,manual:true};
+      persistState();
+      renderRateTable();
+      renderSummary();
+    };
+    panel.append(button);
+  }
+  panel.append(createElement('a',{className:'next-step',href:'#billing',textContent:'Review charges →'}));
+}
+
+function showAuditHistory() {
+  const panel=document.querySelector('#auditHistory');
+  if (!panel) return;
+  const jobs=state.jobs.filter(j=>callGroup(j)!=='Released' && (j.revenue || ['Delivered','Completed'].includes(j.status)));
+  const list=panel.querySelector('div');
+  function scan() {
+    list.replaceChildren();
+    const flagged=jobs.map(job=>({job,...auditInvoice(job)})).filter(row=>row.issues.length)
+      .sort((a,b)=>b.job.received-a.job.received);
+    panel.querySelector('summary').textContent='Review past invoices · '+flagged.length+' flagged';
+    if (!panel.open) return;
+    list.append(createElement('p',{textContent:flagged.length+' of '+jobs.length+' flagged. Verify service-date rates and prior payments before correcting an invoice.'}));
+    for (const {job,issues} of flagged) {
+      const row=createElement('article');
+      row.append(createElement('a',{href:'operations.html?call='+encodeURIComponent(job.id)+(job.revenue?'#invoice':'#billing'),
+        textContent:'#'+(job.dispatchNumber || job.id)+' · '+job.provider+' · '+new Date(job.received).toLocaleDateString()+' →'}),
+        createElement('small',{textContent:issues.join(' • ')}));
+      list.append(row);
+    }
+  }
+  panel.ontoggle=scan;
+  scan();
+}
