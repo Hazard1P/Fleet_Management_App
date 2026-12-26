@@ -132,6 +132,13 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
         await store.ready();
         return json(200,{ok:true});
       }
+      if (path==='/api/improvement-feed') {
+        if (req.method!=='GET') return json(405);
+        const result=await require('./improvements').improvementFeed(store,req.headers.authorization,req.headers['if-none-match']);
+        if (result.etag) res.setHeader('ETag',result.etag);
+        if (result.status===304) {res.writeHead(304);return res.end();}
+        return json(result.status,result.data || {error:'FEEDBACK_READER_UNAUTHORIZED'});
+      }
       if (!path.startsWith('/api/')) {
         const name = path === '/' ? 'index.html' : path.slice(1);
         if (!assets.has(name)) return json(404);

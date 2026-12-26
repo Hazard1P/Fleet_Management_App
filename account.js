@@ -491,6 +491,13 @@ function wireOperatorTools() {
         <p role="status"></p><div class="improve-ideas"></div>
         <button type="button" class="secondary improve-copy" disabled>Copy coding brief</button><button type="button" class="secondary improve-reset" disabled>Clear saved feedback</button>
         <small>Suggestions prioritize the last 30 days. A developer must review and validate changes before release.</small>
+        <details class="improve-connection"><summary>Connect ChatGPT scheduled review</summary>
+          <p>Paste the public connection fingerprint supplied by your ChatGPT assistant. The assistant keeps its separate private reader token. Only aggregated improvement categories and coding briefs are readable for 90 days. The connection cannot read calls or change the app.</p>
+          <p class="improve-link-status" role="status">Connection not checked yet.</p>
+          <input class="improve-pair-code" type="text" aria-label="ChatGPT connection fingerprint" placeholder="FLEET-…" maxlength="70" autocomplete="off" spellcheck="false">
+          <button type="button" class="improve-connect" disabled>Connect read-only review</button>
+          <button type="button" class="secondary improve-disconnect" disabled>Disconnect review</button>
+        </details>
       </details>
       <div id="helpChat" role="log" aria-label="Recent conversation"></div>
       <div id="helpState" role="status" hidden></div>

@@ -67,3 +67,41 @@ test('feedback rate limit, 90-day pruning and 30-day ranking are bounded',async 
  const result=await improvementRequest(store,'op',null,(status,data)=>({status,data}),now);
  assert.equal(result.data.stored,31);assert.equal(result.data.recent,30);assert.equal(result.data.ideas[0].reported,30);
 });
+
+test('public pairing fingerprint grants only a scoped aggregate feed, with ETag, expiry and revocation',async t=>{
+ const store=sqliteStore(':memory:');t.after(()=>store.close());
+ const {randomBytes,createHash}=require('node:crypto');const {improvementFeed}=require('./improvements');
+ const token=randomBytes(32).toString('hex'),digest=createHash('sha256').update(token).digest('hex');
+ const req=(owner,body,at=now)=>improvementRequest(store,owner,body,(status,data)=>({status,data}),at);
+ assert.equal((await improvementFeed(store,'Bearer '+token,undefined,now)).status,401);
+ const alice=await req('alice',{action:'add',id:randomUUID(),screen:'home',theme:'sync',outcome:'blocker',consent:true});
+ await req('bob',{action:'add',id:randomUUID(),screen:'invoice',theme:'billing',outcome:'slow',consent:true});
+ assert.equal((await req('alice',{action:'connect',version:alice.data.version,code:'FLEET-'+digest,consent:false})).status,400);
+ const connected=await req('alice',{action:'connect',version:alice.data.version,code:'FLEET-'+digest,consent:true});
+ assert.equal(connected.data.connection.connected,true);assert.doesNotMatch(JSON.stringify(connected.data),new RegExp(digest));
+ const bob=await req('bob',null);assert.equal((await req('bob',{action:'connect',version:bob.data.version,code:'FLEET-'+digest,consent:true})).status,409);
+ assert.equal((await improvementFeed(store,'Bearer '+digest,undefined,now)).status,401); // fingerprint is not a credential
+ const report=await improvementFeed(store,'Bearer '+token,undefined,now);
+ assert.equal(report.status,200);assert.deepEqual(report.data.ideas.map(i=>i.theme),['sync']);
+ assert.doesNotMatch(JSON.stringify(report.data),/alice|bob|customer|readerHash/);assert.equal(report.data.connection,undefined);
+ assert.equal((await improvementFeed(store,'Bearer '+token,report.etag,now)).status,304);
+ const changed=await req('alice',{action:'add',id:randomUUID(),screen:'home',theme:'sync',outcome:'slow',consent:true});
+ assert.equal(changed.data.connection.connected,true);
+ const next=await improvementFeed(store,'Bearer '+token,report.etag,now);assert.equal(next.status,200);assert.equal(next.data.ideas[0].reported,2);
+ assert.equal((await improvementFeed(store,'Bearer '+token,next.etag,now+91*day)).status,401);
+ const disconnected=await req('alice',{action:'disconnect',version:changed.data.version,consent:true});assert.equal(disconnected.data.connection.connected,false);
+ assert.equal((await improvementFeed(store,'Bearer '+token,next.etag,now)).status,401);assert.equal(disconnected.data.stored,2);
+});
+
+test('read-only feed rejects POST, missing token, and cross-account access; honors 304 after authentication',async t=>{
+ const origin='https://fleet.example.test',store=sqliteStore(':memory:');t.after(()=>store.close());
+ const {randomBytes,createHash}=require('node:crypto');const token=randomBytes(32).toString('hex'),digest=createHash('sha256').update(token).digest('hex');
+ await improvementRequest(store,'one',{action:'connect',version:0,code:'FLEET-'+digest,consent:true},(status,value)=>{assert.equal(status,200);return value;});
+ const handler=createApp({handlerOnly:true,origin,store,clientId:'test'});
+ const call=async(method,headers)=>{const res={headers:{},setHeader(k,v){this.headers[k]=v;},writeHead(status){this.status=status;},end(text){this.body=text?JSON.parse(text):undefined;}};await handler({method,url:'/api/improvement-feed',headers},res);return res;};
+ assert.equal((await call('POST',{authorization:'Bearer '+token})).status,405);
+ assert.equal((await call('GET',{})).status,401);
+ const res=await call('GET',{authorization:'Bearer '+token});assert.equal(res.status,200);assert.equal(res.headers['Cache-Control'],'no-store');assert.equal(res.body.stored,0);
+ assert.equal((await call('GET',{authorization:'Bearer '+token,'if-none-match':res.headers.ETag})).status,304);
+ assert.equal((await call('GET',{'if-none-match':res.headers.ETag})).status,401);
+});

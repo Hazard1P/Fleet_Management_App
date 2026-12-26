@@ -69,17 +69,61 @@ function improvementReport(events,version,now=Date.now()) {
   const retained=(Array.isArray(events)?events:[]).filter(e=>validFeedback(e) && e.at>=now-feedbackMaxAge && e.at<=now).slice(-feedbackMaxEvents);
   const ideas=rankImprovements(retained,now);return {version,stored:retained.length,recent:retained.filter(e=>e.at>=now-feedbackTrendAge).length,ideas,brief:improvementBrief(ideas)};
 }
+// Reader pairing uses the public SHA-256 fingerprint of a high-entropy token.
+// Fleet never receives the token during pairing, and the reader can only GET
+// this account's aggregate, not feedback events, chat, calls or invoices.
+const readerLifetime=90*86400000;
+const digestPattern=/^[a-f0-9]{64}$/;
+async function readFeedbackState(store,owner) {
+  const r=await store.sync('ux-improvements:'+owner,0,[]),call=r.changes[0]?.call || {};
+  return {version:r.revision,events:Array.isArray(call.events)?call.events:[],link:call.link || null};
+}
+function linkedReport(current,now=Date.now()) {
+  const link=current.link;
+  return {...improvementReport(current.events,current.version,now),connection:{connected:!!(link && link.expires>now),expiresAt:link?.expires || null,fingerprintSuffix:link?.digest?.slice(-8) || ''}};
+}
+async function saveFeedbackState(store,owner,current,events,link) {
+  return await store.sync('ux-improvements:'+owner,0,[{version:current.version,call:{id:'feedback',events,link:link || null}}]);
+}
+async function improvementFeed(store,authorization,ifNoneMatch,now=Date.now()) {
+  const token=typeof authorization==='string' && authorization.match(/^Bearer ([a-f0-9]{64})$/i)?.[1];
+  if(!token)return {status:401};
+  const digest=require('node:crypto').createHash('sha256').update(token,'utf8').digest('hex');
+  const mapping=(await store.sync('ux-reader:'+digest,0,[])).changes[0]?.call;
+  if(!mapping || typeof mapping.owner!=='string' || !mapping.owner)return {status:401};
+  const current=await readFeedbackState(store,mapping.owner);
+  if(current.link?.digest!==digest || !(current.link.expires>now))return {status:401};
+  // Re-check authorization even on a cached revision. No raw events or owner ID.
+  const etag='"feedback-'+current.version+'"';
+  if(ifNoneMatch===etag)return {status:304,etag};
+  return {status:200,etag,data:{...improvementReport(current.events,current.version,now),expiresAt:current.link.expires}};
+}
 async function improvementRequest(store,owner,body,json,now=Date.now()) {
-  const namespace='ux-improvements:'+owner;
-  async function read(){const r=await store.sync(namespace,0,[]);const events=r.changes[0]?.call.events;return {version:r.revision,events:Array.isArray(events)?events:[]};}
-  if(body===null){const current=await read();return json(200,improvementReport(current.events,current.version,now));}
+  const read=()=>readFeedbackState(store,owner);
+  if(body===null)return json(200,linkedReport(await read(),now));
   if(!body || typeof body!=='object' || Array.isArray(body) || body.consent!==true)return json(400,{error:'FEEDBACK_CONSENT'});
-  const allowed=body.action==='add'?['action','id','screen','theme','outcome','consent']:body.action==='clear'?['action','version','consent']:[];
+  const allowed=body.action==='add'?['action','id','screen','theme','outcome','consent']:
+    ['clear','disconnect'].includes(body.action)?['action','version','consent']:body.action==='connect'?['action','version','code','consent']:[];
   if(!allowed.length || Object.keys(body).some(key=>!allowed.includes(key)))return json(400,{error:'FEEDBACK_INVALID'});
-  if(body.action==='clear'){
+  if(['clear','connect','disconnect'].includes(body.action)){
     const current=await read();if(body.version!==current.version)return json(409,{error:'FEEDBACK_CHANGED'});
-    const saved=await store.sync(namespace,0,[{version:current.version,call:{id:'feedback',events:[]}}]);
-    return saved.conflict?json(409,{error:'FEEDBACK_CHANGED'}):json(200,improvementReport([],saved.revision,now));
+    let events=current.events,link=current.link;
+    if(body.action==='clear')events=[];
+    if(body.action==='disconnect')link=null;
+    if(body.action==='connect'){
+      const digest=typeof body.code==='string' && body.code.trim().match(/^FLEET-([a-f0-9]{64})$/i)?.[1].toLowerCase();
+      if(!digest || !digestPattern.test(digest))return json(400,{error:'FEEDBACK_PAIR_CODE'});
+      const readerNamespace='ux-reader:'+digest;
+      let mapping=(await store.sync(readerNamespace,0,[])).changes[0]?.call;
+      if(!mapping) {
+        const result=await store.sync(readerNamespace,0,[{version:0,call:{id:'reader',owner}}]);
+        if(result.conflict){mapping=(await store.sync(readerNamespace,0,[])).changes[0]?.call;if(!mapping)return json(409,{error:'FEEDBACK_CHANGED'});}
+      }
+      if(mapping && mapping.owner!==owner)return json(409,{error:'FEEDBACK_PAIR_CODE'});
+      link={digest,expires:now+readerLifetime};
+    }
+    const saved=await saveFeedbackState(store,owner,current,events,link);
+    return saved.conflict?json(409,{error:'FEEDBACK_CHANGED'}):json(200,linkedReport({version:saved.revision,events,link},now));
   }
   const event={id:body.id,theme:body.theme,outcome:body.outcome,screen:body.screen,at:now};
   if(!validFeedback(event))return json(400,{error:'FEEDBACK_INVALID'});
@@ -87,11 +131,11 @@ async function improvementRequest(store,owner,body,json,now=Date.now()) {
     const current=await read();
     const events=current.events.filter(e=>validFeedback(e) && e.at>=now-feedbackMaxAge && e.at<=now);
     const existing=events.find(e=>e.id===event.id);
-    if(existing){if(['theme','outcome','screen'].some(k=>existing[k]!==event[k]))return json(409,{error:'FEEDBACK_CHANGED'});return json(200,improvementReport(events,current.version,now));}
+    if(existing){if(['theme','outcome','screen'].some(k=>existing[k]!==event[k]))return json(409,{error:'FEEDBACK_CHANGED'});return json(200,linkedReport({...current,events},now));}
     if(events.filter(e=>e.at>=now-86400000).length>=30)return json(429,{error:'FEEDBACK_LIMIT'});
     const next=[...events,event].slice(-feedbackMaxEvents);
-    const saved=await store.sync(namespace,0,[{version:current.version,call:{id:'feedback',events:next}}]);
-    if(!saved.conflict)return json(200,improvementReport(next,saved.revision,now));
+    const saved=await saveFeedbackState(store,owner,current,next,current.link);
+    if(!saved.conflict)return json(200,linkedReport({version:saved.revision,events:next,link:current.link},now));
   }
   return json(409,{error:'FEEDBACK_CHANGED'});
 }
@@ -104,6 +148,7 @@ function wireImprovementPanel(dialog,screen) {
   const input=panel.querySelector('textarea'),theme=panel.querySelector('.improve-theme'),outcome=panel.querySelector('.improve-outcome');
   const preview=panel.querySelector('.improve-preview'),save=panel.querySelector('.improve-save'),status=panel.querySelector('[role=status]');
   const ideas=panel.querySelector('.improve-ideas'),copy=panel.querySelector('.improve-copy'),reset=panel.querySelector('.improve-reset');
+  const linkStatus=panel.querySelector('.improve-link-status'),pairCode=panel.querySelector('.improve-pair-code'),connect=panel.querySelector('.improve-connect'),disconnect=panel.querySelector('.improve-disconnect');
   const owner=account.user?.owner,current=()=>account.user?.owner===owner && !account.blocked && !account.lock;
   let report,busy=false,draft=null,generation=0;
   for(const [key,value] of Object.entries(improvementThemes))theme.append(new Option(value.title,key));
@@ -123,10 +168,12 @@ function wireImprovementPanel(dialog,screen) {
       ideas.append(article);
     }
     copy.disabled=!report.ideas.length;reset.disabled=!report.stored;
+    linkStatus.textContent=report.connection?.connected ? 'Read-only ChatGPT review linked · expires '+new Date(report.connection.expiresAt).toLocaleDateString() : 'No scheduled feedback reader connected.';
+    connect.disabled=false;disconnect.disabled=!report.connection?.connected;
   }
   function accept(result){if(!report || result.version>=report.version){report=result;render();}}
   async function refresh(){if(!current())return;const run=generation;try{const result=await api('improvements');if(current() && generation===run){accept(result);}}catch{if(generation===run)status.textContent='Could not load optional feedback. Help remains available.';}}
-  function clearDraft(){generation++;input.value='';draft=null;preview.hidden=true;save.disabled=true;panel.open=false;}
+  function clearDraft(){generation++;input.value='';pairCode.value='';draft=null;preview.hidden=true;save.disabled=true;panel.open=false;}
   panel.ontoggle=()=>{if(panel.open)refresh();};
   panel.querySelector('.improve-classify').onclick=()=>{
     const value=input.value.trim();if(!value)return;
@@ -151,6 +198,20 @@ function wireImprovementPanel(dialog,screen) {
     if(!report?.stored || busy || !current() || !confirm('Clear your saved improvement feedback? Calls, invoices and Help chat are unchanged.'))return;
     reset.disabled=true;busy=true;try{const result=await api('improvements',{action:'clear',version:report.version,consent:true});if(current()){accept(result);}}catch{status.textContent='Could not clear feedback. Reopen and retry.';reset.disabled=false;}finally{busy=false;}
   };
+  connect.onclick=async()=>{
+    const code=pairCode.value.trim();
+    if(!report || busy || !current() || !/^FLEET-[a-f0-9]{64}$/i.test(code)) {linkStatus.textContent='Paste the connection fingerprint provided by your ChatGPT assistant.';return;}
+    if(!confirm('Allow this reader to access only your aggregated Fleet improvement feedback for 90 days? No call records, chat, photos, payments or write access are shared. You can disconnect at any time.'))return;
+    busy=true;connect.disabled=true;pairCode.value='';
+    try{const result=await api('improvements',{action:'connect',version:report.version,code,consent:true});if(current()){accept(result);linkStatus.textContent+=' · Tell your assistant the connection is ready.';}}
+    catch{linkStatus.textContent='Could not connect. Reopen Help and verify the fingerprint.';connect.disabled=false;}finally{busy=false;}
+  };
+  disconnect.onclick=async()=>{
+    if(!report?.connection?.connected || busy || !current() || !confirm('Disconnect the scheduled feedback reader? Your Fleet records and feedback are unchanged.'))return;
+    busy=true;disconnect.disabled=true;
+    try{const result=await api('improvements',{action:'disconnect',version:report.version,consent:true});if(current())accept(result);}
+    catch{linkStatus.textContent='Could not disconnect. Reopen Help and retry.';disconnect.disabled=false;}finally{busy=false;}
+  };
   function addFeedback(turn,question,requestScreen){
     const row=document.createElement('div');row.className='improve-rating';
     const label=document.createElement('small');label.textContent='Optional usability feedback — only screen, category and rating saved.';row.append(label);
@@ -166,4 +227,4 @@ function wireImprovementPanel(dialog,screen) {
   }
   return {clearDraft,addFeedback};
 }
-if(typeof module!=='undefined')module.exports={classifyImprovement,rankImprovements,improvementBrief,improvementReport,improvementRequest};
+if(typeof module!=='undefined')module.exports={classifyImprovement,rankImprovements,improvementBrief,improvementReport,improvementRequest,improvementFeed};
