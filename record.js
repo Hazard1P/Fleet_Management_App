@@ -944,7 +944,7 @@ function historyFill(job,messages) {
       if (!plan[rate.key] || draft[rate.key] || draft.manualCharges?.items?.length) continue;
       const item=plan[rate.key];
       additions[rate.key]=item;
-      preview.push(rate.label+' × '+item.qty+' · '+formatCurrency(rateSubtotal(billingProvider(job.provider,draft),rate,item.qty,rate.amount)));
+      preview.push(rate.label+' × '+item.qty+' · '+formatCurrency(rateSubtotal(billingProvider(job.provider,draft),rate,item.qty,unitPrice(rate,item))));
     }
   }
   if (locked && job.revenue) for (const issue of auditInvoice(job).issues) issues.add(issue);

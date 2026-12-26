@@ -71,6 +71,10 @@ function icbcExtras() {
   return sheet(rows);
 }
 
+// Preserve the November 2026 sheet ($5.50) for existing saved/manual bills.
+// The operator-directed automatic BO bonus is $5.00.
+const bcaaArrivalBonusKey='BO · Assigned to arrival within 45 min';
+const bcaaArrivalBonusAmount=5;
 const defaultRates = {
   Unassigned: [],
   ICBC: icbcExtras(),
@@ -84,7 +88,7 @@ const defaultRates = {
     ['S1 · Hwy 91/99 service', 52.64], ['T1 · Hwy 91/99 tow', 52.64],
     ['S2 · Out of area service 2–5 am', 47.14], ['T2 · Out of area tow 2–5 am', 57.30],
     ['BA-LN · Late night 11 pm–6 am', 12.50],
-    ['BO · Assigned to arrival within 45 min', 5.50],
+    [bcaaArrivalBonusKey, 5.50],
     ['DO · Dollies, driveshaft or carrier in lieu', 31],
     ['TC · Class B van/RV, 1 ton, loaded ¾ ton 4x4 diesel or Excursion', 67.63],
     ['CO/CT · TC additional km', 3.10, 'per_km'],
@@ -188,6 +192,49 @@ function billingMode(job) {
   return job.billingMode || (job.revenue || job.status==='Historical' ? 'manual' : 'time');
 }
 
+// The clock starts at the recorded original assignment/receipt, not when
+// driving starts or when a later Gmail revision arrives. Never infer arrival.
+function bcaaArrivalBonus(job,now=Date.now()) {
+  if (job.provider!=='BCAA' || job.status==='Historical' ||
+      (job.dispatchChange && job.dispatchChange.decision!=='kept'))
+    return {eligible:false,reason:'Verify assignment and service-date eligibility manually.'};
+  if (!Number.isFinite(job.received) || job.received<=0 || job.received>now)
+    return {eligible:false,reason:'Recorded assignment time missing or invalid.'};
+  let previous=job.received;
+  for (const event of job.events || []) {
+    if (!Number.isFinite(event.at) || event.at<previous || event.at>now)
+      return {eligible:false,reason:'Check the chronological assignment and arrival times.'};
+    previous=event.at;
+    if (event.phase!=='On scene') continue;
+    const duration=event.at-job.received;
+    const label=elapsed(Math.ceil(duration/1000)*1000);
+    return {eligible:duration<=45*minute,reason:'Assignment to first on-scene arrival · '+label+
+      (duration<=45*minute?' · Within 45 min':' · Over 45 min')};
+  }
+  return {eligible:false,reason:'No on-scene arrival recorded.'};
+}
+
+function canAutoArrivalBonus(job) {
+  return job.provider==='BCAA' && job.status!=='Historical' && !job.revenue &&
+    !job.invoiceEvidence && !job.invoiceSent && !job.shiftSending &&
+    !['Invoiced','Paid'].includes(job.invoiceStatus) && billingMode(job)!=='manual';
+}
+
+// Apply the single flat bonus as soon as the recorded arrival qualifies.
+// Existing explicit manual choices and saved invoice snapshots are untouched.
+function refreshArrivalBonus(job) {
+  if (!job || !canAutoArrivalBonus(job)) return false;
+  const existing=job.draft?.BCAA?.[bcaaArrivalBonusKey];
+  if (existing && !existing.automatic) return false;
+  const result=bcaaArrivalBonus(job);
+  const next=result.eligible?{qty:1,include:true,automatic:true,reason:result.reason,overridePrice:bcaaArrivalBonusAmount}:null;
+  if (!existing && !next || next && JSON.stringify(existing)===JSON.stringify(next)) return false;
+  const draft=(job.draft ||= {}).BCAA ||= {};
+  if (next) draft[bcaaArrivalBonusKey]=next;
+  else delete draft[bcaaArrivalBonusKey];
+  return true;
+}
+
 function billingPlan(job,t=measure(job)) {
   const provider=job.provider;
   const rates=state.rates[provider] || [];
@@ -211,6 +258,15 @@ function billingPlan(job,t=measure(job)) {
   if (job.status==='Historical') return {plan,notes:['Imported call · Verify the original rates and enter charges manually.']};
   if (billingProvider(provider,draft)==='ICBC') return {plan,notes:['Confirm the approved distance, category, time and any eligible fuel charges.']};
   if (mode==='manual') return {plan,notes:['Manual billing · Check time, base charge and distance.']};
+  if (canAutoArrivalBonus(job)) {
+    const arrival=bcaaArrivalBonus(job);
+    if (arrival.eligible) {
+      propose(bcaaArrivalBonusKey,1,arrival.reason);
+      if (plan[bcaaArrivalBonusKey]) plan[bcaaArrivalBonusKey].overridePrice=bcaaArrivalBonusAmount;
+    }
+    else if (job.events?.some(event=>event.phase==='On scene'))
+      notes.push('BO arrival bonus excluded · '+arrival.reason);
+  }
   if (provider==='RCMP') {
     for (const rate of invoiceRates(provider,draft)) {
       if (!['Standby','Recovery'].includes(rate.service)) continue;
@@ -259,8 +315,9 @@ function refreshAutoCharges(job) {
   if (!job || job.status==='Historical' || (job.revenue && !job.billingMode)) return;
   const {plan}=billingPlan(job);
   const draft=(job.draft ||= {})[job.provider] ||= {};
-  for (const [key,line] of Object.entries(draft)) if (line.automatic) delete draft[key];
+  for (const [key,line] of Object.entries(draft)) if (line.automatic && key!==bcaaArrivalBonusKey) delete draft[key];
   if (['Stop','Vehicle picked up'].includes(job.events?.at(-1)?.phase) || ['Completed','Delivered'].includes(job.status))
     Object.assign(draft,plan);
+  refreshArrivalBonus(job);
   job.billingMode=billingMode(job);
 }

@@ -815,6 +815,7 @@ function selectCall(id) {
   if (job) {
     state.provider = job.provider;
     state.selection = job.draft ||= {};
+    if (refreshArrivalBonus(job)) persistState();
   }
   renderProviderOptions();
   renderRateTable();
@@ -996,6 +997,7 @@ function attachChargesToJob() {
   if (job.events?.length && job.events.at(-1).phase !== 'Stop')
     return alert('Stop the call clock and review time charges in Ticketing first.');
   const providerUsed = job.provider;
+  refreshArrivalBonus(job);
   const { total, lines } = calculateTotal(providerUsed);
   if (!lines.length) return alert('Select charges first.');
   const invalid=lines.find(line=>line.type==='per_hour' && !Number.isInteger(line.qty*2));
@@ -1535,6 +1537,10 @@ function billingConflicts(job,lines) {
   }
   if (selected.filter(rate=>isBaseRate(job.provider,rate)).length>1)
     notes.push('Multiple base services selected. Verify authorization.');
+  if (job.provider==='BCAA' && selected.some(r=>r.key===bcaaArrivalBonusKey) && !bcaaArrivalBonus(job).eligible)
+    notes.push('BO arrival bonus selected manually without verified arrival within 45 minutes. Confirm documented eligibility before saving.');
+  if (!job.revenue && job.provider==='BCAA' && lines.some(l=>l.label===bcaaArrivalBonusKey && l.amount!==bcaaArrivalBonusAmount))
+    notes.push('BO automatic arrival amount is '+formatCurrency(bcaaArrivalBonusAmount)+'. Verify any manually adjusted amount before saving.');
   if (job.provider==='BCAA' && selected.some(r=>r.key.startsWith('EZ ·')) && selected.some(r=>r.key.startsWith('TZ ·') && draft[r.key].qty>1))
     notes.push('Check tandem time beyond the first hour for overlap between TZ and EZ.');
   if (lines.filter(l=>l.type==='per_km').length>1) notes.push('Multiple mileage rates selected. Check for duplicate distance.');

@@ -1092,3 +1092,51 @@ test('bulk history review associates prior invoices without saving charges or ch
   assert.equal(run('state.jobs[2].revenue.total'),99);assert.equal(run('state.jobs[2].invoiceEvidence'),undefined);
   assert.match(run('bulkStatus.textContent'),/1 prior invoices linked/);
 });
+
+test('BCAA $5 arrival bonus is automatic once at or before 45 minutes from the recorded assignment',()=>{
+ const run=app();
+ run(`const received=Date.UTC(2026,11,26,0);
+   const job={id:'BO-TEST',provider:'BCAA',status:'On scene',received,mailAt:received+44*minute,
+     events:[{phase:'En route',at:received+10*minute},{phase:'On scene',at:received+45*minute}]};
+   const bonus=()=>job.draft?.BCAA?.[bcaaArrivalBonusKey];
+   const total=()=>calculateTotal(job.provider,job.draft || {}).total;
+   const refresh=()=>refreshAutoCharges(job);`);
+ assert.equal(run('bcaaArrivalBonus(job).eligible'),true);
+ assert.equal(run('refresh();total()'),5);
+ assert.equal(run('bonus().qty'),1);
+ assert.equal(run('refresh();refresh();total()'),5);
+ assert.equal(run("job.events.push({phase:'Stop',at:received+50*minute},{phase:'On scene',at:received+60*minute});refresh();total()"),5);
+ assert.equal(run("job.events[1].at=received+45*minute+1000;refresh();total()"),0);
+ assert.equal(run('bcaaArrivalBonus(job).eligible'),false);
+ assert.equal(run('job.events[1].at=received+44*minute+59000;refresh();total()'),5);
+ assert.equal(run("job.dispatchChange={kind:'Withdrawn',decision:'released'};refresh();total()"),0);
+});
+
+test('arrival bonus never infers missing or nonchronological timing or changes other-provider and saved invoices',()=>{
+ const run=app();
+ run(`const received=Date.UTC(2026,11,26);
+   const fixture=()=>({provider:'BCAA',status:'Completed',received,
+     events:[{phase:'En route',at:received+minute},{phase:'On scene',at:received+10*minute},{phase:'Stop',at:received+20*minute}],
+     billingMode:'time',draft:{}});
+   const amount=job=>{refreshAutoCharges(job);return calculateTotal(job.provider,job.draft).total;};`);
+ assert.equal(run('amount(fixture())'),5);
+ assert.equal(run('amount({...fixture(),received:undefined})'),0);
+ assert.equal(run('amount({...fixture(),received:received+30*minute})'),0);
+ assert.equal(run('amount({...fixture(),events:[{phase:"En route",at:received+minute},{phase:"Stop",at:received+20*minute}]})'),0);
+ assert.equal(run('amount({...fixture(),provider:"PDG"})'),0);
+ assert.equal(run('amount({...fixture(),status:"Historical"})'),0);
+ assert.equal(run('amount({...fixture(),invoiceEvidence:{number:"prior"}})'),0);
+ assert.equal(run('amount({...fixture(),billingMode:"manual"})'),0);
+ assert.equal(run('amount({...fixture(),invoiceStatus:"Paid",revenue:{total:77}})'),0);
+ assert.equal(run('const saved=fixture();amount(saved);saved.revenue={total:5,lines:calculateTotal(saved.provider,saved.draft).lines};saved.invoiceStatus="Paid";saved.events[1].at=received+48*minute;refreshAutoCharges(saved);saved.revenue.total'),5);
+});
+
+test('legacy saved BCAA $5.50 BO charge still reconciles without repricing',()=>{
+ const run=app();
+ run(`const job={id:'OLD',provider:'BCAA',status:'Completed',received:Date.UTC(2026,11,26),
+     billingMode:'time',draft:{BCAA:{[bcaaArrivalBonusKey]:{include:true,qty:1}}}};
+   job.revenue=calculateTotal('BCAA',job.draft); refreshAutoCharges(job);`);
+ assert.equal(run('job.revenue.total'),5.5);
+ assert.equal(run('calculateTotal(job.provider,job.draft).total'),5.5);
+ assert.equal(run('invoiceChanged(job,calculateTotal(job.provider,job.draft).lines)'),false);
+});
