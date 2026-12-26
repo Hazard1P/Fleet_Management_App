@@ -1,6 +1,6 @@
 // Persist parsed fields and Gmail references only. Message text stays in Gmail.
 const mailFields = {
-  rfid:'RFID', badgeNumber:'Badge #', fileNumber:'File #',
+  rfid:'RFID', badgeNumber:'Badge #', fileNumber:'File #', jobNumber:'Job number (accounting)',
   customer:'Customer', phone:'Phone', location:'Pickup', access:'Access / parking',
   destination:'Tow destination', vehicle:'Vehicle', vin:'VIN', billTo:'Bill to', reference:'Reference',
 };
@@ -124,6 +124,7 @@ function reconcileAssignments(messages, jobs, now) {
     for (const message of group) {
       for (const field of Object.keys(mailFields)) if (message.data[field]) data[field]=message.data[field];
     }
+    if (conflict('jobNumber')) delete data.jobNumber;
     const threads = new Set(job?.mailThreadIds || []);
     for (const message of group) if (message.threadId) threads.add(message.threadId);
     const links = threads.size ? {mailThreadIds:[...threads]} : {};

@@ -79,12 +79,12 @@ function buildFields(form, job) {
     }
   }
 
-  for (const [name, title] of Object.entries({...callFields,...caseFields(job)})) {
+  for (const [name, title] of Object.entries({...callFields,jobNumber:"Job number (accounting)",...caseFields(job)})) {
     const label = createElement('label', {textContent:title});
     const input = createElement(name === 'notes' ? 'textarea' : 'input', {
       name, value:job?.[name] || '', required:!job && ['customer','location'].includes(name),
     });
-    if (Object.hasOwn(caseFields(job),name)) input.maxLength=64;
+    if (name==='jobNumber' || Object.hasOwn(caseFields(job),name)) input.maxLength=64;
     if (name === 'phone') input.type = 'tel';
     if (job) input.onchange = () => {
       const value = input.value.trim();

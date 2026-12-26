@@ -38,7 +38,7 @@ for(const backend of ['SQLite',...(process.env.TEST_POSTGRES_SOCKET?['PostgreSQL
   const alice=identities.alice.sub,bob=identities.bob.sub;
   let a=await login('alice'),b=await login('bob');
   const id='0042';
-  const fixture=(label,total)=>({id,provider:'BCAA',customer:label,revenue:{total},
+  const fixture=(label,total)=>({id,provider:'BCAA',customer:label,jobNumber:label+'-JOB',revenue:{total},
     invoiceStatus:'Invoiced',invoiceSent:true,invoiceEvidence:{number:label+'-42'},draft:{amount:total}});
   const callA=fixture('ALPHA-SYNTHETIC',100),callB=fixture('BETA-SYNTHETIC',200);
   const photo=(fill)=>Buffer.concat([Buffer.from([255,216,255]),Buffer.alloc(80,fill),Buffer.from([255,217])]).toString('base64');

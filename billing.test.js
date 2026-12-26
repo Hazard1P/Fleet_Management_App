@@ -1140,3 +1140,13 @@ test('legacy saved BCAA $5.50 BO charge still reconciles without repricing',()=>
  assert.equal(run('calculateTotal(job.provider,job.draft).total'),5.5);
  assert.equal(run('invoiceChanged(job,calculateTotal(job.provider,job.draft).lines)'),false);
 });
+
+test('accounting job number is separately labelled and does not change an existing invoice snapshot',()=>{
+  const run=app();
+  assert.equal(run("parseDispatch('123 0042 TOW PDG::Pickup at Main::Job number: 0007').jobNumber"),'0007');
+  assert.equal(run("parseDispatch('123 0042 TOW PDG::Pickup at Main').jobNumber"),undefined);
+  assert.equal(run("parseDispatch('123 0042 TOW PDG::Pickup at Main::Job number: 0007::Job # 0008').jobNumber"),undefined);
+  run("const job={id:'0042',provider:'PDG',jobNumber:'0007'};job.revenue={details:invoiceDetailsFor(job),lines:[]};job.jobNumber='0008';");
+  assert.equal(run('invoiceChanged(job,[])'),false);
+  assert.equal(run('invoiceDetailsFor(job).jobNumber'),undefined);
+});

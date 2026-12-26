@@ -1111,3 +1111,12 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 .improve-rating { display:flex; flex-wrap:wrap; gap:7px; margin:8px 0; }
 .improve-rating small { flex-basis:100%; color:#b5cadc; }
 .improve-rating button { min-height:44px; }
+#timeclock .accounting-report select { display:block; width:100%; min-height:46px; margin-top:6px; }
+#timeclock .accounting-row { border-top:1px solid #30606a; padding:10px 0; }
+#timeclock .accounting-row a { color:#80dcff; font-weight:700; }
+#timeclock .accounting-row p { margin:4px 0; }
+#timeclock .accounting-row small { color:#ffcf85; }
+#timeclock .accounting-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+#timeclock .accounting-actions button { flex:1 1 130px; }
+#timeclock .accounting-window:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; }
+#timeclock .accounting-edit { display:block; margin-top:6px; font-size:14px; }

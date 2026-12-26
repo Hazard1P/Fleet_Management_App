@@ -66,6 +66,93 @@ function workTotals(work,jobs) {
   return totals;
 }
 
+// Keep the accounting report read-only. Assign each job to its first work
+// timestamp (receipt is a fallback), never to the date an invoice was sent.
+function shiftAccounting(work,jobs,now=Date.now()) {
+  const end=work.end ?? now;
+  const valid=Number.isFinite(work.start) && Number.isFinite(end) && end>=work.start;
+  const clean=value=>typeof value==='string'?value.trim():'';
+  const references=new Map();
+  for (const job of jobs) for (const number of new Set([clean(job.payment?.invoiceNumber),clean(job.invoiceEvidence?.number)].filter(Boolean).map(n=>n.toUpperCase()))) {
+    if (!references.has(number)) references.set(number,new Set());
+    references.get(number).add(job.id);
+  }
+  const totals={invoiced:0,paid:0,draft:0,evidence:0,review:0};
+  const rows=[];
+  if (!valid) return {rows,totals};
+  for (const job of jobs) {
+    const first=job.workStartedAt ?? job.events?.[0]?.at;
+    const at=first ?? job.received;
+    if (!Number.isFinite(at) || at<work.start || at>=end) continue;
+    const call=clean(job.dispatchNumber) || (/^\d{1,24}$/.test(job.id)?job.id:'');
+    const jobNumber=clean(job.jobNumber);
+    const savedNumber=clean(job.payment?.invoiceNumber), priorNumber=clean(job.invoiceEvidence?.number);
+    const invoice=savedNumber || priorNumber;
+    const flags=[];
+    if (!call) flags.push('Missing confirmed call number');
+    if (!jobNumber) flags.push('Missing job number');
+    if (!invoice) flags.push('Missing invoice number');
+    const historical=job.status==='Historical' && !Number.isFinite(first);
+    if (historical) flags.push('Imported only · verify worked');
+    const conflict=!!(savedNumber && priorNumber && savedNumber.toUpperCase()!==priorNumber.toUpperCase()) ||
+      [savedNumber,priorNumber].some(n=>n && references.get(n.toUpperCase())?.size>1);
+    if (conflict) flags.push('Conflicting or duplicated invoice number');
+    const cents=value=>Number.isFinite(value) && value>=0?Math.round(value*100):null;
+    const saved=cents(job.revenue?.total), prior=cents(job.invoiceEvidence?.total);
+    const amountConflict=saved!==null && prior!==null && saved!==prior;
+    if (amountConflict) flags.push('Saved and prior invoice totals differ');
+    const billed=['Paid','Invoiced'].includes(job.invoiceStatus) || !!job.invoiceSent;
+    const paid=job.invoiceStatus==='Paid';
+    const amount=saved ?? prior;
+    let category=paid?'paid':billed?'invoiced':job.invoiceEvidence?'evidence':saved!==null?'draft':'review';
+    let status=paid?'Marked paid':billed?'Invoiced':job.invoiceEvidence?'Prior invoice evidence':saved!==null?'Saved draft':'No saved invoice';
+    if (job.shiftSending) { flags.push('Sending unconfirmed · check Gmail Sent'); category='review'; status='Sending unconfirmed'; }
+    if (conflict || amountConflict || historical || !call || !invoice || amount===null) category='review';
+    if (category==='review') totals.review++;
+    else totals[category]+=amount;
+    rows.push({at,call,jobNumber,id:job.id,provider:job.provider || '',invoice,savedNumber,priorNumber,
+      callStatus:job.status || '',status,amount,category,flags});
+  }
+  rows.sort((a,b)=>a.at-b.at || String(a.id).localeCompare(String(b.id)));
+  return {rows,totals};
+}
+
+function accountingTime(at) {
+  if (!Number.isFinite(at)) return '';
+  const calendar=typeof module==='undefined'?{fleetNow}:require('./schedule');
+  return calendar.fleetNow(new Date(at)).replace('T',' ');
+}
+function accountingCsv(work,report,now=Date.now()) {
+  // Neutralize spreadsheet formula injection; quote all cells as CSV text.
+  const cell=value=>{const raw=String(value ?? '');const safe=/^[\s\u0000-\u001f]*[=+@-]/.test(raw)?"'"+raw:raw;return '"'+safe.replace(/"/g,'""')+'"';};
+  const money=value=>value===null?'':(value/100).toFixed(2);
+  const prefix=[work.truck,accountingTime(work.start),accountingTime(work.end),work.manual?'Manual window':work.end==null?'In progress':'Closed',accountingTime(now)];
+  const header=['Truck','Shift start (Vancouver)','Shift end (Vancouver)','Shift state','Report generated (Vancouver)','Work start or receipt (Vancouver)','Call number','Job number','Fleet record ID','Provider','Call status','Invoice number','Prior invoice number','Invoice status','Amount CAD','Accounting category','Review flags'];
+  const lines=report.rows.map(r=>[...prefix,accountingTime(r.at),r.call,r.jobNumber,r.id,r.provider,r.callStatus,r.invoice,r.priorNumber,r.status,money(r.amount),r.category,r.flags.join('; ')]);
+  return [header,...(lines.length?lines:[[...prefix,'','','','','','','','','','','','No matching calls']])].map(row=>row.map(cell).join(',')).join('\r\n');
+}
+function accountingText(work,report,now=Date.now()) {
+  const money=cents=>'$'+(cents/100).toFixed(2);
+  const {totals,rows}=report;
+  return ['TONKS TOWING · SHIFT ACCOUNTING',`${work.manual?'Manual reporting window':'Recorded shift'} | Truck: ${work.truck || 'not recorded'} | ${accountingTime(work.start)} to ${work.end==null?'in progress':accountingTime(work.end)} (Vancouver)`,
+    `Generated: ${accountingTime(now)} | ${rows.length} call(s)`,
+    `Marked paid: ${money(totals.paid)} | Invoiced (not marked paid): ${money(totals.invoiced)} | Drafts: ${money(totals.draft)} | Prior evidence only: ${money(totals.evidence)} | Financial review: ${totals.review} call(s)`,
+    'Amounts are saved records, not confirmed collections. Financial review rows are excluded from totals.',
+    ...rows.map(r=>`Call ${r.call || 'not recorded'} | Job ${r.jobNumber || 'not recorded'} | Invoice ${r.invoice || 'not recorded'}${r.priorNumber && r.priorNumber!==r.invoice?' (prior '+r.priorNumber+')':''} | ${r.provider} | ${r.callStatus} | ${r.status} | ${r.amount===null?'amount not recorded':money(r.amount)}${r.flags.length?' | '+r.flags.join('; '):''}`),
+    ...(!rows.length?['No matching calls.']:[])].join('\n');
+}
+
+// Reject ambiguous or nonexistent local times at DST changes rather than
+// silently moving an accounting boundary. Vancouver offsets are UTC-7/-8.
+function accountingLocalTime(value) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
+  const calendar=typeof module==='undefined'?{fleetNow}:require('./schedule');
+  const base=Date.parse(value+'Z');
+  if (!Number.isFinite(base)) return null;
+  const matches=[7,8].map(offset=>base+offset*3600000).filter(at=>calendar.fleetNow(new Date(at))===value);
+  return matches.length===1?matches[0]:null;
+}
+
 function wireTimeclock() {
   const panel=document.querySelector('#timeclock');
   if (!panel || !account.user) return;
@@ -93,7 +180,20 @@ function wireTimeclock() {
     </details>
     <output role="status"></output>
     <button type="button" data-reload hidden>Reload shift</button>
-    <details hidden><summary>Recent shifts</summary><div data-recent></div></details>`;
+    <details hidden><summary>Recent shifts</summary><div data-recent></div></details>
+    <details class="accounting-report">
+      <summary>Accounting shift summary</summary>
+      <label>Choose recorded shift or manual report<select data-accounting-shift></select></label>
+      <div class="accounting-window" hidden>
+        <label>From (Vancouver)<input type="datetime-local" data-accounting-from></label>
+        <label>To (Vancouver)<input type="datetime-local" data-accounting-to></label>
+        <label>Truck number (optional)<input maxlength="40" data-accounting-truck></label>
+      </div>
+      <p class="muted">Uses the first work event or received time, including overnight shifts. Imported-only calls are flagged. Current invoice records are shown, not a frozen snapshot at clock-out.</p>
+      <div data-accounting-report></div>
+      <div class="accounting-actions"><button type="button" data-accounting-copy disabled>Copy summary</button><button type="button" data-accounting-csv disabled>Download CSV</button></div>
+      <p data-accounting-status role="status"></p>
+    </details>`;
   panel.hidden=false;
   const form=panel.querySelector('form');
   const {truck,reading,note}=form.elements;
@@ -103,7 +203,76 @@ function wireTimeclock() {
   const retry=panel.querySelector('[data-reload]');
   const title=panel.querySelector('h2');
   const recent=panel.querySelector('[data-recent]');
-  let clock,busy=false;
+  let clock,busy=false,clockVerified=false;
+  const owner=account.user.owner;
+  const reportSelect=panel.querySelector('[data-accounting-shift]');
+  const reportPanel=panel.querySelector('[data-accounting-report]');
+  const copy=panel.querySelector('[data-accounting-copy]'), csv=panel.querySelector('[data-accounting-csv]');
+  const reportStatus=panel.querySelector('[data-accounting-status]');
+  const reportDetails=panel.querySelector('.accounting-report');
+  reportDetails.open=!!document.querySelector('#shift');
+  const shortcut=document.querySelector('#accountingShortcut');
+  if (shortcut) {shortcut.hidden=false;shortcut.onclick=event=>{event.preventDefault();reportDetails.open=true;reportDetails.scrollIntoView({block:'start'});};}
+  const manual=panel.querySelector('.accounting-window');
+  const from=manual.querySelector('[data-accounting-from]'),to=manual.querySelector('[data-accounting-to]'),manualTruck=manual.querySelector('[data-accounting-truck]');
+  from.value=fleetNow().slice(0,10)+'T00:00';to.value=fleetNow();
+  let selectedShift='';
+  const mayExport=()=>clockVerified && account.user?.owner===owner && !account.blocked && !account.lock;
+  const shiftKey=work=>String(work.start);
+  const choices=()=>[clock?.active,...(clock?.history || [])].filter(Boolean);
+  const selectedWork=()=>{
+    if (selectedShift!=='manual') return choices().find(work=>shiftKey(work)===selectedShift);
+    const start=accountingLocalTime(from.value),end=accountingLocalTime(to.value);
+    if (start===null || end===null || end<=start || end>Date.now()) return null;
+    return {start,end,truck:manualTruck.value.trim(),manual:true};
+  };
+  const drawReport=()=>{
+    const works=choices();
+    if (selectedShift!=='manual' && !works.some(work=>shiftKey(work)===selectedShift)) selectedShift=works.length?shiftKey(works[0]):'manual';
+    reportSelect.replaceChildren(...works.map(work=>createElement('option',{value:shiftKey(work),textContent:accountingTime(work.start)+' · '+work.truck+(work.end==null?' · On duty':' · Closed')})),createElement('option',{value:'manual',textContent:'Manual time window'}));
+    reportSelect.value=selectedShift;manual.hidden=selectedShift!=='manual';
+    reportPanel.replaceChildren();
+    const work=selectedWork();
+    copy.disabled=csv.disabled=!work || !mayExport();
+    if (!work) { reportPanel.append(createElement('p',{textContent:'Choose a valid past Vancouver time window. Ambiguous clock-change times require a recorded shift.'}));return; }
+    const report=shiftAccounting(work,state.jobs);
+    const {totals,rows}=report;
+    reportPanel.append(createElement('p',{textContent:`${rows.length} calls · ${totals.review} financial review · ${rows.filter(r=>r.flags.length).length} with flags`}));
+    const grid=createElement('div',{className:'work-metrics'});
+    for (const [label,cents] of [['Marked paid',totals.paid],['Invoiced, not marked paid',totals.invoiced],['Saved drafts',totals.draft],['Prior evidence only',totals.evidence]]) {
+      const tile=createElement('div');tile.append(createElement('small',{textContent:label}),createElement('strong',{textContent:formatCurrency(cents/100)}));grid.append(tile);
+    }
+    reportPanel.append(grid,createElement('small',{textContent:'Financial review rows are excluded from totals. Verify all amounts against receipts.'}));
+    for (const row of rows) {
+      const item=createElement('article',{className:'accounting-row'});
+      item.append(createElement('a',{href:'operations.html?call='+encodeURIComponent(row.id)+'#invoice',textContent:'Call '+(row.call || 'not recorded')+' · '+row.provider+' →'}),
+        createElement('p',{textContent:'Job '+(row.jobNumber || 'not recorded')+' · Invoice '+(row.invoice || 'not recorded')+(row.priorNumber && row.priorNumber!==row.invoice?' · Prior '+row.priorNumber:'')}),
+        createElement('p',{textContent:row.callStatus+' · '+row.status+' · '+(row.amount===null?'Amount not recorded':formatCurrency(row.amount/100))}));
+      if(row.flags.length) item.append(createElement('small',{textContent:row.flags.join(' · ')}));
+      if (!row.jobNumber) item.append(createElement('a',{className:'accounting-edit',href:'operations.html?call='+encodeURIComponent(row.id)+'#call',textContent:'Edit job number →'}));
+      reportPanel.append(item);
+    }
+  };
+  reportSelect.onchange=()=>{selectedShift=reportSelect.value;reportStatus.textContent='';drawReport();};
+  for(const input of [from,to,manualTruck]) input.onchange=()=>{reportStatus.textContent='';drawReport();};
+  const reportNow=()=>{
+    if (!mayExport()) return null;
+    const work=selectedWork();if (!work) return null;
+    if (account.syncFailed || pendingCalls().length) {reportStatus.textContent='Calls are not fully synced. Wait for saving to finish and retry.';return null;}
+    const now=Date.now();return {work,now,report:shiftAccounting(work,state.jobs,now)};
+  };
+  copy.onclick=async()=>{
+    const data=reportNow();if (!data) return;
+    try {await navigator.clipboard.writeText(accountingText(data.work,data.report,data.now));reportStatus.textContent='Copied. Paste into an accounting message after reviewing.';}
+    catch {reportStatus.textContent='Clipboard unavailable. Download the CSV instead.';}
+  };
+  csv.onclick=()=>{
+    const data=reportNow();if (!data) return;
+    const url=URL.createObjectURL(new Blob(['\ufeff',accountingCsv(data.work,data.report,data.now)],{type:'text/csv;charset=utf-8'}));
+    const link=createElement('a',{href:url,download:'fleet-shift-'+accountingTime(data.work.start).replace(/[: ]/g,'-')+'.csv'});
+    link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    reportStatus.textContent='CSV downloaded. Import number columns as text to preserve leading zeros.';
+  };
   function duration() {
     timer.textContent=clock?.active?elapsed(Math.max(0,Date.now()-clock.active.start)):'';
   }
@@ -147,6 +316,7 @@ function wireTimeclock() {
       recent.append(createElement('p',{textContent:describe(item)+' · '+totals.completed+' completed · '+formatCurrency(totals.billed/100)+' invoiced'}));
     }
     recent.parentElement.hidden=!clock.history.length;
+    drawReport();
   }
   async function sync(edit) {
     if (busy) return;
@@ -155,7 +325,7 @@ function wireTimeclock() {
     try {
       const result=await api('timeclock',edit);
       if (edit || (clock && clock.version!==result.version)) form.reset();
-      clock=result;
+      clock=result;clockVerified=true;
       const active=clock.active;
       truck.disabled=truck.parentElement.hidden=!!active;
       reading.required=!!active && active.opening!=null;
@@ -164,6 +334,9 @@ function wireTimeclock() {
       form.querySelector('summary').textContent=active?'Post-trip checks · optional':'Pre-trip checks · optional';
       form.previousElementSibling.textContent=active?'Finish shift & post-trip checks':'Clock in & pre-trip checks';
       if (edit) {
+        selectedShift=shiftKey(active || clock.history[0]);
+        if (!active) reportDetails.open=true;
+        reportStatus.textContent='';
         form.querySelector('details').open=false;
         form.parentElement.open=false;
       }
@@ -172,6 +345,7 @@ function wireTimeclock() {
       retry.hidden=true;
       draw();
     } catch(error) {
+      clockVerified=false;copy.disabled=csv.disabled=true;
       output.textContent=error.status===409?'Shift changed on another device. Reload before continuing.':
         error.reason==='READING'?'Check the closing odometer against the opening reading.':'Unable to verify shift. Reload and check before retrying.';
       retry.hidden=false;
@@ -196,4 +370,4 @@ function wireTimeclock() {
   setInterval(duration,1000);
   sync();
 }
-if (typeof module!=='undefined') module.exports={clockRequest,clockChange,scheduledWork,workTotals};
+if (typeof module!=='undefined') module.exports={clockRequest,clockChange,scheduledWork,workTotals,shiftAccounting,accountingCsv,accountingText,accountingLocalTime};

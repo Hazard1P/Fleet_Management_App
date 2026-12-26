@@ -20,7 +20,7 @@ function dispatchPoint(value) {
 function parseDispatch(raw,subject='',dispatchMessageId='') {
   const police=/\bR\.?\s*C\.?\s*M\.?\s*P\b|\bRoyal Canadian Mounted Police\b/i;
   const icbc=/\bI\.?\s*C\.?\s*B\.?\s*C\b|\bInsurance Corporation of (?:British Columbia|BC)\b/i;
-  const text = raw.replace(/\r?\n\s*(?=(?:pick[ -]?up|scene location|location|drop[ -]?off|destination|GPS|coordinates|RO Info|vehicle info|badge|file|bill to|tow to|call (?:#|number))\b)/gi,'::')
+  const text = raw.replace(/\r?\n\s*(?=(?:pick[ -]?up|scene location|location|drop[ -]?off|destination|GPS|coordinates|RO Info|vehicle info|badge|file|bill to|tow to|job (?:#|number|no\.?|id)|call (?:#|number))\b)/gi,'::')
     .replace(/\s+/g, ' ').trim();
   const geoLabel=/^(?:(pickup|pick-up|pick up|drop[ -]?off|destination|tow to)\s+)?(?:gps|coordinates)\s*[:=]\s*/i;
   const heading=text.split(/::+/,1)[0];
@@ -94,6 +94,9 @@ function parseDispatch(raw,subject='',dispatchMessageId='') {
     pins[key]={...point,address:stops[key],coordinateOnly};
   }
   const refs={};
+  // Import only an explicitly labelled job number, never guess from the dispatch header.
+  const jobNumbers=[...new Set(raw.split(/\r?\n|::+/).map(field=>field.trim().match(/^job\s*(?:number|no\.?|#|id)\s*[:#-]?\s*([a-z0-9][a-z0-9./_-]{0,63})$/i)?.[1]).filter(Boolean))];
+  if (jobNumbers.length===1) refs.jobNumber=jobNumbers[0];
   const rfid=fields.map(field=>field.match(/^RFID\s*[:#-]?\s*(\d{1,24})$/i)).find(Boolean);
   if (rfid) refs.rfid=rfid[1];
   const bareFile=i>=0 && provider==='RCMP' && /^\d{2,4}-\d{1,12}$/.test(fields[i+1]);
@@ -156,6 +159,7 @@ function saveDispatch(jobs, data, source, now = Date.now()) {
     jobs.unshift(job);
   }
   for (const [key,value] of Object.entries(data)) {
+    if (key==='jobNumber' && (job.jobNumber || job.corrections?.some(edit=>edit.label==='Job number (accounting)'))) continue;
     if (value || !(key in job)) job[key] = value;
   }
   if (source) {
