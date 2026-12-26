@@ -521,6 +521,11 @@ test('automatic service progress uses the sender, suppresses repeats and leaves 
           {name:'Message-ID',value:'<first@example.org>'}]}})};
     };
   `);
+  run(`const next={id:'002',status:'Received',originalFrom:'next@example.org'};
+    state.jobs.push(next);
+    window.history={replaceState(){}};
+    selectCall=id=>state.invoiceJobId=id;
+    renderInvoice=renderJobs=renderSnapshot=()=>{};`);
   await run('sendProgress(job,true)');
   assert.equal(run('job.statusEmails'),undefined);
   await run('deny=false;Promise.all([sendProgress(job,true),sendProgress(job,true)])');
@@ -535,6 +540,24 @@ test('automatic service progress uses the sender, suppresses repeats and leaves 
   assert.match(completion,/Tonks invoice #00123/);
   assert.doesNotMatch(completion,/SLIP456|AUTH123/);
   assert.doesNotMatch(Buffer.from(run('sent[0].raw'),'base64url').toString(),/00123|SLIP456|AUTH123/);
+  await run("job.status='On scene'; updateGrant=null; deny=true; decideAssignment(job,true)");
+  assert.equal(run('state.invoiceJobId'),'002');
+  assert.equal(run('sent.length'),2);
+  await run('deny=false;Promise.all([notifyRelease(job),notifyRelease(job)])');
+  await run('notifyRelease(job)');
+  assert.equal(run('sent.length'),3);
+  assert.equal(run('sent[2].threadId'),'original');
+  const release=Buffer.from(run('sent[2].raw'),'base64url').toString();
+  assert.match(release,/To: team@example.org/);
+  assert.match(release,/Call 007.*Undispatched/s);
+  assert.doesNotMatch(release,/next@example|00123|SLIP456|AUTH123/);
+  assert.equal(run('job.statusEmails[releaseKey(job)].id'),'sent3');
+  await run(`selectCall(job.id);
+    Date.now=()=>5000000000000;
+    job.dispatchChange={kind:'Withdrawn',at:Date.now()};
+    decideAssignment(job,true)`);
+  assert.equal(run('sent.length'),4);
+  assert.equal(run('job.statusEmails[releaseKey(job)].id'),'sent4');
 });
 
 test('each call automatically sends only after a new milestone without a device preference',async()=>{
@@ -765,7 +788,8 @@ test('RCMP accident uses ICBC charges while retaining police identity and isolat
 
 test('operator can release an en route call without a dispatch notice and restore it stopped',()=>{
   const run=app();
-  run(`const job={id:'1',status:'En route',events:[{phase:'En route',at:1000}],received:1};
+  run(`const account={}; document.querySelector=()=>null;
+    const job={id:'1',status:'En route',events:[{phase:'En route',at:1000}],received:1};
     state.jobs=[job,{id:'2',status:'Received',received:2}];
     state.invoiceJobId='1';
     window.history={replaceState(){}};

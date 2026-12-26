@@ -926,7 +926,7 @@ input[type="number"], input[type="text"], select {
 #timeclock .shift-entry { margin-top:12px; }
 #timeclock .shift-entry > summary { font-weight:700; }
 #timeclock output:empty { display:none; }
-#progressNotice { color:#bfe7ff; padding:10px 4px; overflow-wrap:anywhere; }
+#releaseNotice,#progressNotice { color:#bfe7ff; padding:10px 4px; overflow-wrap:anywhere; }
 #billing.rates-pending :is(#autoBilling,#rateGroups,.filters,#rateTable),
 #invoice.rates-pending :is(.checkpoints,#invoiceNext,.attach-to-job,#emailInvoice,#invoiceReview,a[href="#billing"]) { display:none; }
 .finish-call { width:min(92vw,480px); max-height:90dvh; padding:18px; color:#edf6ff; background:#102338; border:1px solid #45647d; border-radius:18px; }

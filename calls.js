@@ -309,6 +309,59 @@ function timeline(job) {
   return list;
 }
 
+function confirmRelease(job) {
+  const to=invoiceRecipient(job);
+  const message=to ? 'Email the release notice to '+to+'?' : 'Original sender missing. No email can be sent.';
+  return confirm('Release #'+(job.dispatchNumber || job.id)+' and stop timing? No invoice will be sent. '+message);
+}
+
+function releaseKey(job) {
+  return 'Undispatched-'+job.dispatchChange.confirmedAt;
+}
+
+async function notifyRelease(job) {
+  if (callGroup(job)!=='Released') return;
+  const key=releaseKey(job);
+  const attempt=job.id+':'+key;
+  if (sendingUpdates.has(attempt) || job.statusEmails?.[key]) return;
+  const to=invoiceRecipient(job);
+  const number=job.dispatchNumber || job.id;
+  const notice=document.querySelector('#releaseNotice');
+  const owner=account.user?.owner;
+  const source=j=>j.originalMessageId || j.mailIds?.[0] || j.messageId;
+  const original=source(job);
+  const record=()=>state.jobs.find(j=>j.id===job.id);
+  const current=()=>{
+    const live=record();
+    return account.user?.owner===owner && live && callGroup(live)==='Released' &&
+      releaseKey(live)===key && !live.statusEmails?.[key] && invoiceRecipient(live)===to &&
+      source(live)===original && (live.dispatchNumber || live.id)===number;
+  };
+  function show(message) {
+    if (!notice || account.user?.owner!==owner) return;
+    notice.hidden=false;
+    notice.textContent='#'+number+' · '+message;
+    notice.href='operations.html?call='+encodeURIComponent(job.id)+'#call';
+  }
+  sendingUpdates.add(attempt);
+  try {
+    show('Sending release notice…');
+    if (!owner || !original || !to) throw Error('Original Gmail account and call email required.');
+    const time=new Date(job.dispatchChange.confirmedAt).toLocaleString('en-CA',{timeZone:'America/Vancouver',timeZoneName:'short'});
+    const body=['Tonks Towing · Call '+number,'Undispatched · '+time,'I am no longer assigned to this call.'].join('\n');
+    const reply=await sendCallReply(job,body,current,{milestone:true,automatic:true});
+    if (owner!==account.user?.owner || !record()) return;
+    (record().statusEmails ||= {})[key]={id:reply.id,to:reply.party,at:reply.at};
+    persistState();
+    show('Release notice sent to '+reply.party);
+  } catch(error) {
+    show('Release email unconfirmed. '+error.message+' Tap to review.');
+  } finally {
+    sendingUpdates.delete(attempt);
+    if (owner===account.user?.owner && getInvoiceJob()?.id===job.id) drawClock();
+  }
+}
+
 function decideAssignment(job,release) {
   if (getInvoiceJob()!==job || completedCall(job)) return;
   const change=job.dispatchChange;
@@ -321,6 +374,7 @@ function decideAssignment(job,release) {
     decision:release?'released':'kept',confirmedAt:now
   };
   persistState();
+  const notification=release && notifyRelease(job);
   const next=release && driverQueue(state.jobs);
   const replacement=next && next.active.find(other=>other.id===job.dispatchChange.replacement);
   selectCall(release ? replacement?.id || next.focus?.id || job.id : job.id);
@@ -330,6 +384,7 @@ function decideAssignment(job,release) {
   renderInvoice();
   renderJobs();
   renderSnapshot();
+  return notification;
 }
 
 function drawClock() {
@@ -433,10 +488,23 @@ function drawClock() {
       const text=release?(interval?'Stop timer and release call':'Release call'):(released?'Restore call':'Keep assignment');
       const button=createElement('button',{className:'secondary',textContent:text});
       button.onclick=()=>{
-        if (!confirm('Confirmed with dispatch? '+text+' #'+(job.dispatchNumber || job.id)+'?')) return;
+        if (release ? !confirmRelease(job) : !confirm('Confirmed with dispatch? '+text+' #'+(job.dispatchNumber || job.id)+'?')) return;
         decideAssignment(job,release);
       };
       panel.append(button);
+    }
+    if (released) {
+      const key=releaseKey(job);
+      const sent=job.statusEmails?.[key];
+      const pending=sendingUpdates.has(job.id+':'+key);
+      if (sent || pending) panel.append(createElement('small',{textContent:sent?'Release notice sent to '+sent.to:'Sending release notice…'}));
+      else {
+        const retry=createElement('button',{className:'secondary',textContent:'Send release notice'});
+        retry.onclick=()=>{
+          if (confirm('Check Gmail Sent first to avoid a duplicate. Send release notice to '+(invoiceRecipient(job) || 'the original sender')+'?')) notifyRelease(job);
+        };
+        panel.append(retry);
+      }
     }
     panel.append(history);
     return;
@@ -468,8 +536,7 @@ function drawClock() {
   if (callGroup(job)==='Active') {
     const release=createElement('button',{type:'button',className:'secondary',textContent:'Undispatched · Release call'});
     release.onclick=()=>{
-      if (confirm('Release #'+(job.dispatchNumber || job.id)+' from My Calls? This stops timing and moves it to Released without sending an update or invoice. You can restore it later.'))
-        decideAssignment(job,true);
+      if (confirmRelease(job)) decideAssignment(job,true);
     };
     panel.append(release);
   }
