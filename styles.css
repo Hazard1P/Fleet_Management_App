@@ -1098,3 +1098,16 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 .dispatch-permissions button { width:100%; min-height:44px; white-space:normal; margin:4px 0 0; }
 .dispatch-permissions .notify-state,.dispatch-permissions .sound-state { color:#8ddcff; }
 .dispatch-permissions-entry { min-height:44px; }
+
+#operatorHelp #improveFleet { margin:0 0 14px; border:1px solid #38536c; border-radius:12px; padding:8px 12px; }
+#improveFleet summary { color:#8ddcff; cursor:pointer; font-weight:700; padding:6px 0; }
+#improveFleet textarea { width:100%; min-height:76px; box-sizing:border-box; margin:8px 0; font-size:16px; }
+#improveFleet .improve-preview:not([hidden]) { display:grid; gap:8px; padding:10px 0; }
+#improveFleet label { display:grid; gap:4px; }
+#improveFleet select { width:100%; font-size:16px; min-height:44px; }
+#improveFleet button { min-height:44px; white-space:normal; margin:5px 4px 5px 0; }
+#improveFleet .improve-ideas article { border-top:1px solid #38536c; padding:10px 0; }
+#improveFleet .improve-ideas small { display:block; margin:5px 0; color:#9fd8f6; }
+.improve-rating { display:flex; flex-wrap:wrap; gap:7px; margin:8px 0; }
+.improve-rating small { flex-basis:100%; color:#b5cadc; }
+.improve-rating button { min-height:44px; }

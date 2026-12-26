@@ -13,7 +13,7 @@ const barcodeBundle='node_modules/@zxing/library/umd/index.min.js';
 function assetPath(name) {
   return join(__dirname,name==='barcode.js' ? barcodeBundle : name);
 }
-const assets = new Set(['dispatch-sound.js','timeclock.js','statistics.html','statistics.js','statistics.css','calendar.js','schedule.js','barcode.js','vin.js','roadside.svg','home.js','home.css','app.webmanifest','install.js','sw.js','offline.html','icon-192.png','icon-512.png','icon-180.png','index.html','privacy.html','terms.html','eula.html','legal.css','office.html','operations.html','dispatch.html','styles.css',
+const assets = new Set(['improvements.js','dispatch-sound.js','timeclock.js','statistics.html','statistics.js','statistics.css','calendar.js','schedule.js','barcode.js','vin.js','roadside.svg','home.js','home.css','app.webmanifest','install.js','sw.js','offline.html','icon-192.png','icon-512.png','icon-180.png','index.html','privacy.html','terms.html','eula.html','legal.css','office.html','operations.html','dispatch.html','styles.css',
   'conversation.js','call-mail.js','dispatch-mail.js','photos.js','main.js','rates.js','calls.js','record.js','gmail.js','operator-guide.js','help-privacy.js','account.js','history.js']);
 
 function sqliteStore(database, protection = require('./protection').recordProtection(
@@ -194,6 +194,7 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
       // A tab opened under a previous account must never write into a new session.
       if (req.headers['x-fleet-account'] !== owner) return json(401);
       if (path==='/api/push' && post) return await push.request(owner,token,body,json);
+      if (path==='/api/improvements') return await require('./improvements').improvementRequest(store,owner,post?body:null,json);
       if (path==='/api/help') {
         if (!post) return json(405);
         if (body?.shareQuestion!==true) return json(400,{error:'HELP_CONSENT'});

@@ -482,6 +482,16 @@ function wireOperatorTools() {
         <p id="vehicleWarning">Check only when safely parked. For smoke, fire, fuel leaks or suspected EV battery damage, move away and call 911 from safety.</p>
         <input type="search" autocomplete="off" spellcheck="false" placeholder="Search guides" aria-label="Search guides" autocomplete="off"><div></div>
       </details>
+      <details id="improveFleet"><summary>Improve Fleet · Feedback &amp; coding brief</summary>
+        <p>Optionally describe a usability issue in general words. The app classifies it on this device and discards the text. Only reviewed screen, category and rating are saved privately. No call data or chat is sent to Gemini or a developer.</p>
+        <textarea class="improve-input" aria-label="Describe a usability issue" maxlength="600" placeholder="Example: It takes too many taps to review an imported invoice"></textarea>
+        <button type="button" class="secondary improve-classify">Preview improvement</button>
+        <div class="improve-preview" hidden><label>Category<select class="improve-theme"></select></label><label>Impact<select class="improve-outcome"><option value="blocker">Blocked</option><option value="slow">Takes too long</option><option value="confusing">Hard to understand</option><option value="stuck">Still stuck</option><option value="helpful">Works well</option></select></label></div>
+        <button type="button" class="improve-save" disabled>Save categorized feedback</button>
+        <p role="status"></p><div class="improve-ideas"></div>
+        <button type="button" class="secondary improve-copy" disabled>Copy coding brief</button><button type="button" class="secondary improve-reset" disabled>Clear saved feedback</button>
+        <small>Suggestions prioritize the last 30 days. A developer must review and validate changes before release.</small>
+      </details>
       <div id="helpChat" role="log" aria-label="Recent conversation"></div>
       <div id="helpState" role="status" hidden></div>
     </div>
@@ -492,7 +502,7 @@ function wireOperatorTools() {
   document.body.append(dialog);
   const find=selector=>dialog.querySelector(selector);
   const body=find('.helpBody'), start=find('#helpStart'), chat=find('#helpChat');
-  const status=find('#helpState'), field=find('textarea'), send=find('form button');
+  const status=find('#helpState'), field=find('#helpQuestion'), send=find('form button');
   const guides=find('#helpGuides'), search=find('input'), clear=find('#clearChat');
   const review=find('#callReview');
   const reviewTitle=review.querySelector('summary');
@@ -500,6 +510,7 @@ function wireOperatorTools() {
   const screen=()=>document.querySelector('.steps')?.parentElement.dataset.screen ||
     (document.querySelector('#activityStats') ? 'statistics' :
      document.querySelector('#mail') ? (location.hash==='#calls' ? 'history' : 'messages') : 'home');
+  const improvements=typeof wireImprovementPanel==='function'?wireImprovementPanel(dialog,screen):null;
   function refreshReview() {
     const stage=screen();
     const selected=document.querySelector('#clock') ? getInvoiceJob() : driverQueue(state.jobs).focus;
@@ -615,6 +626,7 @@ function wireOperatorTools() {
   window.addEventListener('pagehide',()=>account.clearHelp());
   account.clearHelp=()=>{
     generation++;
+    improvements?.clearDraft();
     pending=clear.disabled=field.readOnly=false;
     search.value=escalation='';
     review.open=false;
@@ -702,6 +714,7 @@ function wireOperatorTools() {
       name.textContent=local?'Fleet guide · On device':'Gemini';
       reply.append(name,answer);
       turn.append(reply);
+      improvements?.addFeedback(turn,question,requestScreen);
       if (syncQuestion) {
         const check=document.createElement('button');
         check.textContent='Open Gmail sync settings';
