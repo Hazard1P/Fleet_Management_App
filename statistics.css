@@ -33,6 +33,7 @@
 .tax-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px;}
 .tax-actions button {min-height:46px;white-space:normal;background:#ffbe55;color:#102339;}
 .tax-actions button:first-child {grid-column:1/-1;}
+.tax-actions button:last-child {grid-column:1/-1;}
 .tax-actions button.secondary {background:#16364e;color:#e8f6ff;border:1px solid #375b73;}
 .tax-actions button:disabled {opacity:.5;cursor:not-allowed;}
 .tax-records summary,.tax-records a {color:#80dcff;cursor:pointer;}

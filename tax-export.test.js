@@ -42,3 +42,21 @@ test('expense template has no invented income or expense rows; CSV neutralizes s
   const rows=taxCallRecords([{id:'001',jobNumber:'=BAD()',received:Date.parse('2026-06-10T12:00Z')}],['2026-01-01','2026-12-31']);
   assert.match(taxCallCsv(rows,['2026-01-01','2026-12-31']),/"'=BAD\(\)"/);
 });
+
+const {taxDailyRevenue,taxDailyCsv}=require('./tax-export');
+test('daily revenue prefers completion date, separates paid/outstanding, drafts and prior evidence, preserves exact cents',()=>{
+  const day=Date.parse('2026-06-10T12:00:00-07:00'),priorDay=day-86400000;
+  const job=(id,total,status,extra={})=>({id,jobNumber:'J'+id,received:priorDay,workStartedAt:day,status:'Completed',events:[{phase:'Stop',at:day}],invoiceStatus:status,payment:{invoiceNumber:'I'+id},revenue:{total},...extra});
+  const bounds=['2026-01-01','2026-12-31'];
+  const report=taxDailyRevenue([job('001',53.58,'Paid'),job('002',20.23,'Invoiced'),job('003',5,'Draft'),job('004',null,'Draft',{revenue:undefined,invoiceEvidence:{number:'I004',total:12.34}}),job('005',99,'Invoiced',{shiftSending:true}),job('006',50,'Paid',{previousInvoices:[{at:day,invoice:{total:50}}]}),{id:'007',received:day,status:'Received'}, {id:'008',status:'Historical'}],bounds);
+  assert.equal(report.days.length,1);const d=report.days[0];
+  assert.equal(d.date,'2026-06-10');assert.equal(d.billed,7381);assert.equal(d.paid,5358);assert.equal(d.outstanding,2023);assert.equal(d.drafts,500);assert.equal(d.priorEvidence,1234);assert.equal(d.reviewAmount,14900);assert.equal(d.reviewCount,3);assert.equal(d.fallbackCount,1);assert.equal(d.calls,7);assert.equal(report.undated,1);
+  const csv=taxDailyCsv(report,bounds);assert.equal(csv.trim().split('\r\n').length,2);assert.match(csv,/"2026-06-10","73.81","53.58","20.23","5.00","12.34","149.00"/);assert.match(csv,/undated records omitted/);
+});
+
+test('daily revenue date fallback stays in the correct period and duplicate invoice references never inflate totals',()=>{
+  const before=Date.parse('2025-12-31T22:00:00-08:00'),inYear=Date.parse('2026-01-01T03:00:00-08:00');
+  const bounds=['2026-01-01','2026-12-31'];
+  const report=taxDailyRevenue([{id:'01',received:before,status:'Completed',invoiceStatus:'Paid',payment:{invoiceNumber:'A'},revenue:{total:100},invoiceSent:{at:inYear}},{id:'02',received:inYear,status:'Historical',invoiceStatus:'Invoiced',payment:{invoiceNumber:'B'},revenue:{total:40}},{id:'03',received:inYear,status:'Completed',invoiceStatus:'Paid',payment:{invoiceNumber:'B'},revenue:{total:40}}],bounds);
+  assert.equal(report.outside,1);assert.equal(report.days.length,1);assert.equal(report.days[0].billed,0);assert.equal(report.days[0].reviewAmount,8000);assert.equal(report.days[0].fallbackCount,2);
+});
