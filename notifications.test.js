@@ -147,3 +147,40 @@ test('foreground acknowledgement timeout falls back to audible Android notificat
   const event={data:{json:()=>({changed:true})},waitUntil:p=>{event.done=p;}};
   handlers.push(event);await event.done;assert.equal(shown[0][0],'Assignment changed');assert.equal(shown[0][1].silent,false);
 });
+
+test('a reused Android push endpoint belongs only to its latest signed-in account',async t=>{
+  const sent=[];
+  const {store,request,subscription,notify}=fixture(t,async(sub,payload)=>sent.push([sub.endpoint,JSON.parse(payload)]));
+  const secondToken='other-session';
+  store.login('',secondToken,{sub:'second',email:'second@example.org'},Date.now()+60000);
+  const service=notifications(store,'https://example.org',async(sub,payload)=>sent.push([sub.endpoint,JSON.parse(payload)]));
+  const second=(action,body={})=>service.request('second',secondToken,{action,subscription,endpoint:subscription.endpoint,...body},(status,data)=>({status,data}));
+  await request('on');
+  assert.equal((await request('status')).data.enabled,true);
+  assert.equal((await second('on')).status,200);
+  assert.equal((await request('status')).data.enabled,false);
+  assert.equal((await second('status')).data.enabled,true);
+  // An older valid session (such as a different tab) must not send to the
+  // endpoint now registered by a different Google account.
+  const staleTest=await service.request('op','token',{action:'test',id:require('node:crypto').randomUUID(),endpoint:subscription.endpoint},status=>status);
+  assert.equal(staleTest,409);
+  await notify('op',[{status:'Received',messageId:'old-account',mailAt:Date.now()}]);
+  assert.equal(sent.length,0);
+  await service.notify('second',[{status:'Received',messageId:'new-account',mailAt:Date.now()}]);
+  assert.equal(sent.length,1);
+  await request('off');
+  assert.equal((await second('status')).data.enabled,true);
+});
+
+test('legacy unbound endpoints are inactive until the current account explicitly enables them',async t=>{
+  const sent=[];
+  const {store,request,subscription,notify}=fixture(t,async(sub,payload)=>sent.push([sub.endpoint,JSON.parse(payload)]));
+  store.sync('push:op',0,[{version:0,call:{id:'push',value:[{token:'token',subscription,since:Date.now()-1000,seen:[]}]}}]);
+  assert.equal((await request('status')).data.enabled,false);
+  await notify('op',[{status:'Received',messageId:'legacy',mailAt:Date.now()}]);
+  assert.equal(sent.length,0);
+  await request('on');
+  assert.equal((await request('status')).data.enabled,true);
+  await notify('op',[{status:'Received',messageId:'new',mailAt:Date.now()}]);
+  assert.equal(sent.length,1);
+});

@@ -176,7 +176,13 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
       if (user && allowed.length && !allowed.includes(user.email.toLowerCase())) user = undefined;
       if (['/api/mail-sync','/api/gmail-callback','/api/background'].includes(path))
         return mailbox({req,res,url,json,user,token,body}).catch(error=>json(503,{error:error.code==='42P01'?'DB_SCHEMA':'MAIL_UNAVAILABLE'}));
-      if (path === '/api/session' && !post) return json(200,{clientId,user});
+      if (path === '/api/session' && !post) {
+        // A fresh page has no account header, but a stale tab must not learn
+        // the identity of the new account now using the browser's cookie.
+        const requested=req.headers['x-fleet-account'];
+        if (requested!==undefined && requested!==user?.owner) return json(200,{clientId});
+        return json(200,{clientId,user});
+      }
       if (path === '/api/login' && post) {
         if (!clientId || typeof body?.credential !== 'string') return json(400,{error:'INVALID_REQUEST'});
         let claims;

@@ -3,7 +3,7 @@ async function sendPush(...args) {
   const {sendNotification}=await import('web-push');
   return sendNotification(...args);
 }
-const {randomUUID}=require('node:crypto');
+const {randomUUID,createHash}=require('node:crypto');
 
 // Reuse the encrypted, versioned store under server-only namespaces.
 async function update(store,namespace,change) {
@@ -30,6 +30,14 @@ function valid(subscription) {
 
 function notifications(store,origin,send=sendPush) {
   const devices=(owner,fn)=>update(store,'push:'+owner,fn);
+  // A service-worker subscription is browser-scoped, not Google-account-scoped.
+  // Claim each endpoint globally using only its hash in the namespace. A
+  // re-used endpoint must never remain an active target of the previous account.
+  const binding=(endpoint,fn)=>update(store,'push-endpoint:'+createHash('sha256').update(endpoint).digest('hex'),fn);
+  async function ownsEndpoint(owner,device) {
+    const bound=await binding(device.subscription.endpoint,()=>undefined);
+    return bound?.owner===owner && bound.token===device.token;
+  }
   const keys=async()=>{
     const {generateVAPIDKeys}=await import('web-push');
     return update(store,'system:push-keys',old=>old?undefined:generateVAPIDKeys());
@@ -39,12 +47,13 @@ function notifications(store,origin,send=sendPush) {
       if (typeof body.id!=='string' || !/^[a-f0-9-]{36}$/.test(body.id)) return json(400);
       const list=await devices(owner,()=>undefined);
       const device=list?.find(d=>d.token===token && d.subscription.endpoint===body.endpoint);
-      if (!device) return json(409);
+      if (!device || !await ownsEndpoint(owner,device)) return json(409);
       const nonce=randomUUID();
       const reservation=await update(store,'push-test:'+owner,old=>
         old?.at>Date.now()-60000 ? undefined : {at:Date.now(),nonce});
       if (reservation.nonce!==nonce) return json(429);
       try {
+        if (!await ownsEndpoint(owner,device) || (await store.session(token))?.owner!==owner) return json(409);
         await send(device.subscription,JSON.stringify({test:body.id}),{
           vapidDetails:{subject:origin,...await keys()},TTL:60,urgency:'high',timeout:4000
         });
@@ -59,7 +68,8 @@ function notifications(store,origin,send=sendPush) {
     }
     if (body?.action==='status') {
       const list=await devices(owner,()=>undefined);
-      return json(200,{enabled:!!list?.some(d=>d.token===token && d.subscription.endpoint===body.endpoint)});
+      const device=list?.find(d=>d.token===token && d.subscription.endpoint===body.endpoint);
+      return json(200,{enabled:!!device && await ownsEndpoint(owner,device)});
     }
     if (body?.action==='off') {
       await devices(owner,(list=[])=>list.filter(d=>d.token!==token));
@@ -69,6 +79,7 @@ function notifications(store,origin,send=sendPush) {
     if (body?.action!=='on' || !valid(body.subscription)) return json(400);
     const {endpoint,keys:{auth,p256dh}}=body.subscription;
     const subscription={endpoint,keys:{auth,p256dh}};
+    await binding(endpoint,()=>({owner,token}));
     await devices(owner,(list=[])=>[
       ...list.filter(d=>d.token!==token && d.subscription.endpoint!==endpoint).slice(-7),
       {token,subscription,since:Date.now(),seen:[]}
@@ -98,7 +109,7 @@ function notifications(store,origin,send=sendPush) {
     const vapidDetails={subject:origin,...await keys()};
     await Promise.allSettled(targets.map(async ({device,updated,changed})=>{
       const user=await store.session(device.token);
-      if (user?.owner===owner) {
+      if (user?.owner===owner && await ownsEndpoint(owner,device)) {
         try {
           await send(device.subscription,JSON.stringify({updated,changed}),{vapidDetails,TTL:900,urgency:'high',timeout:4000});
           return;
