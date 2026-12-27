@@ -650,21 +650,13 @@ input[type="number"], input[type="text"], select {
 .fleet-nav a:last-child svg { stroke:#80dcff; background:#193951; }
 .fleet-nav a[aria-current="page"] { background:#19354b; border-color:#4684a5; }
 .fleet-nav a:hover,.operations .fleet-nav a[href="#call"],.office:has(#calls:target) .fleet-nav a[href="#calls"],.office:not(:has(#calls:target)) .fleet-nav a[href="#mail"] { background:#19354b; border-color:#4684a5; }
-:is(.operations,.office) :is(button,input,textarea,select) { font-family:inherit; }
+:is(.operations,.office,.statistics,.index main) :is(button,input,textarea,select) { font-family:inherit; }
 :is(.operations,.office) button { font-size:.92rem; }
-:is(.operations,.office) #logout { margin-left:auto; background:transparent; color:#b9cfe1; border:1px solid #344a60; }
-:is(.operations,.office) .account { font-size:14px; gap:8px; margin-bottom:4px; }
-:is(.operations,.office) .background-mail { font-size:14px; margin:0 auto 10px; }
+:is(.operations,.office,.statistics) #logout { margin-left:auto; background:transparent; color:#b9cfe1; border:1px solid #344a60; }
+:is(.operations,.office,.statistics) .account { font-size:14px; gap:8px; margin-bottom:4px; }
+:is(.operations,.office,.statistics) .background-mail { font-size:14px; margin:0 auto 10px; }
 .workspace h2,.photo-heading strong { font-size:clamp(19px,3vw,24px); letter-spacing:-.03em; }
 .workspace :is(summary,.compose-link) { color:#80dcff; font-weight:650; cursor:pointer; }
-.workspace :is(#rateTitle,#invoiceTitle,#calls h2,#mail h2,.photo-heading strong)::before {
-  display:block; margin-bottom:6px; color:#ffca74; font-size:11px; font-weight:800; letter-spacing:.16em;
-}
-#rateTitle::before { content:'RATE SHEET'; }
-#invoiceTitle::before { content:'BILLING'; }
-.workspace #calls h2::before { content:'HISTORY'; color:#79ddff; }
-.workspace #mail h2::before { content:'COMMUNICATION'; color:#70e8c6; }
-.workspace .photo-heading strong::before { content:'CALL RECORD'; color:#79ddff; }
 .workspace #mail,.workspace #calls { overflow-wrap:anywhere; }
 #mail > p:first-of-type { color:#a9c1d6; margin-top:0; }
 #mail .compose-link { float:right; margin:0 0 8px 12px; }
@@ -1302,3 +1294,30 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 .fleet-copyright p {margin:0;font-weight:650;}
 .fleet-copyright small {display:block;margin:3px 0 0;color:#a2b8cb;font-size:11px;}
 @media print {.fleet-copyright,.fleet-copyright small {color:#222;border-color:#aaa;}}
+
+/* Shared field hierarchy across the driver, office, home and profile forms. */
+@media screen {
+  :is(.workspace, .statistics, .index main) label:has(> :is(input:not([type=checkbox],[type=radio],[type=file],[type=hidden]), select, textarea)) {
+    min-width: 0;
+    color: #bdd2e4;
+    font-size: .875rem;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  :is(.workspace, .statistics, .index main) label > :is(input:not([type=checkbox],[type=radio],[type=file],[type=hidden]), select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    font-size: 1rem;
+    font-weight: 400;
+    color-scheme: dark;
+    border-radius: 10px;
+    border-color: #45647e;
+    background-color: #0b1929;
+    color: #edf6ff;
+  }
+  :is(.operations, .office, .statistics, .index) :is(input, textarea, select, button, summary, a):focus-visible {
+    outline: 2px solid #80dcff;
+    outline-offset: 3px;
+  }
+}

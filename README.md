@@ -155,3 +155,15 @@ Profile → **Google account & data** provides explicit, reversible account deac
 ### Public front page and copyright
 
 The Home page shows the public Tonks Fleet introduction only after the session check confirms the Google account is signed out. No calls, account information, revenue, photos, shift records or operational links are rendered in the public showcase; authenticated users retain the existing driver dashboard. If Google sign-in is unavailable, Home stays closed to private records and does not hydrate legacy local drafts. All served pages, including the profile alias, legal notices and cached offline notice, display **Copyright © 2026 Central Synaptic Intelligence Systems** for application design and branding. Existing legal terms and third-party ownership are unchanged.
+
+The signed-out landing also contains a benefits section and three static WebP screenshots of the actual dispatch, invoice and profile interfaces with explicitly labelled fictional demo data, synthetic provider/charges, and no live customer records, account details, rates or credentials. The images are generated from a network-isolated browser fixture using `scripts/render-demo-previews.py`; build the app first (`npm run build`) and run the script with a local Chromium executable (Python Playwright and Pillow required). The gallery is part of the signed-out panel only and does not request any private API.
+
+## Release history
+
+Add the newest entry first for each update. Use a YYYY-MM-DD date, distinguish candidates from confirmed releases, summarize visible changes, and record the commands, results and any verification gaps. Add a production revision and date only after confirming deployment.
+
+### 2026-12-27 — UI polish candidate
+
+- Added a signed-out benefits section and three labelled fictional previews, WebP serving, a synthetic capture script and gallery and typography tests.
+- Unified the font stack across controls, legal pages and offline help. Aligned Profile account controls with Office and My Call, standardized form labels, input contrast, sizing and keyboard focus, and removed repeated captions above workspace headings.
+- Node 24 local verification passed with `npm ci` (workspace cache), `npm run build` and `npm test` (225 passed). Chromium checks at 320, 360 and 1440 CSS pixels found no document-level horizontal overflow across public pages and synthetic workspaces. The signed-out home requested only the session API. Live Google authentication and production were not tested.

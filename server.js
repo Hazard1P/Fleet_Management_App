@@ -14,7 +14,7 @@ const barcodeBundle='node_modules/@zxing/library/umd/index.min.js';
 function assetPath(name) {
   return join(__dirname,name==='barcode.js' ? barcodeBundle : name==='profile.html' ? 'statistics.html' : name);
 }
-const assets = new Set(['profile.html','profile.js','tax-export.js','improvements.js','dispatch-sound.js','timeclock.js','statistics.html','statistics.js','statistics.css','calendar.js','schedule.js','barcode.js','vin.js','roadside.svg','home.js','home.css','app.webmanifest','install.js','sw.js','offline.html','icon-192.png','icon-512.png','icon-180.png','index.html','privacy.html','terms.html','eula.html','legal.css','office.html','operations.html','dispatch.html','styles.css',
+const assets = new Set(['demo-dispatch.webp','demo-invoice.webp','demo-profile.webp','profile.html','profile.js','tax-export.js','improvements.js','dispatch-sound.js','timeclock.js','statistics.html','statistics.js','statistics.css','calendar.js','schedule.js','barcode.js','vin.js','roadside.svg','home.js','home.css','app.webmanifest','install.js','sw.js','offline.html','icon-192.png','icon-512.png','icon-180.png','index.html','privacy.html','terms.html','eula.html','legal.css','office.html','operations.html','dispatch.html','styles.css',
   'conversation.js','call-mail.js','dispatch-mail.js','photos.js','main.js','rates.js','calls.js','record.js','gmail.js','operator-guide.js','help-privacy.js','account.js','history.js']);
 
 function sqliteStore(database, protection = require('./protection').recordProtection(
@@ -151,8 +151,8 @@ function createApp({clientId, origin, database, store, verify, allowed = [], han
       if (!path.startsWith('/api/')) {
         const name = path === '/' ? 'index.html' : path.slice(1);
         if (!assets.has(name)) return json(404);
-        const type = name.endsWith('.svg') ? 'image/svg+xml' : name.endsWith('.png') ? 'image/png' : name.endsWith('.webmanifest') ? 'application/manifest+json' : name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html';
-        res.setHeader('Content-Type', type + '; charset=utf-8');
+        const type = name.endsWith('.svg') ? 'image/svg+xml' : name.endsWith('.png') ? 'image/png' : name.endsWith('.webp') ? 'image/webp' : name.endsWith('.webmanifest') ? 'application/manifest+json' : name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html';
+        res.setHeader('Content-Type', type.startsWith('image/') ? type : type + '; charset=utf-8');
         return res.end(readFileSync(assetPath(name)));
       }
       const post = req.method === 'POST';

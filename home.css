@@ -125,3 +125,22 @@
   .index[data-home-state="signed-out"] .road h1 {font-size:clamp(33px,9.5vw,48px);}
   .landing-features {grid-template-columns:minmax(0,1fr);gap:9px;}.landing-features article {padding:15px;}.landing-features h3 {margin-top:10px;}
 }
+
+/* Public demo gallery: static, fictional screenshots only; no account APIs. */
+.landing-benefits,.landing-showcase {margin-top:clamp(28px,5vw,46px);}
+.landing-perks {list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.landing-perks li {position:relative;min-width:0;display:grid;gap:5px;padding:15px 16px 15px 43px;background:#101f31;border:1px solid #29465d;border-radius:13px;}
+.landing-perks li::before {content:'✓';position:absolute;left:14px;top:15px;color:#82edc7;background:#16383b;border:1px solid #30575e;border-radius:7px;width:23px;height:23px;display:grid;place-items:center;font-weight:800;}
+.landing-perks strong {font-size:15px;color:#f3f8ff;}
+.landing-perks span {font-size:13px;line-height:1.45;color:#bed1e2;}
+.landing-screens {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start;}
+.landing-screens figure {margin:0;min-width:0;background:#101f31;border:1px solid #2d4e65;border-radius:18px;padding:12px;}
+.landing-screen-frame {background:#081321;border:1px solid #35576f;border-radius:14px;overflow:hidden;aspect-ratio:840/1736;}
+.landing-screen-frame img {display:block;width:100%;height:auto;object-fit:contain;}
+.landing-screens figcaption {display:grid;gap:5px;padding:13px 2px 3px;}
+.landing-screens figcaption strong {font-size:16px;color:#80dcff;}
+.landing-screens figcaption span {color:#bed1e2;font-size:13px;line-height:1.5;}
+.landing-gallery-note {font-size:12px;color:#a9bfd4;line-height:1.5;margin:10px 0 14px;}
+.landing-gallery-note span {display:none;}
+.landing-screens:focus-visible {outline:2px solid #ffcb73;outline-offset:4px;}
+@media(max-width:680px){.landing-perks{grid-template-columns:1fr;}.landing-screens{grid-auto-flow:column;grid-auto-columns:min(83%,310px);grid-template-columns:none;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding:0 2px 10px;overscroll-behavior-inline:contain;}.landing-screens figure{scroll-snap-align:start;}.landing-gallery-note span{display:inline;}}

@@ -39,3 +39,17 @@ test('every served HTML page has exactly one consistent copyright notice and the
   assert.match(home,/<body class="index" data-home-state="checking">/);
   assert.match(fs.readFileSync('account.js','utf8'),/if\s*\(!account\.user\)\s*\{\s*if\(typeof showSignedOutHome/);
 });
+
+test('signed-out benefits gallery uses only static fictional demonstration screenshot assets',()=>{
+  const home=fs.readFileSync(assetPath('index.html'),'utf8');
+  const landing=home.split('id="publicLanding"')[1].split('</section>\n  <nav class="legal-links"')[0];
+  const files=['demo-dispatch.webp','demo-invoice.webp','demo-profile.webp'];
+  assert.match(landing,/fictional records/i);
+  for(const name of files){
+    assert.ok(landing.includes('src="'+name+'"'));assert.ok(assets.has(name));
+    const data=fs.readFileSync(assetPath(name));assert.equal(data.toString('ascii',0,4),'RIFF');assert.equal(data.toString('ascii',8,12),'WEBP');
+    assert.ok(data.length<250000,'mobile screenshot budget');
+  }
+  assert.doesNotMatch(home.split('<main hidden>')[1],/demo-(dispatch|invoice|profile)\.webp/);
+  assert.equal(assets.has('scripts/render-demo-previews.py'),false);
+});
