@@ -83,7 +83,7 @@ Android needs an internet connection to save photos. The app converts supported 
 
 ## Operator shift
 
-Use **Email update** to confirm a status reply to the original call thread. On arrival choose **On scene**, select the applicable rate and review extras. For towing, **Vehicle picked up** ends scene time. Choose **Delivered** after drop-off. For roadside work use **Complete service · No tow**. Save each invoice.
+On arrival choose **On location · Start service**. Fleet attempts one automatic arrival reply to the original call thread. Use **Email update** only for a confirmed extra update or retry. Check Gmail Sent first if delivery is uncertain. At the scene, select the applicable rate and review extras. For towing, **Vehicle picked up** ends scene time. Choose **Delivered** after drop-off. For roadside work use **Complete service · No tow**. Save each invoice. Review and confirm the final invoice individually or in shift review.
 
 **Review shift invoices** groups newly completed work for the signed-in operator until invoiced, including unfinished billing across restarts. Historical imports stay separate. Confirm the itemized totals and recipient list to send one invoice per original sender and thread. If a send is uncertain, check Gmail Sent before retrying. Mark an already sent invoice invoiced in History.
 
@@ -161,6 +161,12 @@ The signed-out landing also contains a benefits section and three static WebP sc
 ## Release history
 
 Add the newest entry first for each update. Use a YYYY-MM-DD date, distinguish candidates from confirmed releases, summarize visible changes, and record the commands, results and any verification gaps. Add a production revision and date only after confirming deployment.
+
+### 2026-12-27 — Call email candidate
+
+Only first arrival triggers an automatic status reply. Travel, service changes, pickup and completion remain recorded without automatic replies. Final invoices still require review and confirmation. Dispatch release notices, manual updates, photos and shift summaries remain separate.
+
+Verified with Node 24, `npm ci --ignore-scripts --no-audit --no-fund`, `npm test` (225 passed), `npm run build` and a synthetic Chromium My call walkthrough (one arrival and one confirmed invoice). No live Gmail, device or deployment verification.
 
 ### 2026-12-27 — UI polish candidate
 

@@ -528,10 +528,16 @@ test('automatic service progress uses the sender, suppresses repeats and leaves 
     renderInvoice=renderJobs=renderSnapshot=()=>{};`);
   await run('sendProgress(job,true)');
   assert.equal(run('job.statusEmails'),undefined);
-  await run('deny=false;Promise.all([sendProgress(job,true),sendProgress(job,true)])');
+  await run("deny=false;job.originalThreadId='wrong';sendProgress(job,true)");
+  assert.equal(run('sent.length'),0);
+  assert.match(run("updateFeedback.get(job.id)"),/Cannot verify/);
+  await run("job.originalThreadId='original';account.blocked=true;sendProgress(job,true)");
+  assert.equal(run('sent.length'),0);
+  assert.equal(run('job.statusEmails'),undefined);
+  await run('account.blocked=false;Promise.all([sendProgress(job,true),sendProgress(job,true)])');
   await run("job.events.push({phase:'On scene',at:3000});sendProgress(job,true)");
   assert.equal(run('sent.length'),1);
-  await run("job.status='Completed';job.events.push({phase:'Stop',at:4000});sendProgress(job,true)");
+  await run("const confirm=()=>true;job.status='Completed';job.events.push({phase:'Stop',at:4000});sendProgress(job,false)");
   assert.equal(run('sent.length'),2);
   assert.equal(run('sent[1].threadId'),'original');
   assert.equal(run("job.statusEmails['Completed-4000'].to"),'team@example.org');
@@ -560,24 +566,38 @@ test('automatic service progress uses the sender, suppresses repeats and leaves 
   assert.equal(run('job.statusEmails[releaseKey(job)].id'),'sent4');
 });
 
-test('each call automatically sends only after a new milestone without a device preference',async()=>{
+test('only first arrival triggers automatic mail while tow and roadside events remain recorded',async()=>{
   const run=app();
   run(`
     const sent=[];
-    const jobs=[{id:'01',status:'Received'},{id:'02',status:'Received'}];
-    advanceJob=(id,target)=>{if(target!=='Invalid') jobs.find(j=>j.id===id).status=target};
+    state.jobs=['01','02'].map(id=>({id,status:'Received',provider:'Sykes',events:[]}));
+    refreshAutoCharges=renderJobSelect=renderInvoice=renderRateTable=renderSummary=addActivity=renderSnapshot=()=>{};
     sendProgress=(job,automatic)=>sent.push([job.id,job.status,automatic]);
-    for (const job of jobs) {
-      progressAfterAction(job,'En route');
-      progressAfterAction(job,'En route');
-      progressAfterAction(job,'Invalid');
-      progressAfterAction(job,'On scene');
+    for (const job of state.jobs) {
+      const move=target=>progressAfterAction(job,target);
+      move('Completed');
+      move('Vehicle picked up');
+      move('En route');
+      move('En route');
+      move('On scene');
+      move('On scene');
+      recordPhase(job,'Standby');
+      move('On scene');
+      if (job.id==='01') {
+        move('Vehicle picked up');
+        move('On scene');
+        move('Delivered');
+      } else move('Completed');
+      move('On scene');
     }
   `);
   assert.deepEqual(JSON.parse(run('JSON.stringify(sent)')),[
-    ['01','En route',true],['01','On scene',true],
-    ['02','En route',true],['02','On scene',true]
+    ['01','On scene',true],['02','On scene',true]
   ]);
+  assert.equal(run('state.jobs.every(j=>j.shiftPending)'),true);
+  assert.equal(run('state.jobs.map(j=>j.status).join()'),'Delivered,Completed');
+  assert.equal(run('state.jobs.map(j=>j.events.map(e=>e.phase).join()).join("|")'),
+    'En route,On scene,Standby,On scene,Vehicle picked up,Stop|En route,On scene,Standby,On scene,Stop');
 });
 
 test('ICBC tow prices match the August 2024 sheet and reject unsupported distances',()=>{

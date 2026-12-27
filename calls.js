@@ -226,10 +226,10 @@ async function sendProgress(job,automatic) {
 }
 
 function progressAfterAction(job,target) {
-  const previous=job.status;
+  const arrival=target==='On scene' && job.status!==target && !job.events?.some(e=>e.phase===target);
   updateFeedback.delete(job.id);
   advanceJob(job.id,target);
-  if (job.status===target && previous!==target) return sendProgress(job,true);
+  if (arrival && job.status===target) return sendProgress(job,true);
 }
 
 function updateButton(job) {
@@ -242,7 +242,7 @@ function updateButton(job) {
     return wrap;
   }
   if (!completedCall(job)) {
-    wrap.append(createElement('small',{textContent:'Automatic milestone emails · '+to}));
+    wrap.append(createElement('small',{textContent:'Automatic email on arrival only · '+to}));
   }
   if (!sent) {
     const button=createElement('button',{className:'secondary',textContent:'Email update · '+label,disabled:sendingUpdates.has(job.id+':'+key)});
