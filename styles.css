@@ -917,6 +917,8 @@ input[type="number"], input[type="text"], select {
   color:#80dcff;
 }
 #timeclock > details { border-top:1px solid #30606a; }
+#timeclock [data-correction] form { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; padding:12px 0; }
+#timeclock [data-correction] input { min-width:0; width:100%; }
 #timeclock .shift-entry { margin-top:12px; }
 #timeclock .shift-entry > summary { font-weight:700; }
 #timeclock output:empty { display:none; }
@@ -1319,5 +1321,116 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
   :is(.operations, .office, .statistics, .index) :is(input, textarea, select, button, summary, a):focus-visible {
     outline: 2px solid #80dcff;
     outline-offset: 3px;
+  }
+}
+
+/* Let Android resize the page around the keyboard without rebuilding forms. */
+@media screen {
+  html {
+    --edge-left:env(safe-area-inset-left,0px);
+    --edge-right:env(safe-area-inset-right,0px);
+    --edge-top:env(safe-area-inset-top,0px);
+    --edge-bottom:env(safe-area-inset-bottom,0px);
+    scroll-padding-block:var(--edge-top) calc(76px + var(--edge-bottom));
+  }
+  body {
+    min-height:100dvh;
+    padding-inline:var(--edge-left) var(--edge-right);
+    padding-top:var(--edge-top);
+  }
+  .steps { top:var(--edge-top); }
+  .operations #timeclock { scroll-margin-top:72px; }
+  .operations .workspace :is(input,textarea,button,select,summary,a):focus {
+    scroll-margin-top:72px;
+  }
+  dialog[open]:not(#operatorHelp) {
+    max-height:calc(100dvh - var(--edge-top) - var(--edge-bottom) - 16px);
+    max-width:calc(100vw - var(--edge-left) - var(--edge-right) - 16px);
+    overflow:auto;
+  }
+  #operatorHelp[open] {
+    padding-inline:var(--edge-left) var(--edge-right);
+    padding-top:var(--edge-top);
+    overflow:auto;
+  }
+  #operatorHelp .helpBody { min-height:0; }
+  #operatorHelp .helpHead button { min-width:44px; }
+  #operatorHelp .helpHead { flex-wrap:wrap; }
+  #operatorDock { left:var(--edge-left); }
+}
+@media screen and (max-width:600px) {
+  .fleet-head,.workspace,.statistics main { width:calc(100% - 16px); }
+  .fleet-head { margin-block:8px; }
+  .fleet-head .brand { min-height:64px; padding:8px 10px; }
+  .fleet-nav { gap:4px; margin-top:6px; }
+  .fleet-nav a { min-height:48px; padding:4px 0; gap:2px; }
+  .workspace { gap:8px; overflow-wrap:anywhere; }
+  .workspace .card { padding:10px; }
+  .steps { padding:2px; }
+  .steps a { min-height:46px; }
+  #invoice .invoice-tools,.workspace .filters { flex-wrap:wrap; }
+  .workspace :is(button,select,textarea) { max-width:100%; white-space:normal; }
+  .workspace summary { min-height:44px; }
+  #geminiBubble { width:48px; height:48px; margin-right:calc(8px + var(--edge-right)); }
+}
+@media screen and (max-height:520px) {
+  #operatorDock { bottom:calc(6px + var(--edge-bottom)); gap:4px; }
+  #geminiBubble { width:46px; height:46px; margin-right:calc(6px + var(--edge-right)); }
+  #operatorHelp[open] { width:min(680px,100%); right:0; border-radius:12px; }
+  #operatorHelp form { padding-bottom:max(4px,var(--edge-bottom)); }
+  #operatorHelp .helpBody { padding:8px 12px; }
+  #operatorHelp .helpEntry { margin-bottom:3px; }
+  #operatorHelp[open] { grid-template-rows:auto minmax(64px,1fr) auto; }
+}
+@media screen and (min-width:601px) and (max-height:520px) {
+  html { scroll-padding-bottom:calc(8px + var(--edge-bottom)); }
+  .operations :is(#call,#clock,#photos,#billing,#invoice,#timeclock,#shift) { scroll-margin-top:56px; }
+  body > .account,.background-mail { margin-block:4px; }
+  /* Keep the floating Help control in its own gutter. */
+  body:has(#operatorDock) { padding-right:calc(52px + var(--edge-right)); }
+  .fleet-head,.workspace,.statistics main { width:min(100% - 16px,940px); }
+  .fleet-head { display:grid; grid-template-columns:26% 1fr; gap:6px; margin-block:6px; }
+  .fleet-head .brand { background:#102638; padding:4px 8px; gap:6px; min-height:48px; }
+  .fleet-head .brand img { width:28px; height:28px; }
+  .fleet-head .brand strong { font-size:11px; }
+  .fleet-head .brand h1 { font-size:15px; margin:0; }
+  .fleet-nav { margin:0; gap:4px; }
+  .fleet-nav a { min-height:46px; gap:4px; padding:3px; font-size:13px; }
+  .fleet-nav svg { width:24px; height:24px; padding:4px; }
+  .workspace { gap:6px; }
+  .workspace .card { padding:10px 14px; }
+  .workspace h2 { font-size:20px; margin-bottom:6px; }
+  .steps { padding:2px; }
+  .steps a { display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:wrap; min-height:44px; }
+  .phase-strip { padding-bottom:4px; }
+  .photo-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .photo-slot .photo-image { aspect-ratio:2/1; }
+  #invoice .summary-line { padding-block:6px; }
+  #billing .billing-guide { padding:8px; }
+}
+@media screen and (max-height:260px) {
+  .steps { position:static; }
+  .operations .workspace :is(input,textarea,button,select,summary,a):focus { scroll-margin-top:6px; }
+  #operatorHelp .helpHead { position:sticky; top:0; z-index:1; }
+}
+@media screen and (max-width:360px) {
+  /* Give Messages room for the full label. */
+  .fleet-nav { grid-template-columns:1fr 1fr 1fr 1.22fr 1fr; gap:3px; }
+}
+
+/* Wrap long CSV rows inside the preview without altering the attachment. */
+@media screen {
+  #timeclock [data-mail-csv] {
+    white-space:pre-wrap;
+    overflow-wrap:anywhere;
+    line-height:1.5;
+    font-size:.875rem;
+    background:#081621;
+    padding:12px;
+    border-radius:10px;
+  }
+  #timeclock [data-mail-attachment] summary {
+    min-height:44px;
+    padding-block:12px;
   }
 }

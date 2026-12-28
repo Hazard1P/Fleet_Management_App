@@ -38,20 +38,30 @@ async function clockRequest(store,owner,edit,json) {
   if (edit.version!==revision) return json(409);
   const now=Date.now();
   let plan=null;
-  if (!active) {
+  const correcting=edit.action==='correctStart';
+  if (!active && !correcting) {
     const schedule=await store.sync('schedule:'+owner,0,[]);
     plan=scheduledWork(schedule.changes[0]?.call.shifts || [],now);
   }
   let work;
-  try { work=clockChange(active,edit,plan,now); }
+  if (correcting) {
+    const start=typeof edit.localStart==='string'?accountingLocalTime(edit.localStart):null;
+    if (!active || start===null || start>now || start>(active.clockedInAt ?? active.start) || start===active.start)
+      return json(400,{error:'START'});
+    if (history.some(item=>!Number.isFinite(item.end) || item.end>start))
+      return json(400,{error:'OVERLAP'});
+    work={...active,start,clockedInAt:active.clockedInAt ?? active.start,
+      corrections:[...(active.corrections || []),{from:active.start,to:start,at:now,by:owner}]};
+  } else try { work=clockChange(active,edit,plan,now); }
   catch(error) { return json(400,{error:error.message}); }
-  const next=active?null:work;
+  const closing=active && !correcting;
+  const next=closing?null:work;
   // Closing writes the history row and clears the active clock in one transaction.
   const writes=[{version:record?.version || 0,call:{id:'clock',active:next}}];
-  if (active) writes.push({version:0,call:{id:'shift-'+revision,work}});
+  if (closing) writes.push({version:0,call:{id:'shift-'+revision,work}});
   const result=await store.sync(namespace,revision,writes);
   if (result.conflict) return json(409);
-  if (active) history.unshift(work);
+  if (closing) history.unshift(work);
   return json(200,{version:result.revision,active:next,history});
 }
 
@@ -303,6 +313,14 @@ function wireTimeclock() {
     </form>
     <small>Vancouver time · Calls count from the first work event or, if unavailable, the time received.</small>
     </details>
+    <details class="shift-entry" data-correction hidden>
+      <summary>Correct shift start</summary>
+      <form>
+        <label>Actual start (Vancouver)<input required type="datetime-local" name="localStart"></label>
+        <small>Include earlier work since your last shift. The original clock-in and correction history are kept. Invoice amounts stay unchanged.</small>
+        <button type="submit">Review start time</button>
+      </form>
+    </details>
     <output role="status"></output>
     <button type="button" data-reload hidden>Reload shift</button>
     <details hidden><summary>Recent shifts</summary><div data-recent></div></details>
@@ -348,6 +366,9 @@ function wireTimeclock() {
   panel.hidden=false;
   const form=panel.querySelector('form');
   const {truck,reading,note}=form.elements;
+  const correction=panel.querySelector('[data-correction]');
+  const adjust=correction.querySelector('form');
+  const save=adjust.querySelector('button');
   const fields=form.querySelector('fieldset');
   const output=panel.querySelector('output');
   const timer=panel.querySelector('time');
@@ -566,6 +587,10 @@ function wireTimeclock() {
   }
   function describe(work) {
     const details=['Truck '+work.truck,fleetNow(new Date(work.start)).replace('T',' ')];
+    if (work.clockedInAt!=null) {
+      details.push('Original clock-in '+accountingTime(work.clockedInAt));
+      for (const change of work.corrections) details.push('Changed '+accountingTime(change.from)+' to '+accountingTime(change.to)+' at '+accountingTime(change.at)+' (Vancouver)');
+    }
     if (work.end) details.push('Out '+fleetNow(new Date(work.end)).replace('T',' '),elapsed(work.end-work.start)+' worked');
     if (work.plan) {
       details.push('Planned '+shiftLabel(work.plan));
@@ -629,7 +654,7 @@ function wireTimeclock() {
   async function sync(edit) {
     if (busy || account.user?.owner!==owner || account.lock || account.blocked) return;
     busy=true;
-    fields.disabled=retry.disabled=true;
+    save.disabled=fields.disabled=retry.disabled=true;
     try {
       if (edit?.action==='end') {
         output.textContent='Checking shift and syncing calls…';
@@ -647,7 +672,12 @@ function wireTimeclock() {
       if (account.user?.owner!==owner || account.lock || account.blocked) return;
       const result=await api('timeclock',edit);
       if (account.user?.owner!==owner || account.lock || account.blocked) return;
-      if (edit || (clock && clock.version!==result.version)) form.reset();
+      if (edit || (clock && clock.version!==result.version)) {
+        if (edit?.action!=='correctStart') form.reset();
+        adjust.reset();
+        correction.open=false;
+      }
+      correction.hidden=!result.active;
       clock=result;clockVerified=true;
       if (typeof renderProfileClock==='function') renderProfileClock(result,owner);
       const active=clock.active;
@@ -667,10 +697,15 @@ function wireTimeclock() {
         form.parentElement.open=false;
       }
       form.querySelector('button').textContent=active?'Finish shift & clock out':'Clock in';
-      output.textContent=edit?(active?'Clocked in.':'Clocked out. Invoice sending remains separate.'):'';
+      output.textContent=edit?.action==='correctStart'?'Start updated. Still on duty.':edit?(active?'Clocked in.':'Clocked out. Invoice sending remains separate.'):'';
       retry.hidden=true;
       draw();
     } catch(error) {
+      if (account.user?.owner!==owner || account.lock || account.blocked) return;
+      if (edit?.action==='correctStart' && error.status===400) {
+        output.textContent=error.reason==='OVERLAP'?'Start must follow the previous shift.':'Choose a different valid start at or before your original clock-in.';
+        return;
+      }
       clockVerified=false;copy.disabled=csv.disabled=email.disabled=true;
       if (typeof renderProfileClock==='function') renderProfileClock(null,owner);
       output.textContent=error.status===409?'Shift changed on another device. Reload before continuing.':
@@ -678,10 +713,26 @@ function wireTimeclock() {
       retry.hidden=false;
     } finally {
       busy=false;
-      fields.disabled=!retry.hidden;
+      save.disabled=fields.disabled=!retry.hidden;
       retry.disabled=false;
     }
   }
+  adjust.onsubmit=e=>{
+    e.preventDefault();
+    if (!clockVerified || !clock?.active || busy || account.user?.owner!==owner || account.lock || account.blocked) return;
+    if (invoiceSending || mailBusy) {output.textContent='Wait for email sending to finish.';return;}
+    const localStart=adjust.elements.localStart.value;
+    const start=accountingLocalTime(localStart);
+    const work=clock.active;
+    if (start===null || start>(work.clockedInAt ?? work.start) || start===work.start) {
+      output.textContent='Choose a different, unambiguous Vancouver start at or before your original clock-in.';
+      return;
+    }
+    if (confirm(['Change shift start for '+account.user.email+' · Truck '+work.truck+'?',
+      accountingTime(work.start)+' → '+accountingTime(start)+' (Vancouver)',
+      'Hours and included calls will update. You will stay on duty.'].join('\n')))
+      sync({action:'correctStart',version:clock.version,localStart});
+  };
   form.onsubmit=async e=>{
     e.preventDefault();
     if (!clock || busy) return;

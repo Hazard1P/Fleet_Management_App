@@ -162,6 +162,19 @@ The signed-out landing also contains a benefits section and three static WebP sc
 
 Add the newest entry first for each update. Use a YYYY-MM-DD date, distinguish candidates from confirmed releases, summarize visible changes, and record the commands, results and any verification gaps. Add a production revision and date only after confirming deployment.
 
+### 2026-12-28 — Active shift correction candidate
+
+On base `3d36005370ef22d1c79655c98775bfdcbeb1857f`, clock in first, then use **Shift clock → Correct shift start** while on duty. Enter the actual Vancouver date and time, including the previous date for overnight work. Review and confirm. You can revise the start up to the original clock-in, without overlapping a closed shift. Ambiguous and nonexistent times are rejected.
+
+The original clock-in, checks, notes, plan and correction history stay with the shift. Hours and reports use the revised start up to but excluding clock-out. Existing call timing rules still apply. No calls, invoices or checks are created by correcting the clock. Closed shifts remain unchanged. **Accounting shift summary → Manual time window** remains available for separate reporting.
+
+### 2026-12-28 — Mobile orientation and shift review candidate (local only)
+
+- Rebased the mobile layout on verified production main `3d36005370ef22d1c79655c98775bfdcbeb1857f` after its successful Vercel deployment. Preserved the new Profile stylesheet and accounting logic. Compact landscape navigation leaves room for Help. Safe-area padding, keyboard resizing and focused-field scrolling support rotation.
+- Long rows now wrap in the expanded CSV preview without changing the attachment. Synthetic Home → Shift reports → closed shift → review checks found 2,030–2,352 px of horizontal dialog overflow before wrapping and zero afterward at five phone sizes. Both action centers were reachable at the bottom. The test cancelled without sending.
+- Node 24.22.3 with the existing lockfile passed `npm test` (227 tests) and `npm run build`. With Python Playwright, Pillow and Chromium, `python scripts/check-mobile.py screenshots` checked 320×640, 360×800, 390×844, 800×360, 844×390 and 1366×768. No document overflow or uncaught page errors. Help and message drafts retained focus and values during rotation and a simulated 800×210 keyboard resize.
+- Supplemental checks preserved the custom Profile date and focus on rotation. Across 60 phone layout checks, Help could overlap scrolling portrait content but cleared controls at scroll end and did not intercept tested focused centers. Physical Android, installed PWA, real keyboard and cutouts, camera, live sign-in and email delivery remain unverified. No candidate deployment.
+
 ### 2026-12-28 — Shift accounting and summary email candidate
 
 Home → Shift reports shows paid plus invoiced, explains differences from the clock, and flags repeated call or job numbers, changed timers and saved item discrepancies. These flags prompt review without changing financial categories. The report, copy and CSV show saved standby, recovery and clean-up time alongside the invoice statement’s billed detail when available. The CSV adds one trailing column. Inspect the CSV inside the email review before sending. A tab remembers attempts per account and period across reloads. Check Gmail Sent before approving any additional copy, especially after a missing confirmation. Clock-out, job invoices, photos and arrival notices remain separate.

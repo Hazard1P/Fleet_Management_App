@@ -226,3 +226,54 @@ test('summary stops on malformed Sent results, late repeat warning or missing se
   await assert.rejects(deliverShiftSummary({},ctx),/unconfirmed/);
   assert.equal(marked,1);
 });
+
+test('late overnight correction keeps one active clock and reconciles history and preview',async t=>{
+  const {clockRequest,shiftSummaryMessage}=require('./timeclock');
+  const store=require('./server').sqliteStore(':memory:');
+  t.after(()=>store.close());
+  const start=accountingLocalTime('2025-07-04T22:00'),hour=3600000;
+  let now=start-2*hour;
+  t.mock.method(Date,'now',()=>now);
+  let version=0;
+  async function apply(action,props={},expected=200) {
+    return clockRequest(store,'synthetic',{version,action,...props},(status,data)=>{
+      assert.equal(status,expected);
+      if (status===200) version=data.version;
+      return data;
+    });
+  }
+  const correct=(localStart,status)=>apply('correctStart',{localStart},status);
+  await correct('2025-07-04T19:00',400);
+  await apply('start',{truck:'Prior'});
+  now=start;
+  const prior=await apply('end');
+  now=start+2*hour;
+  const original=(await apply('start',{truck:'Test',checks:['lights'],note:'Check-in',reading:10})).active;
+  now+=3*hour;
+  for (const bad of ['2025-02-30T01:10','2025-03-09T02:30','2025-11-02T01:30','2025-07-05T04:00','2025-07-05T01:00',null])
+    await correct(bad,400);
+  assert.equal((await correct('2025-07-04T21:59',400)).error,'OVERLAP');
+  await correct('2025-07-04T23:00');
+  const {active,history}=await correct('2025-07-04T22:00');
+  assert.deepEqual(history,prior.history);
+  assert.deepEqual(active,{...original,start,clockedInAt:original.start,corrections:[
+    {from:original.start,to:start+hour,at:now,by:'synthetic'},
+    {from:start+hour,to:start,at:now,by:'synthetic'}]});
+  const jobs=[{id:'101',received:start-1,workStartedAt:start,status:'Completed',payment:{invoiceNumber:'INV-A'},invoiceStatus:'Paid',revenue:{total:42}},
+    {id:'102',received:start+3*hour,status:'Received'},{id:'C',received:start-1},{id:'D',received:now}];
+  const snapshot=structuredClone(jobs);
+  const closed=await apply('end',{reading:20});
+  assert.equal(closed.active,null);
+  const work=closed.history[0];
+  assert.equal(work.end-work.start,5*hour);
+  assert.deepEqual(work.corrections,active.corrections);
+  const report=shiftAccounting(work,jobs);
+  assert.deepEqual(report.rows.map(row=>row.call),['101','102']);
+  assert.equal(report.totals.paid,4200);
+  assert.equal(workTotals(work,jobs).billed,4200);
+  const preview=shiftSummaryMessage(work,report);
+  assert.match(preview.subject,/2025-07-04 22:00 to 2025-07-05 03:00/);
+  assert.equal(preview.csv.split('INV-A').length,2);
+  assert.deepEqual(jobs,snapshot);
+  await correct('2025-07-04T22:00',400);
+});

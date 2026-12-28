@@ -54,6 +54,12 @@ for(const backend of ['SQLite',...(process.env.TEST_POSTGRES_SOCKET?['PostgreSQL
   };
   const av=await add(a,alice,callA,imageA,'billing','A-1','2026-12-26');
   const bv=await add(b,bob,callB,imageB,'dispatch','B-2','2026-12-27');
+  const before=(await request("timeclock",a,alice)).data;
+  const correction={action:"correctStart",version:before.version,localStart:"2025-07-04T22:00",owner:bob};
+  assert.equal((await request("timeclock",b,alice,correction)).status,401);
+  assert.equal((await request("timeclock",a,alice,correction)).status,200);
+  assert.equal((await request("timeclock",a,alice,correction)).status,409);
+  assert.equal((await request("timeclock",b,bob)).data.active.corrections,undefined);
   const token=randomBytes(32).toString('hex'),fingerprint=createHash('sha256').update(token).digest('hex');
   const report=await request('improvements',a,alice);
   assert.equal((await request('improvements',a,alice,{action:'connect',version:report.data.version,code:'FLEET-'+fingerprint,consent:true})).status,200);
@@ -139,6 +145,7 @@ for(const backend of ['SQLite',...(process.env.TEST_POSTGRES_SOCKET?['PostgreSQL
   assert.equal((await request('calls',secondAlice,alice)).status,401);
   assert.deepEqual((await request('calls',restored,alice)).data.changes[0].call,callA);
   assert.equal((await request('timeclock',restored,alice)).data.active.truck,'A-1');
+  assert.equal((await request("timeclock",restored,alice)).data.active.corrections[0].by,alice);
   assert.equal((await request('schedule',restored,alice)).data.shifts[0].date,'2026-12-26');
   assert.deepEqual((await request('photos',restored,alice,{id,action:'list'})).data.photos,[{slot:'vin',thumb:imageA,version:av}]);
   assert.equal((await require('./improvements').improvementFeed(store,'Bearer '+token)).status,200);

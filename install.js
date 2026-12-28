@@ -29,3 +29,20 @@ if (!matchMedia('(display-mode: standalone)').matches && !navigator.standalone) 
     window.addEventListener('appinstalled',()=>{ panel.remove(); button.remove(); },{once:true});
   });
 }
+
+// Keep the existing editor and selection when the Android keyboard or rotation
+// changes the layout viewport. Help sizes its own dialog via visualViewport.
+window.addEventListener('resize', () => {
+  const field = document.activeElement;
+  if (!field?.matches('input, textarea, select') || field.closest('#operatorHelp')) return;
+  requestAnimationFrame(() => {
+    if (field !== document.activeElement) return;
+    const bounds = field.getBoundingClientRect();
+    const steps = document.querySelector('.steps');
+    const top = steps && getComputedStyle(steps).position === 'sticky'
+      ? steps.offsetHeight : 0;
+    if (bounds.top < top || bounds.bottom > innerHeight) {
+      field.scrollIntoView({block:'center', behavior:'instant'});
+    }
+  });
+});
