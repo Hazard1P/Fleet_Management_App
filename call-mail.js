@@ -132,27 +132,10 @@ function wireCallMail() {
   };
 }
 
-// Reuse the operator's short-lived Gmail permission in memory for milestone updates only.
-let updateGrant;
 // Never use the read-only background grant or accept an arbitrary recipient.
 async function sendCallReply(job,body,current,{milestone=false,automatic=false}={}) {
-  if (!window.google?.accounts?.oauth2) throw Error('Google is loading. Try again.');
   const owner=account.user.owner;
-  const cached=milestone && updateGrant?.owner===owner && updateGrant.until>Date.now();
-  const grant=cached ? updateGrant : await new Promise((resolve,reject)=>{
-    const fail=()=>reject(Error('Gmail permission cancelled or unavailable.'));
-    google.accounts.oauth2.initTokenClient({
-      client_id:account.clientId,hint:account.user.email,include_granted_scopes:false,
-      scope:'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send',
-      error_callback:fail,callback:result=>result.access_token ? resolve({
-        owner,token:result.access_token,until:Date.now()+Math.max(0,Number(result.expires_in || 0)-60)*1000
-      }) : fail(),
-    }).requestAccessToken();
-  });
-  const token=grant.token;
-  try { await checkMailbox(token); }
-  catch (error) { if (milestone) updateGrant=null; throw error; }
-  if (milestone) updateGrant=grant;
+  const {token}=await gmailSendAccess();
   const headers={Authorization:'Bearer '+token};
   const base='https://gmail.googleapis.com/gmail/v1/users/me/';
   const reply=await callReply(job,async path=>{

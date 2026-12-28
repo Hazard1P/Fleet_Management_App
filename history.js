@@ -363,7 +363,7 @@ function wireHistory() {
   el('scan').onclick = () => {
     if (!window.google?.accounts?.oauth2) return status('Google is still loading. Try again.');
     google.accounts.oauth2.initTokenClient({
-      client_id:account.clientId,hint:account.user.email,include_granted_scopes:false,
+      client_id:account.clientId,login_hint:account.user.email,prompt:'',include_granted_scopes:false,
       scope:'https://www.googleapis.com/auth/gmail.readonly',
       error_callback:()=>status('Permission window closed or blocked.'),
       callback:async result=>{

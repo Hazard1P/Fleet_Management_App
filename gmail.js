@@ -181,14 +181,67 @@ async function checkSendAccount(owner=account.user?.owner) {
   if(account.lock || account.blocked || account.user?.owner!==owner)throw Error('Fleet account changed. Nothing sent.');
 }
 
+// A Fleet cookie authenticates Fleet only. Share a verified foreground grant
+// within this page, never with storage or the read-only background importer.
+const sendScopes='https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send';
+let sendAccess;
+function clearSendAccess(token) {
+  if (!token || sendAccess?.token===token) sendAccess=undefined;
+}
+
+async function gmailSendAccess() {
+  const {user,clientId}=account;
+  const owner=user?.owner,email=user?.email;
+  const active=()=>owner && email && account.user===user && user.owner===owner && user.email===email &&
+    account.clientId===clientId && !account.lock && !account.blocked;
+  if (!active()) throw Error('Fleet account unavailable. Nothing sent.');
+  if (sendAccess?.user!==user || sendAccess.owner!==owner || sendAccess.email!==email || sendAccess.clientId!==clientId)
+    clearSendAccess();
+  if (sendAccess?.pending) return sendAccess.pending;
+  const entry=sendAccess ||= {user,owner,email,clientId};
+  // Start GIS synchronously in the operator gesture. Never reopen on failure.
+  entry.pending=(async()=>{
+    if (!entry.token || Date.now()>=entry.until) {
+      if (!window.google?.accounts?.oauth2) throw Error('Google is loading. Try again.');
+      const result=await new Promise((resolve,reject)=>{
+        const fail=()=>reject(Error('Gmail permission cancelled or unavailable. Nothing sent.'));
+        google.accounts.oauth2.initTokenClient({
+          client_id:clientId,login_hint:email,prompt:'',include_granted_scopes:false,
+          scope:sendScopes,error_callback:fail,callback:r=>r.access_token && !r.error ? resolve(r) : fail(),
+        }).requestAccessToken();
+      });
+      if (!sendScopes.split(' ').every(scope=>result.scope?.split(' ').includes(scope)))
+        throw Error('Allow Gmail read and send access. Nothing sent.');
+      entry.token=result.access_token;
+      const seconds=Number(result.expires_in);
+      entry.until=Date.now()+(Number.isFinite(seconds)?Math.max(0,seconds-60):0)*1000;
+    }
+    const ensure=()=>{
+      if (!active() || entry!==sendAccess) throw Error('Gmail account changed. Nothing sent.');
+    };
+    ensure();
+    await checkMailbox(entry.token);
+    ensure();
+    return {token:entry.token,until:entry.until};
+  })();
+  try { return await entry.pending; }
+  finally { delete entry.pending; }
+}
+
 async function checkMailbox(token) {
   const owner=account.user?.owner;await checkSendAccount(owner);
   const response = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile',
     {headers:{Authorization:'Bearer ' + token}});
+  if (response.status===401) {
+    clearSendAccess(token);
+    throw Error('Gmail authorization expired or was revoked. Reconnect Gmail. Nothing sent.');
+  }
   if (!response.ok) throw Error('Gmail access failed. Check the Gmail API and permissions.');
   const profile = await response.json();
-  if (account.user?.owner!==owner || account.lock || account.blocked || profile.emailAddress?.toLowerCase() !== account.user.email.toLowerCase())
+  if (account.user?.owner!==owner || account.lock || account.blocked || profile.emailAddress?.toLowerCase() !== account.user.email.toLowerCase()) {
+    clearSendAccess(token);
     throw Error('Choose the same Gmail address as your signed-in account.');
+  }
 }
 
 function dispatchSource(mail,id) {
@@ -323,13 +376,12 @@ function recordInvoiceSend(job,invoice,reply,deferRender=false) {
   renderSnapshot();
 }
 
-function sendOperatorInvoice(job) {
+async function sendOperatorInvoice(job) {
   const result = document.querySelector('#invoiceResult');
   const status = text=>{ if (result.dataset.job===job.id) result.textContent=text; };
   if (invoiceSending || job.shiftSending) return;
   const problem = invoiceProblem(job);
   if (problem) return status(problem);
-  if (!window.google?.accounts?.oauth2) return status('Google is loading. Try again.');
   const to = invoiceRecipient(job);
   const invoice = job.revenue;
   const sourceId=job.originalMessageId || job.mailIds?.[0] || job.messageId;
@@ -341,43 +393,31 @@ function sendOperatorInvoice(job) {
     showBilling(getInvoiceJob(),calculateTotal().lines);
   };
   document.querySelector('#emailInvoice').disabled = true;
-  const fail = ()=>{ finish(); status('Gmail access was cancelled or unavailable.'); };
   try {
-    google.accounts.oauth2.initTokenClient({
-      client_id:account.clientId,hint:account.user.email,include_granted_scopes:false,
-      scope:'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send',
-      error_callback:fail,
-      callback:async response=>{
-        const token = response.access_token;
-        if (!token) return fail();
-        try {
-          await checkMailbox(token);
-          const read=async path=>{
-            const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+path,
-              {headers:{Authorization:'Bearer '+token}});
-            if (!res.ok) throw Error('Cannot open the original call email. Nothing sent.');
-            return res.json();
-          };
-          const reply=await callReply(job,read,body,true);
-          const prior=await threadHasInvoice(job,reply,read);
-          if (account.user?.owner!==owner || sourceId!==(job.originalMessageId || job.mailIds?.[0] || job.messageId) ||
-              reply.sourceId!==sourceId || job!==getInvoiceJob() || invoice!==job.revenue || body!==invoiceText(job) || invoiceProblem(job) || invoiceRecipient(job)!==to)
-            throw Error('Call changed. Review the invoice again.');
-          if (prior && !confirm('An invoice for this call is already in Gmail Sent. Send another full invoice for #'+(job.dispatchNumber || job.id)+'?')) return finish();
-          if (!confirmReply(job,reply,body)) return finish();
-          await checkSendAccount(owner);
-          if(job!==getInvoiceJob() || invoice!==job.revenue || body!==invoiceText(job) || invoiceProblem(job))throw Error('Call changed. Review again. Nothing sent.');
-          const sent = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{
-            method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-            body:JSON.stringify(reply.payload),
-          });
-          if (!sent.ok) throw Error('Gmail declined the send. Check send permissions.');
-          recordInvoiceSend(job,invoice,reply);
-          finish();
-        } catch (error) { finish(); status(error instanceof TypeError ? 'Check Gmail Sent before retrying.' : error.message); }
-      },
-    }).requestAccessToken();
-  } catch { fail(); }
+    const {token}=await gmailSendAccess();
+    const read=async path=>{
+      const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+path,
+        {headers:{Authorization:'Bearer '+token}});
+      if (!res.ok) throw Error('Cannot open the original call email. Nothing sent.');
+      return res.json();
+    };
+    const reply=await callReply(job,read,body,true);
+    const prior=await threadHasInvoice(job,reply,read);
+    if (account.user?.owner!==owner || sourceId!==(job.originalMessageId || job.mailIds?.[0] || job.messageId) ||
+        reply.sourceId!==sourceId || job!==getInvoiceJob() || invoice!==job.revenue || body!==invoiceText(job) || invoiceProblem(job) || invoiceRecipient(job)!==to)
+      throw Error('Call changed. Review the invoice again.');
+    if (prior && !confirm('An invoice for this call is already in Gmail Sent. Send another full invoice for #'+(job.dispatchNumber || job.id)+'?')) return finish();
+    if (!confirmReply(job,reply,body)) return finish();
+    await checkSendAccount(owner);
+    if(job!==getInvoiceJob() || invoice!==job.revenue || body!==invoiceText(job) || invoiceProblem(job))throw Error('Call changed. Review again. Nothing sent.');
+    const sent = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{
+      method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify(reply.payload),
+    });
+    if (!sent.ok) throw Error('Send unconfirmed. Check Gmail Sent before retrying.');
+    recordInvoiceSend(job,invoice,reply);
+    finish();
+  } catch (error) { finish(); status(error instanceof TypeError ? 'Check Gmail Sent before retrying.' : error.message); }
 }
 
 // Gmail's message resource ID, thread ID and RFC Message-ID serve different purposes.
@@ -442,7 +482,6 @@ async function finishShift(output,selectedIds=null) {
     return;
   }
   if (!rows.length || rows.some(r=>r.problem)) return;
-  if (!window.google?.accounts?.oauth2) { output.textContent='Google is loading. Try again.'; return; }
   const snapshot=JSON.stringify(rows);
   const unchanged=()=>owner===account.user?.owner && !account.blocked && snapshot===JSON.stringify(collect());
   const base='https://gmail.googleapis.com/gmail/v1/users/me/';
@@ -451,13 +490,7 @@ async function finishShift(output,selectedIds=null) {
   renderShift();
   try {
     output.textContent='Checking Gmail and saved invoices…';
-    const token=await new Promise((resolve,reject)=>{
-      const fail=()=>reject(Error('Gmail authorization cancelled.'));
-      google.accounts.oauth2.initTokenClient({client_id:account.clientId,hint:account.user.email,
-        include_granted_scopes:false,scope:'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send',
-        error_callback:fail,callback:r=>r.access_token ? resolve(r.access_token) : fail()}).requestAccessToken();
-    });
-    await checkMailbox(token);
+    const {token}=await gmailSendAccess();
     const headers={Authorization:'Bearer '+token};
     const read=async path=>{
       const res=await fetch(base+path,{headers});
@@ -508,6 +541,7 @@ async function finishShift(output,selectedIds=null) {
       output.textContent='Sending '+(count+1)+' of '+batch.length+' · #'+job.id+'…';
       const sent=await fetch(base+'messages/send',{method:'POST',headers:{...headers,'Content-Type':'application/json'},
         body:JSON.stringify(reply.payload)});
+      if (sent.status>=500) throw Error('Send unconfirmed. Check Gmail Sent before retrying.');
       delete job.shiftSending;
       if (!sent.ok) { persistState(); throw Error('Gmail declined invoice '+job.id+'.'); }
       recordInvoiceSend(job,invoice,reply,true);

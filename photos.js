@@ -366,7 +366,6 @@ function odometerEmail(job,image) {
 }
 
 async function sendDispatchPhotos(job,items,request,active,info) {
-  if (!window.google?.accounts?.oauth2) throw Error('Google is loading. Try again.');
   if (job.id.startsWith('TEMP-') && !job.dispatchNumber) throw Error('Confirm the dispatch number in Call before sending photos.');
   const groups=[items.filter(p=>p.slot!=='odometer'),items.filter(p=>p.slot==='odometer')].filter(g=>g.length);
   const preview=groups.map(group=>dispatchSubject(job,group[0].slot==='odometer')+'\n'+group.map(p=>photoSlots[p.slot]).join(', '));
@@ -379,13 +378,7 @@ async function sendDispatchPhotos(job,items,request,active,info) {
       throw Error('Call changed. Review and retry.');
   };
   info.textContent='Verifying Gmail…';
-  const token=await new Promise((resolve,reject)=>{
-    const fail=()=>reject(Error('Gmail permission cancelled.'));
-    google.accounts.oauth2.initTokenClient({client_id:account.clientId,hint:account.user.email,
-      scope:'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send',
-      include_granted_scopes:false,error_callback:fail,callback:r=>r.access_token?resolve(r.access_token):fail()}).requestAccessToken();
-  });
-  await checkMailbox(token);
+  const {token}=await gmailSendAccess();
   for (const group of groups) {
     check();
     info.textContent='Loading saved photos…';

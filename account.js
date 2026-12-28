@@ -10,6 +10,7 @@ function accountStatus(text) {
 }
 
 function lockWorkspace() {
+  if (typeof clearSendAccess==='function') clearSendAccess();
   account.clearHelp?.();
   // Keep unsaved work in memory but conceal it until the same operator returns.
   document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());

@@ -162,6 +162,12 @@ The signed-out landing also contains a benefits section and three static WebP sc
 
 Add the newest entry first for each update. Use a YYYY-MM-DD date, distinguish candidates from confirmed releases, summarize visible changes, and record the commands, results and any verification gaps. Add a production revision and date only after confirming deployment.
 
+### 2026-12-28 — Same-page Gmail authorization candidate
+
+- Reuse a verified read/send grant in memory for call updates, replies, invoices, photos, dispatch and shift summaries. Recheck the Fleet session and Gmail profile. The read-only importer shares simultaneous refreshes for the same grant and handler.
+- Reload, expiry or sign-out can require Google again. No persistent send permission added. Rebased on ca6aaeb with corrected shift review intact.
+- Node 24 npm test passed 232/232 and npm run build passed. Mocked Chromium call replies at widths 390 and 1366 shared one request across two sends, then requested access after reload. No live mail, Google consent or production verification.
+
 ### 2026-12-28 — Active shift correction candidate
 
 On base `3d36005370ef22d1c79655c98775bfdcbeb1857f`, clock in first, then use **Shift clock → Correct shift start** while on duty. Enter the actual Vancouver date and time, including the previous date for overnight work. Review and confirm. You can revise the start up to the original clock-in, without overlapping a closed shift. Ambiguous and nonexistent times are rejected.

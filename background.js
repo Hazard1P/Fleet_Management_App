@@ -36,6 +36,18 @@ async function exchange(config,params) {
   return data;
 }
 
+// Share only simultaneous exchanges on this handler for the same owner and
+// exact grant. Every caller still resolves its own authorized mailbox.
+function refreshAccess(config,owner,grant) {
+  const pending=config.refreshes ||= new Map();
+  const key=JSON.stringify([owner,grant.email,grant.refresh]);
+  if (!pending.has(key)) {
+    pending.set(key,exchange(config,{grant_type:'refresh_token',refresh_token:grant.refresh})
+      .finally(()=>pending.delete(key)));
+  }
+  return pending.get(key);
+}
+
 async function gmail(token,path) {
   const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+path,{
     headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(6000),
@@ -77,7 +89,7 @@ async function poll(config,row) {
     if(config.accountActive && !await config.accountActive(row.owner)){await boxes.pause(row.owner);return;}
     const grant = boxes.credentials(row);
     if (!allowed.includes(grant.email)) throw reconnect();
-    const tokens = await exchange(config,{grant_type:'refresh_token',refresh_token:grant.refresh});
+    const tokens = await refreshAccess(config,row.owner,grant);
     if (tokens.refresh_token) grant.refresh = tokens.refresh_token;
     const read = path=>gmail(tokens.access_token,path);
     const until = grant.until || Math.floor(Date.now()/1000);
@@ -220,7 +232,7 @@ function background({store,origin,allowed,clientId,notify,secret=process.env.GOO
         (Number.isSafeInteger(body.after) && body.after>0 ? ' after:'+body.after : '')});
       if (!conversation && body.cursor) params.set('pageToken',body.cursor);
       try {
-        const {access_token} = await exchange(config,{grant_type:'refresh_token',refresh_token:grant.refresh});
+        const {access_token} = await refreshAccess(config,user.owner,grant);
         const read=path=>gmail(access_token,path);
         const page = body.action==='dispatch' ? await dispatchPage(read,body.cursor) : conversation ? await callMail.page(job,read,body.cursor) : await readPage(read,params);
         if (lookup) page.messages=page.messages.filter(item=>item.data.id===body.callNumber);

@@ -507,7 +507,7 @@ test('automatic service progress uses the sender, suppresses repeats and leaves 
     const sent=[];
     let deny=true;
     const google=window.google={accounts:{oauth2:{initTokenClient:opts=>({
-      requestAccessToken:()=>deny?opts.error_callback():opts.callback({access_token:'mock',expires_in:3600})
+      requestAccessToken:()=>deny?opts.error_callback():opts.callback({scope:opts.scope,access_token:'mock',expires_in:3600})
     })}}};
     const fetch=async (url,opts)=>{
       if (url.endsWith('profile')) return {ok:true,json:()=>({emailAddress:account.user.email})};
@@ -546,7 +546,7 @@ test('automatic service progress uses the sender, suppresses repeats and leaves 
   assert.match(completion,/Tonks invoice #00123/);
   assert.doesNotMatch(completion,/SLIP456|AUTH123/);
   assert.doesNotMatch(Buffer.from(run('sent[0].raw'),'base64url').toString(),/00123|SLIP456|AUTH123/);
-  await run("job.status='On scene'; updateGrant=null; deny=true; decideAssignment(job,true)");
+  await run("job.status='On scene'; clearSendAccess(); deny=true; decideAssignment(job,true)");
   assert.equal(run('state.invoiceJobId'),'002');
   assert.equal(run('sent.length'),2);
   await run('deny=false;Promise.all([notifyRelease(job),notifyRelease(job)])');
@@ -936,7 +936,7 @@ test('history send requires confirmation and replies only to selected originals,
     const pendingCalls=()=>[],syncCalls=async()=>{},sent=[],out={};
     renderShift=renderInvoice=renderJobs=renderSnapshot=persistState=()=>{};
     const google=window.google={accounts:{oauth2:{initTokenClient:opts=>({
-      requestAccessToken:()=>opts.callback({access_token:'mock'})})}}};
+      requestAccessToken:()=>opts.callback({scope:opts.scope,access_token:'mock'})})}}};
     let approve=false;
     const confirm=()=>approve;
     checkMailbox=async()=>{};

@@ -71,6 +71,7 @@ function wireMail() {
     el('olderMail').hidden=!cursor;
   }
   function disconnect() {
+    if (token) clearSendAccess(token);
     clearTimeout(expiry);
     token=cursor=null;
     account.callInbox?.manual(null);
@@ -143,24 +144,16 @@ function wireMail() {
     }
   };
   disconnect();
-  el('connect').onclick=()=>{
-    if (!account.user || !window.google?.accounts?.oauth2) return status('Google is loading. Try again.');
+  el('connect').onclick=async()=>{
     el('connect').disabled=true;
-    const fail=text=>{ el('connect').disabled=false; status(text); };
-    google.accounts.oauth2.initTokenClient({
-      client_id:account.clientId,hint:account.user.email,include_granted_scopes:false,
-      scope:'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send',
-      error_callback:()=>fail('Gmail permission window closed.'),
-      callback:async result=>{
-        if (!result.access_token) return fail('Authorize Gmail read and send access.');
-        try { await checkMailbox(result.access_token); } catch(error) { return fail(error.message); }
-        token=result.access_token;
-        account.callInbox?.manual(gmail);
-        expiry=setTimeout(disconnect,result.expires_in*1000);
-        el('disconnect').disabled=el('send').disabled=false;
-        refresh();
-      },
-    }).requestAccessToken();
+    try {
+      const grant=await gmailSendAccess();
+      token=grant.token;
+      account.callInbox?.manual(gmail);
+      expiry=setTimeout(disconnect,Math.max(0,grant.until-Date.now()));
+      el('disconnect').disabled=el('send').disabled=false;
+      refresh();
+    } catch(error) { el('connect').disabled=false; status(error.message); }
   };
   el('disconnect').onclick=disconnect;
   el('sync').onclick=()=>refresh();

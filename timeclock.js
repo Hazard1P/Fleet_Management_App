@@ -541,15 +541,9 @@ function wireTimeclock() {
         JSON.stringify(shiftAccounting(work,state.jobs,preview.now))===JSON.stringify(preview.report);
     };
     if (!current()) {mailStatus.textContent='Shift or account changed. Close and review again.';return;}
-    if (!window.google?.accounts?.oauth2) {mailStatus.textContent='Google is loading. Try again.';return;}
     mailBusy=true;mailSend.disabled=email.disabled=true;mailStatus.textContent='Verifying Gmail account…';
     try {
-      const token=await new Promise((resolve,reject)=>{
-        const fail=()=>reject(Error('Gmail permission cancelled or unavailable. Nothing sent.'));
-        google.accounts.oauth2.initTokenClient({client_id:account.clientId,hint:preview.email,
-          scope:'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send',include_granted_scopes:false,
-          error_callback:fail,callback:r=>r.access_token?resolve(r.access_token):fail()}).requestAccessToken();
-      });
+      const {token}=await gmailSendAccess();
       const request=async(path,body)=>{
         if (body) {
           try { await checkSendAccount(owner); }
@@ -564,7 +558,7 @@ function wireTimeclock() {
         if (!response.ok) throw Error('Gmail check failed. Verify permissions.');
         return response.json();
       };
-      const id=await deliverShiftSummary(preview.message,{check:()=>checkMailbox(token),current,
+      const id=await deliverShiftSummary(preview.message,{check:()=>checkSendAccount(owner),current,
         sync:async()=>{if(account.inFlight)await account.inFlight;await syncCalls();},request,
         attempted:()=>attempted(preview.key),markAttempt:()=>{
           attemptedSubjects.add(preview.key);
