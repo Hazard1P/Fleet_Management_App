@@ -162,6 +162,18 @@ The signed-out landing also contains a benefits section and three static WebP sc
 
 Add the newest entry first for each update. Use a YYYY-MM-DD date, distinguish candidates from confirmed releases, summarize visible changes, and record the commands, results and any verification gaps. Add a production revision and date only after confirming deployment.
 
+### 2026-12-28 — Shift accounting and summary email candidate
+
+Home → Shift reports shows paid plus invoiced, explains differences from the clock, and flags repeated call or job numbers, changed timers and saved item discrepancies. These flags prompt review without changing financial categories. The report, copy and CSV show saved standby, recovery and clean-up time alongside the invoice statement’s billed detail when available. The CSV adds one trailing column. Inspect the CSV inside the email review before sending. A tab remembers attempts per account and period across reloads. Check Gmail Sent before approving any additional copy, especially after a missing confirmation. Clock-out, job invoices, photos and arrival notices remain separate.
+
+Verified on Node 24 with `npm test` (227 passed), `npm run build` and a synthetic Chromium Home → Shift reports walkthrough with intercepted email. Live Google delivery, concurrent devices and integration with the pending permission and dispatch changes remain unverified. No deployment.
+
+### 2026-12-28 — Profile and Statistics review candidate
+
+Profile now pairs shift and daily history cards on wide screens and stacks them on phones. Statistics repeats the selected dates and call count beside the totals, identifies excluded drafts, and labels the call status filter. Reporting, account and export logic is unchanged.
+
+Verified on Node 24 with `npm test` (225 passed), `npm run build` and synthetic Chromium checks from Home through Profile and the legacy Statistics route at widths from 320 to 1280 px. Checked filters, shift report access, daily CSV download, loading, error, retry, empty and signed-out states. No live accounts, physical devices or production deployment tested.
+
 ### 2026-12-27 — Call email candidate
 
 Only first arrival triggers an automatic status reply. Travel, service changes, pickup and completion remain recorded without automatic replies. Final invoices still require review and confirmation. Dispatch release notices, manual updates, photos and shift summaries remain separate.

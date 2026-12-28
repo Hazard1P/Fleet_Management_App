@@ -189,3 +189,40 @@ test('scheduled end reminder follows overnight Vancouver plans and never clocks 
   assert.equal(plannedEndReached({...work,end},end),false);
   assert.equal(plannedEndReached({plan:{...work.plan,end:null}},end),false);
 });
+
+test('shift accounting explains clock discrepancy and exports saved task detail without adding charges',()=>{
+  const work={start:100,end:200};
+  const jobs=[
+    {id:'1',jobNumber:'j1',received:100,status:'Completed',invoiceStatus:'Paid',timeRevision:1,
+      payment:{invoiceNumber:'A'},revenue:{total:10,lines:[{subtotal:9}],
+        times:[['Standby','00:10:00'],['Scene','01:00:00'],['Recovery','00:00:00'],['Private','01:00:00']]}},
+    {id:'2',received:101,status:'Delivered',invoiceStatus:'Invoiced',revenue:{total:15}},
+    {id:'3',dispatchNumber:'1',jobNumber:' J1 ',received:200}
+  ];
+  const report=shiftAccounting(work,jobs);
+  assert.equal(report.clockBilled,2500);
+  assert.equal(report.totals.paid,1000);
+  assert.equal(report.totals.review,1);
+  const msg=shiftSummaryMessage(work,report,201);
+  assert.match(msg.body,/Paid plus invoiced: \$10.00/);
+  assert.match(msg.body,/Clock shows \$25.00/);
+  assert.match(msg.body,/Excluded from totals/);
+  for(const out of [msg.body,msg.csv]){
+    assert.match(out,/Duplicate call number.*Duplicate job number/);
+    assert.match(out,/Clock changed.*Check saved items/);
+    assert.match(out,/Standby actual 00:10:00/);
+    assert.doesNotMatch(out,/Scene|Private|Recovery/);
+  }
+});
+
+test('summary stops on malformed Sent results, late repeat warning or missing send id',async()=>{
+  let marked=0;
+  const ctx={current:()=>true,check:async()=>{},sync:async()=>{},repeat:()=>false,
+    attempted:()=>false,markAttempt:()=>marked++,request:async()=>({messages:'invalid'})};
+  await assert.rejects(deliverShiftSummary({},ctx),/Nothing sent/);
+  ctx.request=async()=>({});
+  assert.equal(await deliverShiftSummary({}, {...ctx,attempted:()=>true}),null);
+  assert.equal(marked,0);
+  await assert.rejects(deliverShiftSummary({},ctx),/unconfirmed/);
+  assert.equal(marked,1);
+});

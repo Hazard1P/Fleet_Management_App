@@ -70,6 +70,11 @@ function statLines(id,entries) {
   }));
 }
 
+function displayReportPeriod(text) {
+  statEl('period').textContent=text;
+  statEl('reportPeriod').textContent=text;
+}
+
 function renderStatistics() {
   const today=statisticsDate(new Date());
   const bounds=reportBounds(reportRange,today,statEl('fromDay').value,statEl('toDay').value);
@@ -78,14 +83,14 @@ function renderStatistics() {
   statEl('report').hidden=!bounds;
   if (typeof renderProfileRange==='function') renderProfileRange(bounds);
   if (!bounds) {
-    statEl('period').textContent='Select a start date on or before the end date.';
+    displayReportPeriod('Select a start date on or before the end date.');
     return;
   }
   const s=operatorReport(state.jobs,bounds);
-  statEl('period').textContent=(bounds[0]?bounds.join(' – '):'All dates')+' · Received in Vancouver time · '+s.rows.length+' calls';
+  displayReportPeriod((bounds[0]?bounds.join(' – '):'All dates')+' · Received in Vancouver time · '+s.rows.length+(s.rows.length===1?' call':' calls'));
   statEl('billed').textContent=cad(s.billed);
   statEl('average').textContent=s.billedCount?s.billedCount+' billed · '+cad(s.billed/s.billedCount)+' average invoice':'No invoices in this period';
-  statLines('split',[['Marked paid',cad(s.paid)],['Awaiting payment',cad(s.outstanding)],['Saved drafts',cad(s.drafts)]]);
+  statLines('split',[['Marked paid',cad(s.paid)],['Awaiting payment',cad(s.outstanding)],['Drafts (excluded)',cad(s.drafts)]]);
   statLines('activityStats',[['Active',s.active],['Released',s.released],['Completed',s.completed],['Delivered',s.delivered],['Service only',s.service],['Reviewed imports',s.reviewed],
     ['Completed without invoice',s.unbilled],['Imported without review',s.imported]]);
   const providers=statEl('providers');

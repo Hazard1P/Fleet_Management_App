@@ -1,9 +1,10 @@
 .statistics main {width:min(100% - 28px,940px);margin:24px auto 60px;}
-#ranges,#customRange {display:flex;gap:8px;flex-wrap:wrap;}
-#ranges button,#moreRecords {background:#162a40;color:#bfdbef;padding:11px 15px;min-height:44px;}
+#ranges,#customRange {display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));}
+#ranges {grid-template-columns:repeat(6,minmax(0,1fr));}
+#ranges button,#moreRecords {background:#162a40;color:#bfdbef;padding:10px 6px;min-height:44px;}
 #ranges button[aria-pressed=true] {background:#ffbe55;color:#081621;}
 #customRange {margin-top:14px;}
-#customRange label {min-width:0;flex:1;}
+#customRange label {min-width:0;}
 .statistics :is(select,input) {min-height:44px;min-width:0;width:100%;font-size:16px;}
 #report {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;font-variant-numeric:tabular-nums;}
 #report section {background:#101f31;border:1px solid #294259;border-radius:20px;padding:clamp(16px,3vw,26px);overflow-wrap:anywhere;}
@@ -11,8 +12,15 @@
 #report h2 {font-size:18px;margin:0 0 16px;}
 #billed {font-size:clamp(30px,5vw,46px);line-height:1.1;letter-spacing:-.04em;color:#89f6d4;}
 #period,#average,#report small {color:#b5cbdd;font-size:14px;line-height:1.55;}
-#report small {display:block;margin-top:12px;}
-#report .summary-line {gap:14px;border-color:#2b4255;}
+#report section > small,#recordRows small {display:block;margin-top:12px;}
+#report .summary-line {gap:12px;align-items:baseline;border-color:#2b4255;padding:10px 0;color:#c7daea;font-size:15px;}
+#report .summary-line strong,#recordRows strong {color:#edf6ff;text-align:right;flex:none;max-width:60%;}
+#split {margin-top:16px;border-top:1px solid #387076;}
+#split .summary-line:last-child {color:#b5cbdd;font-size:14px;}
+#reportPeriod {margin:5px 0 0;color:#bfd2e3;font-size:14px;}
+#profileStatistics {margin:26px 0 16px;}
+#profileStatistics h2 {font-size:clamp(21px,3vw,26px);}
+#recordFilter {display:block;margin-top:6px;max-width:24rem;}
 #providers progress {display:block;accent-color:#67d6ff;width:100%;height:9px;margin:2px 0 16px;}
 .records {grid-column:1/-1;}
 #recordRows {margin-top:16px;}
@@ -21,7 +29,7 @@
 #recordRows a small {margin:0;}
 @media(max-width:680px) {
   #report {grid-template-columns:minmax(0,1fr);gap:12px;}
-  #ranges button {flex:1 1 auto;font-size:14px;padding:8px 10px;}
+  #ranges button {font-size:14px;padding:8px 4px;}
   #customRange input {display:block;padding:6px;}
 }
 
@@ -52,18 +60,28 @@
 .profile-jumps a {display:grid;place-items:center;padding:8px;min-height:44px;border:1px solid #375b73;border-radius:10px;background:#16364e;color:#e8f6ff;font-weight:700;text-decoration:none;text-align:center;font-size:14px;}
 .profile-section-head {display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;flex-wrap:wrap;}
 .profile-section-head h2,.profile-period h2 {font-size:18px;margin:0;}
-.profile-section-head a {color:#80dcff;font-size:13px;text-decoration:none;font-weight:700;padding:6px 0;}
+.profile-section-head a {color:#80dcff;font-size:14px;text-decoration:none;font-weight:700;padding:12px 0;min-height:44px;}
 .profile-period h2 {margin:0 0 12px;}
 .profile-period #period {margin:12px 0 0;}
-.profile :is(#profilePeriod,#profileShifts,#profileRoster,#profileStatistics,#taxRecords,#profileClock) {scroll-margin-top:76px;}
+.profile :is(#profilePeriod,#profileShifts,#profileRoster,#profileStatistics,#taxRecords,#profileClock) {scroll-margin-top:14px;}
 .profile-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
 .profile-metric {display:flex;flex-direction:column;justify-content:space-between;min-width:0;gap:7px;padding:12px;background:#081621;border:1px solid #294259;border-radius:12px;}
 .profile-metric small {font-size:13px;color:#b5cbdd;}
-.profile-metric strong {font-size:18px;color:#ffcb73;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.profile-metric strong {font-size:clamp(18px,2.5vw,23px);color:#ffcb73;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
 .profile-section p,.profile-note {font-size:14px;line-height:1.45;color:#b5cbdd;}
 .profile [data-profile-duty],.profile [data-profile-next] {color:#82edc7;font-weight:650;}
 .profile .profile-warning {color:#ffd18b;}
-.profile-history {display:grid;gap:8px;}
+.profile-history {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;font-variant-numeric:tabular-nums;}
+.profile-history .accounting-row-head {display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;}
+.profile-history .accounting-provider {color:#80dcff;font-weight:700;}
+.profile-history small {display:block;font-size:14px;}
+.profile-history .profile-shift-row {align-content:start;}
+@media(min-width:760px) {
+  .profile-history {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .profile-history > p {grid-column:1/-1;}
+  .profile-history .profile-shift-row:has(button) {display:flex;flex-direction:column;}
+  .profile-shift-row button {margin-top:auto;}
+}
 .profile-history p {margin:4px 0;}
 .profile-history small {color:#b5cbdd;line-height:1.4;}
 .profile-shift-row button,.profile-section > button {min-height:44px;background:#16364e;color:#e8f6ff;border:1px solid #375b73;}
@@ -85,3 +103,21 @@
 .profile-account-controls button {min-height:44px;border:1px solid #99774b;color:#ffd18b;background:#243140;}
 .profile-account-controls button:disabled {opacity:.5;}
 .profile-account-controls [data-profile-account-status]:empty {display:none;}
+
+.profile main {line-height:1.45;}
+.profile main :focus {scroll-margin-bottom:90px;}
+.profile main :is(button,summary):not(#timeclock *) {white-space:normal;min-width:0;min-height:44px;}
+.profile :focus-visible {outline:3px solid #80dcff;outline-offset:3px;}
+.profile main a:hover {text-decoration:underline;}
+.profile main :target {border-color:#579cbb;}
+@media(max-width:760px) {
+  #ranges {grid-template-columns:repeat(3,minmax(0,1fr));}
+}
+@media(max-width:370px) {
+  #ranges {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .profile .fleet-nav {gap:2px;}
+  .profile .fleet-nav a {font-size:11px;}
+  .profile-metric {padding:9px;}
+  .profile-avatar {display:none;}
+  #recordRows a {flex-wrap:wrap;}
+}

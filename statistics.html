@@ -26,12 +26,12 @@
   </header>
   <main hidden>
     <section class="profile-hero" id="profileOverview">
-      <div class="profile-identity"><span class="profile-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-3a8 8 0 0 1 16 0v3Z"/></svg></span><div><p class="profile-kicker">PRIVATE OPERATOR WORKSPACE</p><h2>My shift &amp; statistics</h2><p data-profile-email></p></div></div>
+      <div class="profile-identity"><span class="profile-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-3a8 8 0 0 1 16 0v3Z"/></svg></span><div><p class="profile-kicker">PRIVATE ACCOUNT</p><h2>Shifts &amp; statistics</h2><p data-profile-email></p></div></div>
       <details class="profile-account-controls"><summary>Google account &amp; data</summary><p>Your calls, invoices, photos, schedule, shifts and statistics belong only to this verified Google account. Normal sign-out preserves your records and existing background Gmail consent; deactivation pauses this account across devices until you sign in again. Re-enable dispatch notifications on devices after reactivation.</p><button type="button" class="secondary" data-profile-deactivate disabled>Deactivate this Fleet account</button><p role="status" data-profile-account-status></p></details>
       <nav class="profile-jumps" aria-label="Profile sections"><a href="#profileShifts">Shifts</a><a href="#profileRoster">Schedule</a><a href="#profileStatistics">Statistics</a><a href="#taxRecords">Tax CSVs</a></nav>
     </section>
     <section id="profilePeriod" class="profile-period"><h2>Reporting period</h2>
-    <div id="ranges" aria-label="Reporting period">
+    <div id="ranges" role="group" aria-label="Reporting period">
       <button data-range="today">Today</button>
       <button data-range="week">This week</button>
       <button data-range="month">This month</button>
@@ -57,14 +57,14 @@
       <p data-profile-roster-status role="status">Loading your schedule…</p><p data-profile-next></p>
       <div class="profile-history" data-profile-roster></div><button class="secondary" type="button" data-profile-roster-more hidden>Show 20 more scheduled days</button><button class="secondary" type="button" data-profile-refresh hidden>Retry schedule</button>
     </section>
-    <div id="profileStatistics" class="profile-section-head"><h2>Operator statistics</h2><a href="#profilePeriod">Change dates ↑</a></div>
+    <div id="profileStatistics" class="profile-section-head"><div><h2>Operator statistics</h2><p id="reportPeriod"></p></div><a href="#profilePeriod">Change dates ↑</a></div>
     <div id="report">
       <section class="money">
         <h2>Invoiced revenue · CAD</h2>
         <strong id="billed"></strong>
         <p id="average"></p>
         <div id="split"></div>
-        <small>Includes invoices marked paid. Saved drafts are excluded.</small>
+        <small>Total includes paid and outstanding invoices. Drafts are excluded.</small>
       </section>
       <section><h2>Call activity</h2><div id="activityStats"></div></section>
       <section><h2>Revenue by provider</h2><div id="providers"></div></section>
@@ -76,7 +76,8 @@
         <small>Service-date grouping follows the daily CSV. Other statistics above use dispatch received dates; pending or duplicate amounts are not added to daily billed revenue.</small>
       </section>
       <section class="records"><h2>Call breakdown</h2>
-        <select id="recordFilter" aria-label="Filter call breakdown">
+        <label for="recordFilter">Call status</label>
+        <select id="recordFilter" aria-label="Call status filter">
           <option value="">All calls</option><option>Paid</option><option>Invoiced</option><option>Draft</option>
           <option>Needs invoice</option><option>Active</option><option>Imported</option>
         </select>
