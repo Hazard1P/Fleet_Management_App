@@ -411,7 +411,7 @@ function drawClock() {
   panel.dataset.call=job?.id || '';
   panel.replaceChildren();
   if (!job) {
-    panel.textContent = 'Connect Gmail to load your calls.';
+    panel.textContent = 'No active call selected. Choose an assignment, or open Shift to review saved invoices.';
     return;
   }
   document.querySelector('#photoContext').textContent='Photos · #'+(job.dispatchNumber || job.id)+' · '+(job.vehicle || job.provider);

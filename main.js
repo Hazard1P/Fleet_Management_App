@@ -722,18 +722,31 @@ function preferredCall(jobs) {
   return focus || ordered[0];
 }
 
+// Automatically select only an active assignment. Explicit history/Shift
+// links may still open a completed job for intentional review.
+function preferredActiveCall(jobs) {
+  const {active,focus}=driverQueue(jobs);
+  return active.length ? focus : undefined;
+}
+function operatorInitialCall(jobs,explicitId,rememberedId) {
+  if (explicitId) return jobs.find(job=>job.id===explicitId)?.id || null;
+  const remembered=jobs.find(job=>job.id===rememberedId && callGroup(job)==='Active');
+  return remembered?.id || preferredActiveCall(jobs)?.id || null;
+}
+
 function followIncomingCall() {
   if (!document.querySelector('#clock') || !['','#call'].includes(location.hash) ||
       new URLSearchParams(location.search).has('call') || (document.querySelector('#switchCall')?.open && state.invoiceJobId) ||
       document.activeElement?.matches('input,textarea,select') || document.querySelector('#record details[open]')) return false;
   const current=getInvoiceJob();
-  const next=preferredCall(state.jobs);
+  const next=preferredActiveCall(state.jobs);
   if (!next || next.id===state.invoiceJobId || (current && callGroup(current)==='Active' && current.events?.length)) return false;
   selectCall(next.id);
   return true;
 }
 
 function callGroup(job) {
+  if (!job) return '';
   if (['Invoiced','Paid'].includes(job.invoiceStatus)) return 'Invoiced';
   if (job.status==='Delivered' || job.status==='Completed' || (job.status==='Historical' && job.revenue)) return 'Completed';
   if (job.dispatchChange?.decision==='released') return 'Released';
@@ -922,14 +935,16 @@ function selectCall(id) {
     if (selected) selected.checked = false;
   }
   state.invoiceJobId = id;
-  if (id && document.querySelector('#clock') && location.hash && location.hash!=='#call')
-    sessionStorage.setItem(operatorKey('operatorCall'),id);
+  if (document.querySelector('#clock')) {
+    if (id && location.hash && location.hash!=='#call') sessionStorage.setItem(operatorKey('operatorCall'),id);
+    else if (!id) sessionStorage.removeItem(operatorKey('operatorCall'));
+  }
   const job = getInvoiceJob();
   if (job) {
     state.provider = job.provider;
     state.selection = job.draft ||= {};
     if (refreshArrivalBonus(job)) persistState();
-  }
+  } else if (document.querySelector('#clock')) state.selection={};
   renderProviderOptions();
   renderRateTable();
   renderSummary();
@@ -937,7 +952,7 @@ function selectCall(id) {
 
 function getInvoiceJob() {
   const job = state.jobs.find((j) => j.id === state.invoiceJobId);
-  return job || state.jobs[0] || null;
+  return job || (document.querySelector?.('#clock') ? null : state.jobs[0]) || null;
 }
 
 function renderInvoice() {
@@ -1401,10 +1416,10 @@ function hydrateState() {
 function init() {
   if (!account.user) hydrateState();
   const onCalls=document.querySelector('#clock');
-  const requested=new URLSearchParams(location.search).get('call') ||
-    (onCalls && location.hash && location.hash!=='#call' && sessionStorage.getItem(operatorKey('operatorCall')));
-  if (requested && state.jobs.some(j=>j.id===requested)) state.invoiceJobId=requested;
-  else if (onCalls) state.invoiceJobId=preferredCall(state.jobs)?.id || null;
+  const requested=new URLSearchParams(location.search).get('call');
+  const remembered=onCalls && location.hash && location.hash!=='#call' && sessionStorage.getItem(operatorKey('operatorCall'));
+  if (onCalls) state.invoiceJobId=operatorInitialCall(state.jobs,requested,remembered);
+  else if (requested && state.jobs.some(j=>j.id===requested)) state.invoiceJobId=requested;
   selectCall(state.invoiceJobId);
 
   if (document.querySelector('#clock, #heroTime')) setInterval(tick, 1000);

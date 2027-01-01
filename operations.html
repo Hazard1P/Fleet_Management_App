@@ -183,13 +183,14 @@
     </section>
     <section class="card" id="invoice" hidden>
       <h2 id="invoiceTitle">Invoice</h2>
+      <a class="next-step" href="index.html" id="closeInvoiceReview">Return Home · keep saved invoice →</a>
       <a id="invoiceClass" href="#billing" hidden></a>
-      <section id="invoiceAssociation" class="billing-guide" hidden>
-        <strong>Imported call · Invoice association</strong>
+      <details id="invoiceAssociation" class="billing-guide" hidden>
+        <summary>Check for a previously sent invoice</summary>
         <p role="status"></p>
         <button type="button" class="secondary find-prior">Check Gmail for existing invoice</button>
         <button type="button" class="secondary unlink-prior" hidden>Remove evidence link</button>
-      </section>
+      </details>
       <ol class="checkpoints" aria-label="Invoice progress">
         <li id="finishCheck"></li>
         <li id="saveCheck"></li>

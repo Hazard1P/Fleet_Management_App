@@ -107,7 +107,11 @@ function replaceCalls(records) {
   for (const {call} of records) current.set(call.id,call);
   state.jobs = [...current.values()].sort((a,b) => b.received - a.received);
   account.dispatchSound?.observe(state.jobs);
-  if (!followIncomingCall()) selectCall(state.invoiceJobId || state.jobs[0]?.id);
+  if (!followIncomingCall()) {
+    const onCalls=document.querySelector('#clock');
+    const selected=state.jobs.find(j=>j.id===state.invoiceJobId);
+    selectCall(selected?.id || (onCalls ? preferredActiveCall(state.jobs)?.id : state.jobs[0]?.id) || null);
+  }
   renderJobSelect();
   renderInvoice();
   renderJobs();
@@ -321,7 +325,7 @@ async function startWorkspace() {
         account.base.set(call.id,{version,text:JSON.stringify(call)});
         return call;
       }).sort((a,b) => b.received - a.received);
-      state.invoiceJobId = state.jobs[0]?.id || null;
+      state.invoiceJobId = document.querySelector('#clock') ? preferredActiveCall(state.jobs)?.id || null : state.jobs[0]?.id || null;
     } catch (error) { accountStatus(error.reason ? loginFailure(error) : 'Could not load calls. Reload to retry.'); return; }
     // Native navigation can otherwise interrupt the debounced save after editing a call.
     document.addEventListener('click',async event=>{

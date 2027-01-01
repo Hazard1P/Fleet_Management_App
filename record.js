@@ -223,18 +223,27 @@ function evidenceSummary(evidence) {
     formatCurrency(evidence.total),formatTimestamp(evidence.sentAt)].join(' · ');
 }
 
+function invoiceAssociationKey(job) {
+  return JSON.stringify([job.id,job.dispatchNumber || job.id,job.originalMessageId || job.mailIds?.[0] || job.messageId || '',job.originalThreadId || '',invoiceRecipient(job),job.payment?.invoiceNumber || '',job.invoiceEvidence?.messageId || '',job.invoiceSent?.at || 0,job.invoiceSent?.threadId || '',job.shiftSending || null,job.revenue?.total ?? null,job.timeRevision || 0]);
+}
+
 function showInvoiceAssociation(job) {
   const panel=document.querySelector('#invoiceAssociation');
   if (!panel) return;
   const source=job.originalMessageId || job.mailIds?.[0] || job.messageId;
   panel.hidden=!source;
   const status=panel.querySelector('[role=status]'),scan=panel.querySelector('.find-prior'),unlink=panel.querySelector('.unlink-prior');
-  if (panel.dataset.job!==job.id) { panel.dataset.job=job.id;panel.scan=null;status.textContent=''; }
+  const key=invoiceAssociationKey(job);
+  if (panel.associationKey!==key) {
+    panel.associationKey=key;panel.dataset.job=job.id;panel.scan=null;status.textContent='';
+    panel.open=!!(job.invoiceEvidence || job.shiftSending);
+  }
+  panel.querySelector('summary').textContent=job.invoiceEvidence?'Prior invoice linked · review evidence':job.shiftSending?'Invoice send unconfirmed · verify Gmail':'Check for a previously sent invoice';
   scan.disabled=!!panel.scan || !account.user || account.blocked || invoiceSending;
   unlink.hidden=!job.invoiceEvidence;
   unlink.disabled=account.blocked || invoiceSending;
-  if (!panel.scan) status.textContent=job.invoiceEvidence ? evidenceSummary(job.invoiceEvidence)+' · Linked evidence only. Not proof of payment; new billing is held.' :
-    'Find a previously sent invoice for this call before creating a new one.';
+  if (!panel.scan && !status.textContent) status.textContent=job.invoiceEvidence ? evidenceSummary(job.invoiceEvidence)+' · Linked evidence only. Not proof of payment; new billing is held.' :
+    'Find a previously sent invoice for this call before creating a new one. Checking never sends an email.';
   scan.onclick=async()=>{
     if (!account.user || account.blocked || invoiceSending || panel.scan) return;
     const owner=account.user.owner,snapshot=JSON.stringify(job),run=Symbol();panel.scan=run;scan.disabled=true;
@@ -273,7 +282,11 @@ function showBilling(job, lines) {
   const panel = document.querySelector('#invoice');
   if (!panel) return;
   panel.hidden = document.querySelector('#billing').hidden = !job;
-  if (!job) return;
+  if (!job) {
+    const association=document.querySelector('#invoiceAssociation');
+    if (association) { association.hidden=true;association.open=false;association.associationKey=null;association.scan=null; }
+    return;
+  }
   showInvoiceAssociation(job);
   const saved = job.revenue;
   const progress = invoiceProgress(job, lines);

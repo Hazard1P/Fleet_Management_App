@@ -162,6 +162,12 @@ The signed-out landing also contains a benefits section and three static WebP sc
 
 Add the newest entry first for each update. Use a YYYY-MM-DD date, distinguish candidates from confirmed releases, summarize visible changes, and record the commands, results and any verification gaps. Add a production revision and date only after confirming deployment.
 
+### 2027-01-01 — Clear stale invoice selection (review candidate)
+
+- Fresh operator entry, reload and background call updates select active assignments only. Explicit Shift/History links still intentionally open completed records. No record, invoice status, charge, email receipt or payment is altered by navigation.
+- The prior-invoice association check is always accessible but collapsed by default for ordinary imported drafts; linked evidence and uncertain deliveries stay prominent. Show the last check result through ordinary rerenders, invalidate on a changed call or reference. Return Home without modifying the saved invoice.
+- 237 Node tests and build passed; synthetic Chromium verified default selection, explicit review, collapsed association, stable check result, offline and return Home. Live signed-in device/mailbox remains unverified.
+
 ### 2027-01-01 — Aggregate Home review (candidate)
 
 Home lists active assignments only. Billing & delivery counts each outstanding call once and opens Shift, including pending charges and unconfirmed invoice or photo deliveries. Open Shift reports to see detailed accounting. Clock-out on Home no longer opens individual invoices. No email is sent by navigation. The home build passed npm run build, npm test (233 tests), and synthetic Chromium checks with six closed jobs and one active job. No production data or live mail was used.
