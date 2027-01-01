@@ -1436,3 +1436,10 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 }
 
 #deliveryReview a {display:block; padding:12px 0; border-top:1px solid #37516a; overflow-wrap:anywhere}
+
+#timeclock .accounting-billed { display:block; color:#83f1ce; font-size:1.15rem; margin:10px 0; font-variant-numeric:tabular-nums; }
+#timeclock .accounting-row :is(strong,small,span) { min-width:0; overflow-wrap:anywhere; }
+@media (max-width:480px) {
+  #timeclock .accounting-row .import-actions a { padding:12px 0; }
+  #timeclock .accounting-refs dt { line-height:1.3; }
+}

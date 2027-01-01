@@ -123,9 +123,14 @@ function shiftAccounting(work,jobs,now=Date.now()) {
   const valid=Number.isFinite(work.start) && Number.isFinite(end) && end>=work.start;
   const clean=value=>typeof value==='string'?value.trim():'';
   const callOf=job=>clean(job.dispatchNumber) || (/^\d{1,24}$/.test(job.id)?String(job.id):'');
-  const counts=new Map();
-  const keys=job=>[callOf(job),clean(job.jobNumber)].map((v,i)=>v && i+':'+v.toUpperCase());
-  for (const job of jobs) for (const key of keys(job)) if (key) counts.set(key,(counts.get(key)||0)+1);
+  const counts=new Map(), local=new Map();
+  const workAt=job=>job.workStartedAt ?? job.events?.[0]?.at ?? job.received;
+  const keys=job=>[callOf(job) && JSON.stringify([clean(job.provider),callOf(job)]),clean(job.jobNumber),String(job.id ?? '')].map((v,i)=>v && i+':'+v.toUpperCase());
+  for (const job of jobs) for (const key of keys(job)) if (key) {
+    counts.set(key,(counts.get(key)||0)+1);
+    const at=workAt(job);
+    if (Number.isFinite(at) && at>=work.start && at<end) local.set(key,(local.get(key)||0)+1);
+  }
   const references=new Map();
   for (const job of jobs) for (const number of new Set([clean(job.payment?.invoiceNumber),clean(job.invoiceEvidence?.number)].filter(Boolean).map(n=>n.toUpperCase()))) {
     if (!references.has(number)) references.set(number,new Set());
@@ -143,7 +148,10 @@ function shiftAccounting(work,jobs,now=Date.now()) {
     const savedNumber=clean(job.payment?.invoiceNumber), priorNumber=clean(job.invoiceEvidence?.number);
     const invoice=savedNumber || priorNumber;
     const flags=[];
-    const [callKey,jobKey]=keys(job);
+    const [callKey,jobKey,recordKey]=keys(job);
+    const duplicate=[callKey,jobKey,recordKey].some(key=>local.get(key)>1);
+    if (local.get(recordKey)>1) flags.push('Duplicate Fleet record');
+    if (duplicate) flags.push('Duplicate within shift');
     if (counts.get(callKey)>1) flags.push('Duplicate call number');
     if (counts.get(jobKey)>1) flags.push('Duplicate job number');
     if (!call) flags.push('Missing confirmed call number');
@@ -154,7 +162,7 @@ function shiftAccounting(work,jobs,now=Date.now()) {
     const conflict=!!(savedNumber && priorNumber && savedNumber.toUpperCase()!==priorNumber.toUpperCase()) ||
       [savedNumber,priorNumber].some(n=>n && references.get(n.toUpperCase())?.size>1);
     if (conflict) flags.push('Conflicting or duplicated invoice number');
-    const cents=value=>Number.isFinite(value) && value>=0?Math.round(value*100):null;
+    const cents=value=>Number.isFinite(value) && value>=0 && Number.isSafeInteger(Math.round(value*100)) ? Math.round(value*100) : null;
     const saved=cents(job.revenue?.total), prior=cents(job.invoiceEvidence?.total);
     const amountConflict=saved!==null && prior!==null && saved!==prior;
     if (amountConflict) flags.push('Saved and prior invoice totals differ');
@@ -174,10 +182,10 @@ function shiftAccounting(work,jobs,now=Date.now()) {
     let category=paid?'paid':billed?'invoiced':job.invoiceEvidence?'evidence':saved!==null?'draft':'review';
     let status=paid?'Marked paid':billed?'Invoiced':job.invoiceEvidence?'Prior invoice evidence':saved!==null?'Saved draft':'No saved invoice';
     if (job.shiftSending) { flags.push('Sending unconfirmed · check Gmail Sent'); category='review'; status='Sending unconfirmed'; }
-    if (conflict || amountConflict || historical || !call || !invoice || amount===null) category='review';
+    if (duplicate || conflict || amountConflict || historical || !call || !invoice || amount===null) category='review';
     if (category==='review') totals.review++;
     else totals[category]+=amount;
-    rows.push({at,call,jobNumber,id:job.id,provider:job.provider || '',invoice,savedNumber,priorNumber,
+    rows.push({duplicate:duplicate || conflict || counts.get(callKey)>1 || counts.get(jobKey)>1,uncertain:!!job.shiftSending,at,call,jobNumber,id:job.id,provider:job.provider || '',invoice,savedNumber,priorNumber,
       callStatus:job.status || '',status,amount,category,flags,tasks});
   }
   rows.sort((a,b)=>a.at-b.at || String(a.id).localeCompare(String(b.id)));
@@ -196,6 +204,10 @@ function accountingRowsForView(rows,filter='all',query='') {
   const search=String(query).trim().toLowerCase();
   return rows.filter(row=>{
     if (filter==='review' && !row.flags.length && row.category!=='review') return false;
+    if (filter==='duplicate' && !row.duplicate) return false;
+    if (filter==='uncertain' && !row.uncertain) return false;
+    if (filter==='unbilled' && !['Saved draft','No saved invoice'].includes(row.status)) return false;
+    if (filter==='excluded' && row.category!=='review') return false;
     if (filter==='missing' && row.call && row.jobNumber && row.invoice) return false;
     if (search && ![row.call,row.jobNumber,row.invoice,row.priorNumber,row.provider,row.id].some(value=>String(value || '').toLowerCase().includes(search))) return false;
     return true;
@@ -212,9 +224,15 @@ function accountingCsv(work,report,now=Date.now()) {
   const cell=value=>{const raw=String(value ?? '');const safe=/^[\s\u0000-\u001f]*[=+@-]/.test(raw)?"'"+raw:raw;return '"'+safe.replace(/"/g,'""')+'"';};
   const money=value=>value===null?'':(value/100).toFixed(2);
   const prefix=[work.truck,accountingTime(work.start),accountingTime(work.end),work.manual?'Manual window':work.end==null?'In progress':'Closed',accountingTime(now)];
-  const header=['Truck','Shift start (Vancouver)','Shift end (Vancouver)','Shift state','Report generated (Vancouver)','Work start or receipt (Vancouver)','Call number','Job number','Fleet record ID','Provider','Call status','Invoice number','Prior invoice number','Invoice status','Amount CAD','Accounting category','Review flags','Saved task details'];
+  const header=['Truck','Shift start (Vancouver)','Shift end (Vancouver)','Shift state','Report generated (Vancouver)','Work start or receipt (Vancouver)','Provider dispatch call number','Internal job number','Fleet record ID','Provider','Call status','Invoice number','Prior invoice number','Invoice status','Saved charge CAD','Accounting category','Review flags','Saved task details'];
   const lines=report.rows.map(r=>[...prefix,accountingTime(r.at),r.call,r.jobNumber,r.id,r.provider,r.callStatus,r.invoice,r.priorNumber,r.status,money(r.amount),r.category,r.flags.join('; '),r.tasks]);
-  return [header,...(lines.length?lines:[[...prefix,'','','','','','','','','','','','No matching calls','']])].map(row=>row.map(cell).join(',')).join('\r\n');
+  // Keep one record per job. Report-wide totals appear once, outside charge columns.
+  if (!lines.length) lines.push([...prefix,...Array(11).fill(''),'No matching calls','']);
+  const t=report.totals;
+  header.push('Shift paid CAD','Shift invoiced unpaid CAD','Shift billed CAD','Shift drafts CAD','Shift evidence CAD','Shift review count');
+  lines.forEach((line,i)=>line.push(...(i ? Array(6).fill('') :
+    [money(t.paid),money(t.invoiced),money(t.paid+t.invoiced),money(t.draft),money(t.evidence),t.review])));
+  return [header,...lines].map(row=>row.map(cell).join(',')).join('\r\n');
 }
 function accountingText(work,report,now=Date.now()) {
   const money=cents=>'$'+(cents/100).toFixed(2);
@@ -225,7 +243,9 @@ function accountingText(work,report,now=Date.now()) {
     'Paid plus invoiced: '+money(totals.paid+totals.invoiced)+' CAD. Task details are included in saved amounts.',
     ...(reconciliationNote(report)?[reconciliationNote(report)]:[]),
     'Amounts are saved records, not confirmed collections. Financial review rows are excluded from totals.',
-    ...rows.map(r=>`Call ${r.call || 'not recorded'} | Job ${r.jobNumber || 'not recorded'} | Invoice ${r.invoice || 'not recorded'}${r.priorNumber && r.priorNumber!==r.invoice?' (prior '+r.priorNumber+')':''} | ${r.provider} | ${r.callStatus} | ${r.status} | ${r.category==='review'?'Excluded from totals | ':''}${r.amount===null?'amount not recorded':money(r.amount)}${r.flags.length?' | '+r.flags.join('; '):''}${r.tasks?'\n  '+r.tasks:''}`),
+    'Drafts and calls without a saved invoice are unbilled. Review excluded rows separately.',
+    'Call = provider dispatch number | Job = internal job number | Saved charges in CAD',
+    ...rows.map(r=>`Call ${r.call || 'not recorded'} | Job ${r.jobNumber || 'not recorded'} | Invoice ${r.invoice || 'not recorded'}${r.priorNumber && r.priorNumber!==r.invoice?' (prior '+r.priorNumber+')':''} | ${r.provider} | ${r.callStatus} | ${r.status} | ${r.category==='review'?'Excluded from totals | ':''}${r.amount===null?'amount not recorded':money(r.amount)+' CAD'}${r.flags.length?' | '+r.flags.join('; '):''}${r.tasks?'\n  '+r.tasks:''}`),
     ...(!rows.length?['No matching calls.']:[])].join('\n');
 }
 
@@ -346,7 +366,7 @@ function wireTimeclock() {
       <section class="accounting-call-list" hidden>
         <h3>Calls in this report</h3>
         <div class="import-controls">
-          <label>Show<select data-accounting-filter><option value="all">All calls</option><option value="review">Needs review</option><option value="missing">Missing references</option></select></label>
+          <label>Show<select data-accounting-filter><option value="all">All calls</option><option value="review">Needs review</option><option value="excluded">Excluded from totals</option><option value="duplicate">Duplicate or conflicting</option><option value="missing">Missing references</option><option value="unbilled">Unbilled or draft</option><option value="uncertain">Unconfirmed sends</option></select></label>
           <label>Search<input type="search" data-accounting-search placeholder="Call, job or invoice number"></label>
         </div>
         <p data-accounting-count role="status"></p>
@@ -411,13 +431,13 @@ function wireTimeclock() {
     for (const row of rows.slice(0,reportLimit)) {
       const item=createElement('article',{className:'import-row accounting-row'});
       const head=createElement('div',{className:'accounting-row-head'});
-      head.append(createElement('strong',{textContent:'Call '+(row.call?'#'+row.call:'not recorded')}),createElement('span',{className:'accounting-provider',textContent:row.provider || 'Unassigned'}));
+      head.append(createElement('strong',{textContent:'Dispatch call '+(row.call?'#'+row.call:'not recorded')}),createElement('span',{className:'accounting-provider',textContent:row.provider || 'Unassigned'}));
       const refs=createElement('dl',{className:'accounting-refs'});
-      for (const [label,value] of [['Job number',row.jobNumber],['Invoice number',row.invoice],...(row.priorNumber && row.priorNumber!==row.invoice?[['Prior invoice',row.priorNumber]]:[])]) {
+      for (const [label,value] of [['Internal job number',row.jobNumber],['Invoice number',row.invoice],...(row.priorNumber && row.priorNumber!==row.invoice?[['Prior invoice',row.priorNumber]]:[])]) {
         const field=createElement('div');field.append(createElement('dt',{textContent:label}),createElement('dd',{className:value?'':'accounting-missing',textContent:value || 'Not recorded'}));refs.append(field);
       }
       const line=createElement('div',{className:'accounting-row-total'});
-      line.append(createElement('span',{textContent:[row.callStatus,row.status].filter(Boolean).join(' · ')}),createElement('strong',{textContent:row.amount===null?'Amount not recorded':formatCurrency(row.amount/100)}));
+      line.append(createElement('span',{textContent:[row.category==='review'?'Excluded':row.category==='draft'?'Unbilled':'',row.callStatus,row.status].filter(Boolean).join(' · ')}),createElement('strong',{textContent:row.amount===null?'Amount not recorded':formatCurrency(row.amount/100)+' CAD'}));
       item.append(head,refs,line);
       if (row.tasks) item.append(createElement('small',{textContent:row.tasks}));
       if (row.flags.length) item.append(createElement('small',{className:'import-missing',textContent:row.flags.join(' · ')}));
@@ -485,8 +505,13 @@ function wireTimeclock() {
     for (const [label,cents] of [['Marked paid',totals.paid],['Invoiced, not marked paid',totals.invoiced],['Saved drafts',totals.draft],['Prior evidence only',totals.evidence]]) {
       const tile=createElement('div');tile.append(createElement('small',{textContent:label}),createElement('strong',{textContent:formatCurrency(cents/100)}));grid.append(tile);
     }
-    reportPanel.append(grid,createElement('strong',{textContent:'Paid plus invoiced: '+formatCurrency((totals.paid+totals.invoiced)/100)}),createElement('small',{textContent:'Saved amounts only. Financial review rows are excluded from totals.'}));
+    reportPanel.append(createElement('strong',{className:'accounting-billed',textContent:'Paid plus invoiced · '+formatCurrency((totals.paid+totals.invoiced)/100)+' CAD'}),grid,
+      createElement('small',{textContent:'Drafts, prior evidence and excluded rows do not increase billed totals.'}));
     if (reconciliationNote(report)) reportPanel.append(createElement('p',{textContent:reconciliationNote(report)}));
+    for (const option of filter.options) {
+      option.dataset.label ||= option.textContent;
+      option.textContent=option.dataset.label+' ('+accountingRowsForView(rows,option.value).length+')';
+    }
     drawRows();
   };
   reportSelect.onchange=()=>{closeoutStatus.textContent='';selectedShift=reportSelect.value;reportStatus.textContent='';reportLimit=20;search.value='';filter.value='all';drawReport();};

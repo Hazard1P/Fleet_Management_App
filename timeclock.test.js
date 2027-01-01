@@ -277,3 +277,30 @@ test('late overnight correction keeps one active clock and reconciles history an
   assert.deepEqual(jobs,snapshot);
   await correct('2025-07-04T22:00',400);
 });
+
+test('shift review isolates repeated records, job numbers and provider calls without merging different payers',()=>{
+  const work={start:100,end:200,truck:'TEST'};
+  const jobs=Array.from({length:11},(_,i)=>({id:'T'+i,dispatchNumber:'00'+i,jobNumber:'J'+i,provider:'Sykes',
+    received:100+i,status:'Delivered',payment:{invoiceNumber:'I'+i},invoiceStatus:'Invoiced',revenue:{total:10.15}}));
+  jobs[1].dispatchNumber=jobs[0].dispatchNumber;
+  jobs[3].jobNumber='j2';
+  jobs[5].id=jobs[4].id;
+  jobs[6].provider='BCAA';jobs[6].dispatchNumber=jobs[0].dispatchNumber;
+  jobs[7].shiftSending=123;
+  jobs[8].invoiceStatus='Draft';
+  delete jobs[9].payment;
+  jobs[10].invoiceStatus='Paid';
+  const snapshot=JSON.stringify(jobs);
+  const report=shiftAccounting(work,jobs);
+  assert.deepEqual(report.totals,{paid:1015,invoiced:1015,draft:1015,evidence:0,review:8});
+  for (const [filter,n] of Object.entries({duplicate:6,uncertain:1,missing:1,unbilled:1,excluded:8}))
+    assert.equal(accountingRowsForView(report.rows,filter).length,n);
+  const msg=shiftSummaryMessage(work,report,201);
+  assert.equal(msg.csv,'\ufeff'+accountingCsv(work,report,201));
+  assert.equal(msg.body,accountingText(work,report,201));
+  assert.match(msg.body,/Paid plus invoiced: \$20\.30 CAD/);
+  assert.equal(msg.csv.match(/"20\.30"/g).length,1);
+  assert.equal(JSON.stringify(jobs),snapshot);
+  const empty=accountingCsv(work,shiftAccounting(work,[])).split('\r\n');
+  assert.equal(empty[0].split(',').length,empty[1].split(',').length);
+});

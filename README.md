@@ -162,6 +162,14 @@ The signed-out landing also contains a benefits section and three static WebP sc
 
 Add the newest entry first for each update. Use a YYYY-MM-DD date, distinguish candidates from confirmed releases, summarize visible changes, and record the commands, results and any verification gaps. Add a production revision and date only after confirming deployment.
 
+### 2027-01-01 — Consolidated shift billing review (candidate)
+
+Open Home → Shift reports. The selected Vancouver window shows each provider dispatch number, internal job, invoice and saved CAD charge. Paid plus invoiced excludes drafts, prior evidence and financial review rows. Filter for repeated references, missing fields, unbilled jobs, uncertain sends or excluded rows. Counts can overlap. CSV totals appear once in separate columns on the first data row. Downloads and email previews include the full window even when filtered.
+
+Within a window, repeated Fleet IDs, internal jobs or dispatch numbers for the same provider hold all affected rows for review. Invoice conflicts across shifts still block counting. A missing internal job number alone remains a warning. The report does not change saved invoices or clock totals.
+
+Based on fbc8d9610f9db62cf2370838e6e95191b94d1e35. Node 24.22.3, npm ci --offline --ignore-scripts --no-audit --no-fund with cached dependencies, npm test (238 passed), npm run build and synthetic Chromium at 375 × 900 and 1440 × 900 passed. Checked corrected and manual overnight windows, filters, downloaded CSV and cancelled email review. No real devices, accounts, mail or deployment tested.
+
 ### 2027-01-01 — Clear stale invoice selection (review candidate)
 
 - Fresh operator entry, reload and background call updates select active assignments only. Explicit Shift/History links still intentionally open completed records. No record, invoice status, charge, email receipt or payment is altered by navigation.
