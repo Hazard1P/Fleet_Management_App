@@ -1006,7 +1006,7 @@ function renderSnapshot() {
   const containers = document.querySelectorAll('#snapshot');
   containers.forEach((container) => {
     container.innerHTML = '';
-    const active = state.jobs.filter(j => !['Delivered','Historical'].includes(j.status)).length;
+    const active = driverQueue(state.jobs).active.length;
     const delivered = state.jobs.filter((j) => j.status === 'Delivered').length;
     const invoiced = state.jobs.filter(j=>callGroup(j)==='Invoiced').length;
     const revenue = state.jobs.reduce((acc, job) => acc + (job.revenue?.total || 0), 0);
@@ -1442,10 +1442,37 @@ function shiftRows(jobs) {
   });
 }
 
+// Home counts distinct calls. Shift provides each applicable review action,
+// even for unresolved sends outside the current billing batch.
+function jobsForReview(jobs) {
+  return jobs.filter(j=>j.photoSending || j.shiftSending ||
+    (callGroup(j)==='Completed' && !j.invoiceSent && !j.invoiceEvidence));
+}
+
+function reviewActions(job) {
+  const actions=[];
+  if (job.photoSending) actions.push(['photos','Verify photo delivery']);
+  if (job.shiftSending) actions.push(['invoice','Verify invoice delivery']);
+  else if (callGroup(job)==='Completed' && !job.invoiceSent && !job.invoiceEvidence)
+    actions.push(job.revenue?['invoice','Review invoice']:['billing','Review charges']);
+  return actions;
+}
+
 function renderShift() {
   const panel=document.querySelector('#shift');
   if (!panel) return;
   if (location.hash==='#past-invoices') showAuditHistory();
+  const review=panel.querySelector('#deliveryReview');
+  const outstanding=jobsForReview(state.jobs);
+  review.hidden=!outstanding.length;
+  review.replaceChildren(createElement('h3',{textContent:'Billing and delivery review'}));
+  for (const job of outstanding) {
+    const row=createElement('article');
+    for (const [screen,label] of reviewActions(job)) row.append(createElement('a',{
+      href:'operations.html?call='+encodeURIComponent(job.id)+'#'+screen,
+      textContent:'#'+(job.dispatchNumber || job.id)+' · '+label+' →'}));
+    review.append(row);
+  }
   const rows=shiftRows(state.jobs);
   const list=panel.querySelector('.shift-items');
   const expanded=new Set([...list.querySelectorAll('details[open]')].map(el=>el.dataset.id));
@@ -1515,7 +1542,7 @@ function renderShift() {
   const pending=rows.length+held.length;
   const amount=formatCurrency(roundCurrency(ready.reduce((sum,r)=>sum+r.total,0)));
   const summary=panel.querySelector('.shift-total');
-  summary.replaceChildren(createElement('strong',{textContent:pending?amount:'All caught up'}),
+  summary.replaceChildren(createElement('strong',{textContent:pending?amount:outstanding.length?'Review outstanding items':'All caught up'}),
     createElement('span',{textContent:pending?ready.length+' of '+pending+' invoices ready':'No pending invoices'}));
   const issue=panel.querySelector('#firstIssue');
   const blocked=rows.find(r=>r.problem);

@@ -7,7 +7,7 @@ Use Node.js 24. Run `npm ci`, `npm test`, then `npm start` and open `http://loca
 
 ## Driver workspace
 
-The dashboard opens the most recently started live interval first, then the newest active call, then the newest completed call awaiting billing. **Recent calls** always stays newest first. The live timer measures the current interval. **Call totals** accumulates all intervals, including earlier standby and recovery periods.
+The dashboard prioritizes a running call, then active pickups. **Active calls** lists only open assignments. Billing & delivery shows a count on Home. Open it to review individual items in Shift. The live timer measures the current interval. **Call totals** accumulates all intervals, including earlier standby and recovery periods.
 
 The sticky navigation shows the call phase, saved photo count, selected charge count and draft total. **Take photo** opens the first missing shot. Drivers can also use any tile in any order. The highlighted corner is shown from the driver's seat with the front facing up. Photo progress is informational and does not block billing.
 
@@ -101,7 +101,7 @@ Select **Connect Google Calendar** using the signed-in Fleet account. The primar
 
 ### Closing a call
 
-My Calls prioritizes work in progress, then the newest active call, unfinished billing and finally the latest record. Direct links still open the requested call. After delivery or service completion, review Photos, continue to Charges, review the invoice and save to reach Shift. Open the next active call from there or review the shift before sending invoices.
+Home shows active assignments only. Completed calls move immediately to History, with separate billing and delivery review links in Shift. Direct links still open the requested call. After delivery or service completion, review Photos, continue to Charges, review the invoice and save to reach Shift. Open the next active call from there or review the shift before sending invoices.
 
 **Review & send** emails the saved, unsent photo versions only to dispatch@rustystowingltd.com. Vehicle photos and odometer photos use separate messages. Each subject includes the call number and vehicle. The body includes the provider, pickup and destination when available. The odometer message also includes recorded truck mileage. A saved photo is not yet emailed. A successful Gmail send records a message ID for each included version. Check Gmail Sent before retrying an uncertain delivery. Invoice replies stay separate on the original sender’s thread.
 
@@ -161,6 +161,14 @@ The signed-out landing also contains a benefits section and three static WebP sc
 ## Release history
 
 Add the newest entry first for each update. Use a YYYY-MM-DD date, distinguish candidates from confirmed releases, summarize visible changes, and record the commands, results and any verification gaps. Add a production revision and date only after confirming deployment.
+
+### 2027-01-01 — Aggregate Home review (candidate)
+
+Home lists active assignments only. Billing & delivery counts each outstanding call once and opens Shift, including pending charges and unconfirmed invoice or photo deliveries. Open Shift reports to see detailed accounting. Clock-out on Home no longer opens individual invoices. No email is sent by navigation. The home build passed npm run build, npm test (233 tests), and synthetic Chromium checks with six closed jobs and one active job. No production data or live mail was used.
+
+### 2027-01-01 — Active calls on Home (review candidate)
+
+Home now separates active work from completed calls needing billing or delivery review. Synthetic Chromium reproduced four paid rows with zero active calls and verified immediate completion, overnight calls, offline rendering and reconnect after the fix. No stored calls or shift dates change. The isolated home stage passed npm test (232 tests), npm run build and the synthetic Home browser check.
 
 ### 2026-12-28 — Same-page Gmail authorization candidate
 

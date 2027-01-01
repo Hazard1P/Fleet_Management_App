@@ -1434,3 +1434,5 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
     padding-block:12px;
   }
 }
+
+#deliveryReview a {display:block; padding:12px 0; border-top:1px solid #37516a; overflow-wrap:anywhere}

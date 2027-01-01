@@ -19,11 +19,11 @@ function showPrivateHome() {
 function renderDriverHome() {
   if(document.body?.dataset.homeState==='signed-out')return;
   const byId=id=>document.getElementById(id);
-  const {ordered,active,completed,focus:job} = driverQueue(state.jobs);
+  const {active,focus} = driverQueue(state.jobs);
+  const job=active.length ? focus : null;
+  const reviewCount=jobsForReview(state.jobs).length;
   const interval = currentInterval(job);
-  const billing = job && !active.length;
   const url = j=>'operations.html?call='+encodeURIComponent(j.id);
-  const review = j=>url(j)+(j.revenue ? '#invoice' : '#billing');
   const timer = byId('heroTime');
   timer.hidden = !interval;
   if (interval) {
@@ -32,26 +32,23 @@ function renderDriverHome() {
   }
   byId('heroLabel').textContent = job ? job.provider+'  /  Call '+(job.dispatchNumber || job.id) : 'Driver dashboard';
   byId('heroTitle').textContent = !job ? 'Ready for the road' :
-    billing && ratesPending(job) ? 'Confirm call number' :
-    billing ? (job.revenue ? 'Invoice review' : 'Ready to bill') :
     job.status==='Vehicle picked up' ? 'Drive to drop-off' :
     interval?.phase || (job.status==='On scene' ? 'Finish service' : 'Next pickup');
   byId('heroText').textContent = job ? [routeStops(job)[0][1] || (job.status==='Vehicle picked up' ? 'Confirm drop-off address' : ''),job.vehicle].filter(Boolean).join(' · ') || 'Open call details' :
     'No active calls. New calls will appear here.';
   const action=byId('primaryAction');
   action.hidden=false;
-  action.href = billing ? review(job) : job ? url(job)+'#call' : 'operations.html';
-  action.firstElementChild.textContent = billing ? (job.revenue ? 'Review invoice' : 'Review charges') :
+  action.href = job ? url(job)+'#call' : 'operations.html';
+  action.firstElementChild.textContent =
     interval ? 'Resume call' : job ? 'Open call' : 'View calls';
   byId('activeCount').textContent=active.length+' active';
-  byId('dueCount').textContent=completed.length+' awaiting invoice';
-  byId('allCalls').href='operations.html';
-  const billingJob=completed.find(j=>!ratesPending(j)) || completed[0] || job || ordered[0];
-  byId('billingLink').href=billingJob ? review(billingJob) : 'operations.html';
+  byId('dueCount').textContent=reviewCount+' to review';
+  byId('allCalls').href=job ? url(job)+'#call' : '#recent';
+  byId('billingLink').href='operations.html#shift';
   const list=byId('recent');
   list.replaceChildren();
-  if (!ordered.length) list.textContent='Connect Gmail to bring your call history into this workspace.';
-  for (const call of ordered.slice(0,4)) {
+  if (!active.length) list.textContent='No active calls';
+  for (const call of active) {
     const link=createElement('a',{href:url(call)});
     const info=createElement('span');
     info.append(createElement('strong',{textContent:[call.provider,'#'+call.id].join(' · ')}),

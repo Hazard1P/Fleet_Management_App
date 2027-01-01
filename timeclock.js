@@ -380,13 +380,7 @@ function wireTimeclock() {
   const finishWork=document.querySelector('#finishWork');
   const reminder=panel.querySelector('[data-end-reminder]');
   const checklist=panel.querySelector('.closeout-review');
-  const homeReport=!finishWork && createElement('details');
-  if (homeReport) {
-    const report=panel.querySelector('#accountingReport');
-    report.before(homeReport);
-    homeReport.append(createElement('summary',{textContent:'Accounting shift summary'}),report);
-    report.querySelector('h3').hidden=true;
-  }
+  const onHome=!finishWork;
   const reviewShift=panel.querySelector('[data-review-shift]');
   const closeoutStatus=panel.querySelector('#closeoutStatus');
   panel.querySelector('[data-clock-owner]').textContent='Signed in as '+account.user.email;
@@ -451,6 +445,7 @@ function wireTimeclock() {
     return {start,end,truck:manualTruck.value.trim(),manual:true};
   };
   const drawReport=()=>{
+    if (onHome) return;
     const works=choices();
     if (selectedShift!=='manual' && !works.some(work=>shiftKey(work)===selectedShift)) selectedShift=works.length?shiftKey(works[0]):'manual';
     const options=JSON.stringify(works.map(w=>[w.start,w.end,w.truck]));
@@ -742,9 +737,13 @@ function wireTimeclock() {
     output.textContent='Clocked out · '+elapsed(closed.end-closed.start)+' worked · '+pending.length+' pending invoice'+(pending.length===1?'':'s');
     closeoutStatus.textContent=[!ready && 'Sync calls before reviewing invoices.',
       active.length && active.length+' calls remain open.',uncertain.length && 'Check Gmail Sent before retrying.'].filter(Boolean).join(' ');
-    if (homeReport) homeReport.open=true;
-    if (ready && pending.length && (homeReport || location.hash==='#accounting') && !document.querySelector('dialog[open]')) reviewShift.click();
+
+    if (!onHome && ready && pending.length && location.hash==='#accounting' && !document.querySelector('dialog[open]')) reviewShift.click();
   };
+  // Keep the clock and aggregate totals here. Individual records and the
+  // accounting email preview belong to Operations → Shift → Reports.
+  if (onHome) panel.querySelector('#accountingReport').replaceWith(createElement('a',{
+    className:'accounting-shortcut',href:'operations.html#accounting',textContent:'Review shift report →'}));
   retry.onclick=()=>sync();
   document.addEventListener('visibilitychange',()=>{if (!document.hidden) sync();});
   document.addEventListener('callchange',draw);
