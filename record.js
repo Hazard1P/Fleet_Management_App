@@ -246,6 +246,68 @@ function confirmPriorInvoice(job,evidence,jobs,at=Date.now()) {
   return true;
 }
 
+// Operator attestation for a saved invoice already submitted outside Fleet
+// or where the Gmail match is unavailable. Never synthesize a send receipt.
+function canMarkAlreadyBilled(job,jobs) {
+  if (!job || !jobs.includes(job) || jobs.filter(j=>j.id===job.id).length!==1 ||
+      !['Completed','Delivered'].includes(job.status) || job.dispatchChange?.decision==='released' ||
+      job.invoiceSent || job.shiftSending || job.manualBilledReceipt || job.priorInvoiceConfirmed ||
+      ['Paid','Invoiced'].includes(job.invoiceStatus) ||
+      (job.events?.length && job.events.at(-1).phase!=='Stop')) return false;
+  const reference=job.payment?.invoiceNumber?.trim();
+  if (!reference || reference.length>32 || reference.replace(/\D/g,'').length>=13 ||
+      jobs.some(other=>other!==job && [other.payment?.invoiceNumber,other.invoiceEvidence?.number,other.manualBilledReceipt?.invoiceNumber]
+        .some(value=>typeof value==='string' && value.trim().toUpperCase()===reference.toUpperCase()))) return false;
+  const {lines,total}=calculateTotal(job.provider,job.draft || {});
+  if (!job.revenue || !lines.length || invoiceChanged(job,lines) || !Number.isFinite(total) ||
+      total<0 || job.revenue.total!==total) return false;
+  const evidence=job.invoiceEvidence;
+  return !evidence || (evidence.number?.trim().toUpperCase()===reference.toUpperCase() &&
+    evidence.total===total && !invoiceEvidenceConflict(job,evidence,jobs));
+}
+
+function markAlreadyBilled(job,jobs,at=Date.now()) {
+  if (!canMarkAlreadyBilled(job,jobs)) return false;
+  job.manualBilledReceipt={at,callId:job.id,invoiceNumber:job.payment.invoiceNumber.trim(),
+    total:job.revenue.total,method:'operator-confirmed'};
+  job.invoiceStatus='Invoiced';
+  return true;
+}
+
+async function clearAlreadyBilled(job,output) {
+  if (!account.user || account.blocked || invoiceSending || !canMarkAlreadyBilled(job,state.jobs)) return;
+  const owner=account.user.owner, snapshot=JSON.stringify(job);
+  const current=()=>account.user?.owner===owner && !account.blocked &&
+    state.jobs.includes(job) && JSON.stringify(job)===snapshot && canMarkAlreadyBilled(job,state.jobs);
+  if (!confirm('Clear already-billed invoice #'+job.payment.invoiceNumber.trim()+' for call #'+
+    (job.dispatchNumber || job.id)+' · '+formatCurrency(job.revenue.total)+'?\n'+
+    'Confirm only if it has already been billed. Fleet will remove it from pending sends, keep the original invoice and record your confirmation. Nothing will be emailed or marked paid.')) return;
+  invoiceSending=true;
+  let notice='';
+  try {
+    await syncCalls();
+    if (!current() || account.syncFailed || pendingCalls().some(change=>change.call.id===job.id)) {
+      notice='Call changed or is not synced. Review it before clearing.';return;
+    }
+    if (!markAlreadyBilled(job,state.jobs)) {notice='Call changed. Review it before clearing.';return;}
+    persistState();
+    await syncCalls();
+    if (account.user?.owner===owner)
+      notice=account.blocked || account.syncFailed || pendingCalls().some(change=>change.call.id===job.id)
+        ? 'Already billed saved locally. Keep Fleet open until it syncs; do not send this invoice again.'
+        : 'Already billed · removed from pending sends. Invoice remains in History.';
+  } catch {
+    notice=job.manualBilledReceipt ? 'Already billed saved locally. Keep Fleet open until it syncs; do not send it again.' :
+      'Could not verify call sync. Nothing was changed. Retry when connected.';
+  } finally {
+    invoiceSending=false;
+    if (account.user?.owner===owner) {
+      renderInvoice();renderJobs();renderSnapshot();renderShift();
+      if (notice && output) output.textContent=notice;
+    }
+  }
+}
+
 function evidenceSummary(evidence) {
   return [evidence.number ? 'Tonks invoice #'+evidence.number : 'Sent invoice · no number recorded',
     formatCurrency(evidence.total),formatTimestamp(evidence.sentAt)].join(' · ');
@@ -337,7 +399,7 @@ function showBilling(job, lines) {
   };
   checkpoint('#finishCheck',progress.complete,job.status==='Historical' ? 'Imported' : progress.complete ? (job.status==='Completed' ? 'Serviced' : 'Delivered') : 'Finish call');
   checkpoint('#saveCheck',progress.saved,progress.saved ? 'Saved' : saved ? 'Update' : 'Save');
-  checkpoint('#sendCheck',progress.sent,progress.sent ? 'Sent' : 'Email');
+  checkpoint('#sendCheck',progress.sent || !!job.manualBilledReceipt,job.manualBilledReceipt ? 'Billed' : progress.sent ? 'Sent' : 'Email');
   const next = panel.querySelector('#invoiceNext');
   next.hidden = !['call','billing'].includes(progress.next);
   panel.querySelector('#editInvoiceCharges').hidden=progress.next==='billing';
@@ -347,19 +409,27 @@ function showBilling(job, lines) {
   document.querySelector('#invoiceTitle').textContent = 'Invoice ' + (job.dispatchNumber || job.id) + ' · ' + (job.billTo || job.customer || job.provider);
   const save = panel.querySelector('.attach-to-job');
   save.textContent = saved ? 'Update invoice ' + job.id : 'Save invoice ' + job.id;
-  save.disabled = save.hidden = Boolean(job.invoiceEvidence) || progress.next!=='save';
+  save.disabled = save.hidden = Boolean(job.invoiceEvidence || job.manualBilledReceipt) || progress.next!=='save';
   const email = panel.querySelector('#emailInvoice');
   const to = invoiceRecipient(job);
   const linked = Boolean(job.originalMessageId || job.mailIds?.[0] || job.messageId);
-  email.hidden = !progress.saved;
+  email.hidden = !progress.saved || !!job.manualBilledReceipt;
   panel.querySelector('#invoiceRecipient').hidden=!progress.saved && linked && Boolean(to);
-  email.disabled = !!job.invoiceEvidence || !!job.shiftSending || !account.user || !linked || !to || !progress.saved || !progress.complete || !lines.length || invoiceSending;
+  email.disabled = !!job.manualBilledReceipt || !!job.invoiceEvidence || !!job.shiftSending || !account.user || !linked || !to || !progress.saved || !progress.complete || !lines.length || invoiceSending;
   email.textContent = job.invoiceSent ? 'Review and resend invoice' : 'Review and email invoice';
   email.onclick = ()=>sendOperatorInvoice(job);
+  const already=panel.querySelector('#alreadyBilled');
+  if (already) {
+    already.hidden=!canMarkAlreadyBilled(job,state.jobs);
+    const hint=panel.querySelector('#clearCallHint');
+    if (hint) hint.hidden=already.hidden;
+    already.disabled=!account.user || account.blocked || invoiceSending;
+    already.onclick=()=>clearAlreadyBilled(job,panel.querySelector('#invoiceResult'));
+  }
   panel.querySelector('#invoiceRecipient').textContent = !linked ? 'No original Gmail message linked to this call.' :
     !to ? 'No single original sender found in call history.' : 'Original sender · ' + to;
   const result = panel.querySelector('#invoiceResult');
-  const receiptKey = JSON.stringify([job.id,job.invoiceSent?.at,progress.saved]);
+  const receiptKey = JSON.stringify([job.id,job.invoiceSent?.at,job.manualBilledReceipt?.at,progress.saved]);
   if (result.dataset.receipt!==receiptKey) {
     result.dataset.job = job.id;
     result.dataset.receipt = receiptKey;
@@ -384,7 +454,7 @@ function showBilling(job, lines) {
   const held=ratesPending(job);
   document.querySelector('#billing').classList.toggle('rates-pending',held);
   panel.classList.toggle('rates-pending',held);
-  panel.querySelector('#billingState').textContent = job.priorInvoiceConfirmed ? 'Previously invoiced · Confirmed from Gmail. Not marked paid.' : job.invoiceEvidence ? 'Prior invoice linked · Review the evidence before any new billing.' : held ? pendingRateMessage(job) : guidance[progress.next];
+  panel.querySelector('#billingState').textContent = job.manualBilledReceipt ? 'Already billed · Operator confirmed. Excluded from sends; not marked paid.' : job.priorInvoiceConfirmed ? 'Previously invoiced · Confirmed from Gmail. Not marked paid.' : job.invoiceEvidence ? 'Prior invoice linked · Review the evidence before any new billing.' : held ? pendingRateMessage(job) : guidance[progress.next];
 }
 
 // Keep the call being viewed local to this tab when the other workspace saves.
@@ -531,6 +601,7 @@ function paymentEditor(job,finishing=false) {
       for (const method of ['','Cash','Visa','Mastercard']) input.add(new Option(method || 'Select payment',method));
     } else input.maxLength=32;
     input.value=job.payment?.[name] || '';
+    if (name==='invoiceNumber' && job.manualBilledReceipt) input.readOnly=true;
     label.append(input);
     grid.append(label);
     inputs[name]=input;
@@ -551,6 +622,7 @@ function paymentEditor(job,finishing=false) {
     const current=state.jobs.find(j=>j.id===job.id);
     if (!current) return;
     const previous=current.payment || {};
+    if (current.manualBilledReceipt && target.name==='invoiceNumber') {target.value=previous.invoiceNumber || '';return;}
     if (target.value.replace(/\D/g,'').length>=13) {
       target.value=previous[target.name] || '';
       alert('Reference not saved. Enter a short receipt reference only.');
@@ -817,6 +889,7 @@ function bulkInvoices(jobs,ids) {
   const {duplicates}=paymentSummary(jobs.map(job=>({job,problem:true})));
   return jobs.filter(job=>selected.has(job.id)).map(job=>{
     const skip=problem=>({job,problem});
+    if (job.manualBilledReceipt) return skip('Already billed · excluded from sending');
     if (job.invoiceEvidence) return skip('Prior invoice linked · review evidence');
     if (linkedInvoiceNumberUsed(job,jobs)) return skip('Invoice number linked to another call');
     if (job.invoiceSent || ['Invoiced','Paid'].includes(job.invoiceStatus) ||

@@ -1206,6 +1206,14 @@ body:has(#operatorHelp[open]) { overflow:hidden; }
 .index .shift-shortcuts { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .index .shift-shortcuts > a { font-size:clamp(13px,3.6vw,16px); font-weight:700; padding:10px; }
 #shift .shift-reference { color:#c3d5e6; margin-bottom:0; }
+#shift .clear-call-control:not([hidden]), #invoice .clear-call-control:not([hidden]) {
+  display:block; width:100%; min-height:48px; margin:8px 0 4px; border:2px solid #6de4bd;
+  border-radius:12px; background:#153f3b; color:#e2fff5; font-size:17px; font-weight:800;
+}
+#shift .clear-call-control:focus-visible, #invoice .clear-call-control:focus-visible { outline:2px solid #ffce78; outline-offset:3px; }
+#shift .clear-call-control:disabled, #invoice .clear-call-control:disabled { opacity:.6; cursor:not-allowed; }
+.clear-call-hint:not([hidden]) { display:block; color:#c3d5e6; line-height:1.4; margin:0 0 8px; font-size:13px; }
+
 
 #shift #finishWork:not([hidden]) { display:block; padding:14px; text-align:center; border:1px solid #367369; color:#8cf5d3; background:#103335; border-radius:12px; margin-bottom:12px; text-decoration:none; }
 #timeclock .closeout-review { background:#0b2333; border-radius:12px; padding:12px; margin:12px 0; }

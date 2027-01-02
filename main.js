@@ -747,7 +747,7 @@ function followIncomingCall() {
 
 function callGroup(job) {
   if (!job) return '';
-  if (['Invoiced','Paid'].includes(job.invoiceStatus)) return 'Invoiced';
+  if (job.manualBilledReceipt || ['Invoiced','Paid'].includes(job.invoiceStatus)) return 'Invoiced';
   if (job.status==='Delivered' || job.status==='Completed' || (job.status==='Historical' && job.revenue)) return 'Completed';
   if (job.dispatchChange?.decision==='released') return 'Released';
   return job.status==='Historical' ? 'Imported' : 'Active';
@@ -1108,6 +1108,7 @@ function advanceJob(jobId, target) {
 }
 
 function saveCallInvoice(job,{total,lines}) {
+  if (job.manualBilledReceipt) return false;
   const providerUsed=job.provider;
   if (job.revenue) (job.previousInvoices ||= []).push({invoice:job.revenue,status:job.invoiceStatus,sent:job.invoiceSent,at:Date.now()});
   job.invoiceStatus = 'Draft';
@@ -1122,6 +1123,7 @@ function attachChargesToJob() {
   const job = state.jobs.find((j) => j.id === jobId);
   if (!job) return;
   if (job.id !== state.invoiceJobId || state.provider !== job.provider) return;
+  if (job.manualBilledReceipt) return alert('Already billed. Keep the original invoice; review a formal correction separately.');
   if (job.invoiceEvidence) return alert('Prior invoice evidence is linked. Review it before creating a new invoice.');
   if (linkedInvoiceNumberUsed(job,state.jobs)) return alert('This invoice number is linked as prior evidence on another call. Verify the reference.');
   if (ratesPending(job)) return alert(pendingRateMessage(job));
@@ -1438,7 +1440,7 @@ function init() {
 }
 
 function pendingShiftInvoice(j) {
-  return j.shiftPending && completedCall(j) && !j.invoiceSent && !['Paid','Invoiced'].includes(j.invoiceStatus);
+  return j.shiftPending && completedCall(j) && !j.manualBilledReceipt && !j.invoiceSent && !['Paid','Invoiced'].includes(j.invoiceStatus);
 }
 function shiftOnHold(job) {
   // Calls closed before the sheet was available have no priced draft yet.
@@ -1516,6 +1518,15 @@ function renderShift() {
     const reference=createElement('small',{className:'shift-reference',textContent:tonksInvoice(job) || 'Add Tonks invoice number'});
     reference.dataset.call=job.id;
     row.append(createElement('strong',{textContent:formatCurrency(total)+' · '+(problem || 'Saved · not sent')}),reference);
+    if (canMarkAlreadyBilled(job,state.jobs)) {
+      const already=createElement('button',{className:'clear-call-control already-billed',type:'button',
+        textContent:'Clear call',disabled:!account.user || account.blocked || invoiceSending});
+      const hint=createElement('small',{className:'clear-call-hint',id:'clear-call-'+encodeURIComponent(job.id),
+        textContent:'Already billed? Remove from pending, keep in History.'});
+      already.setAttribute('aria-describedby',hint.id);
+      already.onclick=()=>clearAlreadyBilled(job,panel.querySelector('#shiftResult'));
+      row.append(already,hint);
+    }
     if (job.shiftSending && !invoiceSending) {
       const retry=createElement('button',{textContent:'I checked Gmail Sent · Allow retry'});
       retry.onclick=()=>{

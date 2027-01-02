@@ -310,6 +310,7 @@ function invoiceRecipient(job) {
 }
 
 function invoiceProblem(job) {
+  if (job.manualBilledReceipt) return 'Already billed · excluded from invoice sends.';
   if (categoryMismatch(job)) return 'Match hourly services to the ICBC vehicle category.';
   if (job.invoiceEvidence) return 'Prior invoice linked. Review the existing evidence before sending again.';
   if (linkedInvoiceNumberUsed(job,state.jobs)) return 'Invoice number linked to another call. Verify the reference.';
