@@ -1515,7 +1515,7 @@ function renderShift() {
     }
     const reference=createElement('small',{className:'shift-reference',textContent:tonksInvoice(job) || 'Add Tonks invoice number'});
     reference.dataset.call=job.id;
-    row.append(createElement('strong',{textContent:formatCurrency(total)+' · '+(problem || 'Saved')}),reference);
+    row.append(createElement('strong',{textContent:formatCurrency(total)+' · '+(problem || 'Saved · not sent')}),reference);
     if (job.shiftSending && !invoiceSending) {
       const retry=createElement('button',{textContent:'I checked Gmail Sent · Allow retry'});
       retry.onclick=()=>{

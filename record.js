@@ -218,13 +218,41 @@ function linkInvoiceEvidence(job,evidence,jobs,at=Date.now()) {
   return true;
 }
 
+// Confirm an already-sent invoice only from a fresh, call-bound Gmail check
+// and an unchanged, exact saved reference/amount. This never sends an email
+// or marks the invoice paid; mismatches remain in review.
+function matchingPriorInvoice(job,evidence,jobs) {
+  if (!job || !evidence || !jobs.includes(job) || !completedCall(job) || job.status==='Historical' ||
+      job.dispatchChange?.decision==='released' || job.invoiceSent || job.shiftSending ||
+      ['Paid','Invoiced'].includes(job.invoiceStatus) || job.previousInvoices?.length ||
+      (job.events?.length && job.events.at(-1).phase!=='Stop') ||
+      invoiceEvidenceConflict(job,evidence,jobs)) return false;
+  if (!invoiceRecipient(job) || !evidence.threadId || !evidence.messageId ||
+      !Number.isFinite(evidence.sentAt) || evidence.sentAt<(job.received || 0)) return false;
+  const reference=job.payment?.invoiceNumber?.trim().toUpperCase();
+  if (!reference || evidence.number?.trim().toUpperCase()!==reference) return false;
+  const stored=job.invoiceEvidence;
+  if (stored && ['messageId','sourceId','threadId','callNumber','number','total','sentAt'].some(k=>stored[k]!==evidence[k])) return false;
+  const {lines,total}=calculateTotal(job.provider,job.draft || {});
+  return !!job.revenue && lines.length>0 && !invoiceChanged(job,lines) &&
+    Number.isFinite(total) && total>=0 && job.revenue.total===total && evidence.total===total;
+}
+
+function confirmPriorInvoice(job,evidence,jobs,at=Date.now()) {
+  if (!matchingPriorInvoice(job,evidence,jobs)) return false;
+  if (!job.invoiceEvidence && !linkInvoiceEvidence(job,evidence,jobs,at)) return false;
+  job.invoiceStatus='Invoiced';
+  job.priorInvoiceConfirmed={at,messageId:evidence.messageId};
+  return true;
+}
+
 function evidenceSummary(evidence) {
   return [evidence.number ? 'Tonks invoice #'+evidence.number : 'Sent invoice · no number recorded',
     formatCurrency(evidence.total),formatTimestamp(evidence.sentAt)].join(' · ');
 }
 
 function invoiceAssociationKey(job) {
-  return JSON.stringify([job.id,job.dispatchNumber || job.id,job.originalMessageId || job.mailIds?.[0] || job.messageId || '',job.originalThreadId || '',invoiceRecipient(job),job.payment?.invoiceNumber || '',job.invoiceEvidence?.messageId || '',job.invoiceSent?.at || 0,job.invoiceSent?.threadId || '',job.shiftSending || null,job.revenue?.total ?? null,job.timeRevision || 0]);
+  return JSON.stringify([job.id,job.dispatchNumber || job.id,job.originalMessageId || job.mailIds?.[0] || job.messageId || '',job.originalThreadId || '',invoiceRecipient(job),job.payment?.invoiceNumber || '',job.invoiceEvidence?.messageId || '',job.priorInvoiceConfirmed?.at || 0,job.invoiceSent?.at || 0,job.invoiceSent?.threadId || '',job.shiftSending || null,job.revenue?.total ?? null,job.timeRevision || 0]);
 }
 
 function showInvoiceAssociation(job) {
@@ -238,11 +266,11 @@ function showInvoiceAssociation(job) {
     panel.associationKey=key;panel.dataset.job=job.id;panel.scan=null;status.textContent='';
     panel.open=!!(job.invoiceEvidence || job.shiftSending);
   }
-  panel.querySelector('summary').textContent=job.invoiceEvidence?'Prior invoice linked · review evidence':job.shiftSending?'Invoice send unconfirmed · verify Gmail':'Check for a previously sent invoice';
+  panel.querySelector('summary').textContent=job.priorInvoiceConfirmed?'Previously invoiced · verified Gmail':job.invoiceEvidence?'Prior invoice linked · review evidence':job.shiftSending?'Invoice send unconfirmed · verify Gmail':'Check for a previously sent invoice';
   scan.disabled=!!panel.scan || !account.user || account.blocked || invoiceSending;
   unlink.hidden=!job.invoiceEvidence;
-  unlink.disabled=account.blocked || invoiceSending;
-  if (!panel.scan && !status.textContent) status.textContent=job.invoiceEvidence ? evidenceSummary(job.invoiceEvidence)+' · Linked evidence only. Not proof of payment; new billing is held.' :
+  unlink.disabled=account.blocked || invoiceSending || !!job.priorInvoiceConfirmed;
+  if (!panel.scan && !status.textContent) status.textContent=job.invoiceEvidence ? evidenceSummary(job.invoiceEvidence)+(job.priorInvoiceConfirmed?' · Previously invoiced. No email sent again; payment not confirmed.':' · Linked evidence only. Not proof of payment; new billing is held.') :
     'Find a previously sent invoice for this call before creating a new one. Checking never sends an email.';
   scan.onclick=async()=>{
     if (!account.user || account.blocked || invoiceSending || panel.scan) return;
@@ -261,6 +289,18 @@ function showInvoiceAssociation(job) {
       const result=existingInvoiceEvidence(job,messages);
       if (!result.evidence) {status.textContent=result.problem;return;}
       const evidence=result.evidence;
+      if (matchingPriorInvoice(job,evidence,state.jobs)) {
+        if (!confirm('This Gmail invoice matches the saved invoice for call #'+(job.dispatchNumber || job.id)+
+            '\n'+evidenceSummary(evidence)+'\nConfirm it was already invoiced? This removes it from pending billing, keeps the original record, does not resend, and does not mark it paid.')) {
+          status.textContent='Not confirmed. No records changed.';return;
+        }
+        if (!current() || JSON.stringify(job)!==snapshot || !confirmPriorInvoice(job,evidence,state.jobs)) {
+          status.textContent='Call changed. Check again.';return;
+        }
+        persistState();renderSnapshot();renderInvoice();renderJobs();
+        status.textContent=evidenceSummary(evidence)+' · Previously invoiced. No email resent; payment not confirmed.';
+        return;
+      }
       if (job.invoiceEvidence) {status.textContent=evidenceSummary(evidence)+' · Compare with the existing link. No records changed.';return;}
       if (invoiceEvidenceConflict(job,evidence,state.jobs)) {status.textContent='This invoice reference is already associated with another call.';return;}
       const compare=job.revenue && Math.round(job.revenue.total*100)!==Math.round(evidence.total*100) ? '\nSaved total differs from Gmail. Keep both for manual comparison.' : '';
@@ -272,7 +312,7 @@ function showInvoiceAssociation(job) {
     finally { if (panel.scan===run) {panel.scan=null;scan.disabled=account.blocked || invoiceSending;} }
   };
   unlink.onclick=()=>{
-    if (account.blocked || invoiceSending || !job.invoiceEvidence || getInvoiceJob()!==job) return;
+    if (account.blocked || invoiceSending || !job.invoiceEvidence || job.priorInvoiceConfirmed || getInvoiceJob()!==job) return;
     if (!confirm('Remove this invoice-evidence link? Verify the original invoice and payment history before any new billing. Saved invoices are unchanged.')) return;
     delete job.invoiceEvidence;persistState();renderSnapshot();renderInvoice();renderJobs();
   };
@@ -344,7 +384,7 @@ function showBilling(job, lines) {
   const held=ratesPending(job);
   document.querySelector('#billing').classList.toggle('rates-pending',held);
   panel.classList.toggle('rates-pending',held);
-  panel.querySelector('#billingState').textContent = job.invoiceEvidence ? 'Prior invoice linked · Review the evidence before any new billing.' : held ? pendingRateMessage(job) : guidance[progress.next];
+  panel.querySelector('#billingState').textContent = job.priorInvoiceConfirmed ? 'Previously invoiced · Confirmed from Gmail. Not marked paid.' : job.invoiceEvidence ? 'Prior invoice linked · Review the evidence before any new billing.' : held ? pendingRateMessage(job) : guidance[progress.next];
 }
 
 // Keep the call being viewed local to this tab when the other workspace saves.
